@@ -1,6 +1,10 @@
 from dsl import *
 P = "[+]"
 
+title_slide("SD-26 · Staff reference solution", "Feature flags &amp; config delivery<br>for every service and phone",
+  ["10,000 services", "100 M phones", "200 M checks/s", "≤ 5 s kill"], "A system design round, driven by an interviewer's challenges · L6 / L7", [
+ "N: S-D twenty-six. Design the system that delivers feature flags and configuration, at Staff level.", "[pause: 1.2]"])
+
 # ───────────────────────── 1 · prompt, clarifying questions, C4 context ─────────────────────────
 chapter(1, "Prompt, questions and context", 0, "One flag, ten thousand services, a hundred million phones", [
  "C: A feature flag sounds like an if statement and a config file. It's asked at Meta, Netflix and Google because that if statement runs in every service in the company, and the one change that turns it off has to arrive faster than anything else."])
@@ -117,6 +121,12 @@ stage("C4 level 1 · system context", "The flag system in its context, one box f
  "C: And monitoring, whose SLOs tell us whether a change hurt anyone."],
  cap="C4 system context: who evaluates, who changes, and the two platforms we lean on")
 
-key("The core", "The core is three things: <em>evaluation in process</em> from a ruleset in memory; <em>delivery that cannot break the caller</em>; and <em>every change treated as a deploy</em>, with a kill faster than all of it.", [
- "V: The core is three things. Evaluation in process, from a ruleset in memory. Delivery that cannot break the caller. And every change treated as a deploy, with a kill switch faster than all of it.", "[pause: 0.8]",
- "N: Notice the candidate fixed the scale, the propagation targets per client class and the properties before drawing a box inside the system. That is the scoping signal."])
+key("The core", [
+ "<b>Evaluate in process</b>: a ruleset in memory, zero network calls (<code>~1 µs</code>)",
+ "<b>Deliver on a path that cannot break the caller</b>: snapshot → disk → defaults",
+ "<b>Treat every change as a deploy</b>: staged, SLO-guarded, with a <code>≤ 5 s</code> kill switch"], [
+ "V: The core is three things.", P,
+ "V: Evaluation in process, from a ruleset in memory.", P,
+ "V: Delivery that cannot break the caller.", P,
+ "V: And every change treated as a deploy, with a kill switch faster than all of it.", "[pause: 0.8]",
+ "N: Notice the candidate fixed the scale, the propagation targets per client class and the properties before drawing a box inside the system. That is the scoping signal."], heading="Feature flags: system scope and core thesis")

@@ -37,15 +37,17 @@ seq("seq-kill",
      ("n", "s", "s", "813 = 812 + 1: apply, swap the ruleset", "green"),
      ("r", "s", "r", "ack 813 (applied at +0.9 s)", dict(hl=True))], width=1700)
 
-# challenge 2 push: a relay restarts; resume by version, or re-snapshot after a gap
+# challenge 2 push: a relay restarts; resume by version: a compacted batch for a small gap, a snapshot for a large one
 seq("seq-resume",
-    [("s", "SDK", "container"), ("r", "Relay (new pod)", "container"), ("d", "Flag store", "container")],
+    [("s", "SDK", "container"), ("r", "Relay (new pod)", "container"), ("o", "Snapshot store", "container")],
     [("n", "s", "r", "the old relay pod is gone; reconnect after 0–5 s of jitter", "amber"),
-     ("m", "s", "r", "GET /stream, Last-Event-ID: 812"),
-     ("m", "r", "d", "changes where version > 812"),
-     ("r", "d", "r", "813, 814"),
-     ("r", "r", "s", "replay 813, 814; then live", dict(hl=True)),
-     ("n", "s", "r", "if 812 is older than the relay keeps: snapshot, then live", "blue")], width=1600)
+     ("m", "s", "r", "GET /v1/stream, Last-Event-ID: 812"),
+     ("n", "r", "r", "latest is 835: 23 behind; latest rule per flag", "blue"),
+     ("r", "r", "s", "event batch, id 835: 812 → 835, one swap"),
+     ("n", "s", "r", "instead, if more than 50 behind (say 235):", "amber"),
+     ("r", "r", "s", "event resync_snapshot"),
+     ("m", "s", "o", "GET …/prod/checkout/latest (~40 KB gzip)"),
+     ("m", "s", "r", "stream again from the snapshot's version")], width=1600)
 
 # challenge 3: start-up when everything upstream is gone
 seq("seq-boot",
@@ -75,8 +77,8 @@ e.entity("fl", 30, 40, 470, "flag  (PostgreSQL)", [("flag_key", "text", "PK"), (
          ("expires_at", "date", ""), ("default", "variant", "")], caption="5,000 flags; an owner and an expiry each")
 e.entity("fv", 570, 40, 470, "flag_version  (PostgreSQL)", [("flag_key", "text", "PK"), ("env", "text", "PK"), ("version", "int", "PK"),
          ("rules", "jsonb", ""), ("salt", "text", ""), ("state", "text", "")], kind="focus", caption="immutable; a change is a new row")
-e.entity("ch", 1110, 40, 460, "change  (PostgreSQL)", [("env", "text", "PK"), ("env_version", "bigint", "PK"), ("flag_key, version", "ref", "FK"),
-         ("who, why", "text", ""), ("approved_by", "text", "")], caption="the feed and the audit; kept 7 years")
+e.entity("ch", 1110, 40, 460, "change_log  (PostgreSQL)", [("env", "text", "PK"), ("env_version", "bigint", "PK"), ("flag_key, version", "ref", "FK"),
+         ("actor, reason", "text", ""), ("approved_by", "text", "")], caption="the feed and the audit; kept 7 years")
 e.entity("sn", 30, 460, 470, "snapshot  (blob store)", [("env/service/v813", "path", "PK"), ("flags", "json", ""), ("signature", "bytes", "")],
          kind="ext", caption="one object per version; replicated per region")
 e.entity("rs", 570, 460, 470, "ruleset  (SDK memory)", [("env_version", "bigint", ""), ("flags", "compiled", ""), ("loaded_from", "stream | disk", "")],
@@ -127,9 +129,9 @@ def tension():
 
 def bucketing():
     """Deterministic buckets: a rollout from 10 % to 20 % only adds users."""
-    p = [T(40, 48, "bucket = hash(flag salt + user key) mod 10,000: the same user, the same bucket, every time", 28, INK, 800)]
-    rows = [("10 % rollout", 1000, "buckets 0–999 see the new checkout"),
-            ("20 % rollout", 2000, "0–1,999: everyone from 10 % stays in, 1,000 buckets join")]
+    p = [T(40, 48, "bucket b = hash(salt + key) mod 10,000; on if b < rollout_bp; 1 bucket = 0.01 %", 28, INK, 800)]
+    rows = [("rollout_bp 1000", 1000, "10 %: buckets 0–999 are on"),
+            ("rollout_bp 2000", 2000, "20 %: 0–999 stay on, 1,000 more join")]
     y = 110
     for title, upto, note in rows:
         p.append(T(60, y + 40, title, 26, INK, 800))

@@ -42,7 +42,8 @@ push lands (10 % of 30 M opening in one minute).
 | Checks | peak | 10,000 × 20,000/s = 200 M/s; ~10 per request | illustrative | no call per check: in process |
 | Per instance | peak | 20,000/s × ~1 µs = 2 % of a core | illustrative | immutable, lock-free ruleset |
 | Ruleset | flags | 5,000 × 1 KB = 5 MB; ~300 per service ≈ 300 KB | illustrative | ship per service |
-| Poll 30 s / 5 s | instances | 10,000 × 300 KB ÷ 30 s = 100 MB/s (30 s worst); ÷ 5 s = 600 MB/s | arithmetic | rules out polling as the path |
+| Full poll 30 s / 5 s | instances | 10,000 × 300 KB ÷ 30 s = 100 MB/s (30 s worst); ÷ 5 s = 600 MB/s = 4.8 Gbps = 51.8 TB/day | arithmetic | feasible, but ships unchanged bytes |
+| ETag poll 5 s | instances, changes | 2,000 req/s of 304; worst case 5–8 s; a widely used change: up to 3 GB of misses in one window | illustrative | misses the kill budget; a herd per change |
 | A delta | changes | 1 KB × 10,000 = 10 MB a change; × 400 = 4 GB a day | illustrative | versioned deltas, pushed |
 | Streams | instances | 10,000 ÷ 3 ≈ 3,300 a region | arithmetic | a relay tier holds them |
 | Phones | daily active | 30 M × 10 ÷ 86,400 ≈ 3,500/s; campaign 3 M in 60 s = 50,000/s | illustrative | one cacheable object per app and version |
@@ -68,7 +69,7 @@ service; mobile apps → flag service ("evaluate for me"). Flow `flow-v1`. Tech 
 | # | Challenge | Break | Mechanism | Fix (view) | Rejected | Version | Push → second fix |
 |:-:|---|---|---|---|---|---|---|
 | 1 | New checkout, refresh, old checkout | `comp-sdk` whole, `sticky-break` | M1 deterministic bucketing; options (4); `bucketing` | `sticky-fix`, pseudocode | random per check | zoom | roll back 20→10 %, logged out then in → which users leave; the bucketing key |
-| 2 | Turn it off, now (crux) | `v1-break` | M2 versioned delta stream; options (5); `seq-kill` | `v2`, `flow-v2`, `stream-fix`; tech: relay | poll every 5 s | **V2** | relay deploy drops 3,300 streams; a missed event → jitter, `Last-Event-ID`, snapshot on a gap (`seq-resume`) |
+| 2 | Turn it off, now (crux) | `v1-break` | M2 versioned delta stream; options (5); `seq-kill` | `v2`, `flow-v2`, `stream-fix`; tech: relay | poll every 5 s | **V2** | relay deploy drops 3,300 streams; a missed event → jitter, `Last-Event-ID`; ≤ 50 behind a latest-per-flag batch, further a snapshot (`seq-resume`); skip events keep per-service streams contiguous |
 | 3 | The flag system is down, and you deploy | `down-break` | M3 static stability; `seq-boot` | `v3`, `boot-fix`; tech: snapshot store | block start-up | **V3** | new region, no disk, its blob store down; a kill during the outage → replicas, defaults = old behaviour, max age |
 | 4 | A hundred million phones | `mob-break` | M4 client rulesets on the device; `seq-mobile` | `v4`, fix strips; tech: edge cache | server ruleset to phones | **V4** | a two-year-old app version and a new operator → schema versions; SLO per client class |
 | 5 | The change was the outage (curveball, EM bar) | `roll-break` | M5 guarded, staged rollout | `v5`, `comp-admin` whole, `guard-fix`, pseudocode | approval on every change | **V5** | 3 a.m., an approver asleep → `kill-fix`: kills pre-approved, break-glass, audited |
@@ -113,7 +114,7 @@ follow-ups (typed config · experiments · the flag system's own flags · tenant
 | The client must always start: defaults and last-known-good | challenge 3 |
 | Percentage rollouts by deterministic hash | challenge 1 |
 | Kill switches distinct from rollout flags, with a faster path | challenge 2 trace and seq; challenge 5 push (pre-approved) |
-| Audit trail and approval | chapter 3 (change table), challenge 5 |
+| Audit trail and approval | chapter 3 (change log, the SQL transaction), challenge 5 |
 | Flag lifecycle and debt | chapter 3 state machine; challenge 6 push |
 | Canary the ruleset itself | challenge 5 (ramp, region first, guard) |
 | Mobile: no PII on devices, cacheable delivery | challenge 4 |

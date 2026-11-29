@@ -37,20 +37,32 @@ def check_chapters(ch):
     return errs
 
 FONTS = (_paths.PDFKIT / "fonts/google").as_uri()
+# The thumbnail is the video's title screen: the four-colour frame of DESIGN-TOKENS §1 (read from video.css, one source),
+# the problem badge, the title, the scale chips and one line of subtitle.
+def frame_url():
+    css = (pathlib.Path(__file__).resolve().parent / "video.css").read_text(encoding="utf-8")
+    return re.search(r'\.slide\.th\.chap, \.slide\.th\.card \{ background: #fff (url\("[^"]+"\))', css).group(1)
+
 THUMB = """<!doctype html><meta charset="utf-8"><style>
 @font-face{{font-family:"Plus Jakarta Sans";src:url("{fonts}/PlusJakartaSans-Variable.ttf");font-weight:200 800}}
 @font-face{{font-family:"Inter";src:url("{fonts}/Inter-Variable.ttf");font-weight:100 900}}
-html,body{{margin:0;width:1280px;height:720px;background:#fff;color:#202124;font-family:Inter,Roboto,sans-serif;overflow:hidden}}
-.bar{{position:absolute;left:0;top:0;right:0;height:14px;background:linear-gradient(90deg,#4285F4 0 25%,#EA4335 25% 50%,#FBBC05 50% 75%,#34A853 75%)}}
-.w{{position:absolute;inset:0;padding:64px 72px;display:flex;flex-direction:column;justify-content:center}}
-.k{{font-family:"Plus Jakarta Sans",sans-serif;font-size:30px;font-weight:700;letter-spacing:.12em;color:#1967D2;text-transform:uppercase;margin-bottom:28px}}
-.t{{font-family:"Plus Jakarta Sans",sans-serif;font-size:108px;line-height:1.04;font-weight:700;letter-spacing:-.03em}} .t em{{font-style:normal;color:#4285F4}}
-.s{{font-size:42px;line-height:1.25;margin-top:34px;color:#5F6368;font-weight:500;max-width:1040px}}
-.id{{position:absolute;left:72px;bottom:40px;font-size:26px;color:#5F6368;font-weight:600}}</style>
-<div class="bar"></div><div class="w"><div class="k">{kicker}</div><div class="t">{title}</div><div class="s">{sub}</div></div><div class="id">{id}</div>"""
+html,body{{margin:0;width:1280px;height:720px;overflow:hidden}}
+body{{background:#fff {frame} 0 0 / 100% 100% no-repeat;color:#202124;font-family:Inter,Roboto,sans-serif}}
+.w{{position:absolute;inset:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 60px 92px}}
+.k{{font-family:"Plus Jakarta Sans",sans-serif;font-size:26px;font-weight:700;letter-spacing:.12em;color:#1967D2;text-transform:uppercase;
+  background:#E8F0FE;border:2px solid #4285F4;border-radius:40px;padding:12px 28px}}
+.t{{font-family:"Plus Jakarta Sans",sans-serif;font-size:96px;line-height:1.06;font-weight:700;letter-spacing:-.03em;margin:34px 0 30px}}
+.t em{{font-style:normal;color:#4285F4}}
+.c{{display:flex;flex-wrap:wrap;justify-content:center;gap:14px}}
+.c span{{font-family:"Plus Jakarta Sans",sans-serif;font-size:30px;font-weight:650;background:#F8F9FA;border:2px solid #DADCE0;border-radius:6px;padding:10px 20px}}
+.s{{font-size:32px;line-height:1.3;margin-top:30px;color:#5F6368;font-weight:500;max-width:1000px}}</style>
+<div class="w"><div class="k">{badge}</div><div class="t">{title}</div><div class="c">{chips}</div><div class="s">{sub}</div></div>"""
 
 def thumbnail(t, out):
-    page = THUMB.format(kicker=html.escape(t["kicker"]), title=t["title"], sub=html.escape(t["sub"]), id=html.escape(t["id"]), fonts=FONTS)
+    qid = re.search(r"SD-\d+", t.get("id", ""))
+    badge = " · ".join(x for x in (qid.group(0) if qid else "", t["kicker"]) if x)
+    page = THUMB.format(badge=html.escape(badge), title=t["title"], sub=html.escape(t["sub"]), fonts=FONTS, frame=frame_url(),
+                        chips="".join(f"<span>{html.escape(c)}</span>" for c in t.get("chips", [])))
     src = out.with_suffix(".html"); src.write_text(page, encoding="utf-8")
     code = ("import sys; from playwright.sync_api import sync_playwright as P\n"
             "with P() as p:\n b=p.chromium.launch(); g=b.new_page(viewport={'width':1280,'height':720})\n"
@@ -76,7 +88,12 @@ def main():
         m["youtube_url"] = a.youtube_url; mpath.write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     url = m.get("youtube_url") or PENDING
     mp4 = vid / m["mp4"]; ch, dur = chapters(mp4)
-    slides = len(list((vid / "frames").glob("v-*.png"))); fu = sum(bool(re.match(r"follow-up", c[2], re.I)) for c in ch)
+    # logical numbered slides, written by dsl.write(): the frames are gone after `clean`, and count reveal steps, not slides
+    deck = pub / "deck.json"
+    slides = json.loads(deck.read_text())["slides"] if deck.exists() else 0
+    uses_slides = "{SLIDES}" in json.dumps(m)
+    if uses_slides and not slides: sys.exit("publish kit: publish/deck.json is missing or says 0 slides: run the deck stage first")
+    fu = sum(bool(re.match(r"follow-up", c[2], re.I)) for c in ch)
     def fill(s):
         for k, v in {"{DURATION}": str(round(dur / 60)), "{SLIDES}": str(slides), "{FOLLOWUPS}": str(fu), "{YOUTUBE_URL}": url}.items():
             s = s.replace(k, v)
@@ -86,7 +103,10 @@ def main():
     desc = fill("\n\n".join(y["description_top"]) + "\n\nCHAPTERS\n" + chap + "\n\n" + "\n\n".join(y["description_bottom"]))
     post, comment = fill("\n\n".join(l["post"])), fill(l["first_comment"])
     title, tags = fill(y["title"]), ", ".join(y["tags"])
+    alts = [fill(x) for x in y.get("title_alternatives", [])]
     errs = check_chapters(ch)
+    errs += [f"YouTube alternative title over {LIMITS['YouTube title']} characters or with < >: {x!r}" for x in alts
+             if len(x) > LIMITS["YouTube title"] or re.search(r"[<>]", x)]
     for name, text in [("YouTube title", title), ("YouTube description", desc), ("YouTube tags", tags),
                        ("LinkedIn post", post), ("LinkedIn first comment", comment)]:
         if len(text) > LIMITS[name]: errs.append(f"{name}: {len(text)} characters, limit {LIMITS[name]}")
@@ -95,6 +115,7 @@ def main():
     if len(hook) > FOLD_MOBILE: errs.append(f"LinkedIn hook is {len(hook)} characters; the mobile fold is about {FOLD_MOBILE}")
     if errs: sys.exit("publish kit: fix these first:\n- " + "\n- ".join(errs))
 
+    (pub / "youtube-title.txt").write_text("\n".join([title] + (["", "A/B alternatives:"] + alts if alts else [])) + "\n", encoding="utf-8")
     (pub / "youtube-description.txt").write_text(desc + "\n", encoding="utf-8")
     (pub / "linkedin-post.txt").write_text(post + "\n", encoding="utf-8")
     thumbnail(m["thumbnail"], pub / "thumbnail.png")
@@ -123,6 +144,7 @@ Generated by `publish_kit.py` from `meta.json` and the MP4's own chapters; edit 
 |---|---|
 | File | `{mp4.name}` ({mp4.stat().st_size / 1e6:.0f} MB, {clock(dur)}, {len(ch)} chapters) |
 | Title ({len(title)}/100) | {title} |
+| Title alternatives (A/B) | {" · ".join(alts) or "none"} (also in `youtube-title.txt`) |
 | Description ({len(desc)}/5000) | `pbcopy < youtube-description.txt` |
 | Thumbnail | `thumbnail.png` (1280x720) |
 | Tags ({len(tags)}/500) | {tags} |

@@ -45,7 +45,7 @@
 <text x="584" y="398.3" font-family="Inter, Roboto, sans-serif" font-size="22.4" font-style="italic" fill="#5f6368">immutable; a change is a new row</text></g>
 <g data-k="t:ch"><rect x="1110" y="40" width="460" height="330" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
 <path d="M1110,48 a8,8 0 0 1 8,-8 h444 a8,8 0 0 1 8,8 v47 h-460 z" fill="#4285f4"/>
-<text x="1124" y="77.4" font-family="'Roboto Mono', monospace" font-size="27.3" font-weight="700" fill="#fff">change  (PostgreSQL)</text>
+<text x="1124" y="77.4" font-family="'Roboto Mono', monospace" font-size="27.3" font-weight="700" fill="#fff">change_log  (PostgreSQL)</text>
 <rect x="1124" y="104.2" width="49.4" height="27.6" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
 <text x="1148.7" y="125.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#C5221F">PK</text>
 <text x="1182.4" y="126.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124" font-weight="700">env</text>
@@ -60,7 +60,7 @@
 <text x="1182.4" y="218.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">flag_key, version</text>
 <text x="1556" y="218.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">ref</text>
 <rect x="1111" y="233" width="458" height="46" fill="#f8f9fa"/>
-<text x="1182.4" y="264.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">who, why</text>
+<text x="1182.4" y="264.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">actor, reason</text>
 <text x="1556" y="264.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">text</text>
 <text x="1182.4" y="310.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">approved_by</text>
 <text x="1556" y="310.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">text</text>

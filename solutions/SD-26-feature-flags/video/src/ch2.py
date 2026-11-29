@@ -14,15 +14,17 @@ S(plain("Estimates · checks and rulesets", "Two hundred million checks a second
  "C: In process, twenty thousand checks at about a microsecond each is two percent of a core, as long as the ruleset is immutable, so no check takes a lock.", P,
  "C: The ruleset: five thousand flags at about a kilobyte is five megabytes. A service only needs the three hundred or so it uses: three hundred kilobytes. Memory is not the problem."])
 
-S(plain("Estimates · delivery", "Why polling is ruled out, and what a change really weighs", table(["Number", "From", "Arithmetic", "Forces"], [
-  ["Poll every 30 s", "instances", "10,000 × 300 KB ÷ 30 s = <b>100 MB/s</b>; worst case <b>30 s</b>", "six times the kill budget, to ship nothing"],
-  ["Poll every 5 s", "instances", "10,000 × 300 KB ÷ 5 s = <b>600 MB/s</b>", "fast enough only by being wasteful"],
-  ["A pushed delta", "changes", "~1 KB × 10,000 = <b>10 MB</b> a change; × 400 = 4 GB a day", "versioned deltas, pushed; poll only as a fallback"],
-  ["Streams", "instances", "10,000 ÷ 3 regions ≈ <b>3,300</b> per region", "a relay tier, not the flag service, holds them"]])), [
+S(plain("Estimates · delivery", "Why polling is ruled out, and what a change really weighs", table(["Delivery", "Arithmetic", "Forces"], [
+  ["Full poll, 30 s", "10,000 × 300 KB ÷ 30 s = <b>100 MB/s</b>", "worst case <b>30 s</b>: six times the kill budget"],
+  ["Full poll, 5 s", "<b>600 MB/s</b> = 4.8 Gbps = <b>51.8 TB/day</b>", "feasible, but the same bytes again and again"],
+  ["ETag poll, 5 s", "2,000 req/s of <code>304</code>; a change: up to 10,000 × 300 KB = <b>3 GB</b>", "kill in <b>5–8 s</b> worst case; a herd per change"],
+  ["Pushed delta", "~1 KB × 10,000 = 10 MB; × 400 = <b>4 GB/day</b>", "13,000× less than the 5 s poll; a kill in ~2 s"],
+  ["Streams", "10,000 ÷ 3 regions ≈ <b>3,300</b> per region", "a relay tier, not the flag service, holds them"]], "bt xs mx")), [
  "C: Delivery decides the shape.", P,
- "C: Polling the whole ruleset every thirty seconds is a hundred megabytes a second, almost all of it unchanged, and the worst case is thirty seconds: six times the kill budget.", P,
- "C: Every five seconds meets the budget only by moving six hundred megabytes a second.", P,
- "C: A change is about a kilobyte. Pushed to ten thousand instances it's ten megabytes, four gigabytes a day. So: versioned deltas, pushed, and polling only as a fallback.", P,
+ "C: Polling the whole ruleset every thirty seconds is a hundred megabytes a second, and the worst case is thirty seconds: six times the kill budget.", P,
+ "C: Every five seconds is six hundred megabytes a second: about five gigabits, around the clock, or fifty-two terabytes a day. A network can carry that. I reject it because it ships the same bytes again and again, when only about four gigabytes a day of real changes exist.", P,
+ "C: So why not poll every five seconds with an ETag? While nothing changes it's cheap: two thousand requests a second, each answered three-oh-four, not modified. It still fails twice. First, the kill budget: a five second period, plus jitter from the network and garbage collection, plus one retry, is five to eight seconds in the worst case, against a budget of five. A stream does it in about two. Second, the herd: when a widely used flag changes, every instance that holds it misses its ETag in the same five second window. In the worst case that's all ten thousand pulling three hundred kilobytes, three gigabytes at once, to receive an edit of one kilobyte.", P,
+ "C: Pushed, that change is about a kilobyte to ten thousand instances: ten megabytes, four gigabytes a day. That's thirteen thousand times less than the five second poll. So: versioned deltas, pushed, and polling only as a fallback.", P,
  "C: Pushing means holding streams: about three thousand three hundred per region. Something has to hold them, and it shouldn't be the service that takes edits."])
 
 S(plain("Estimates · phones and the audit", "Fifty thousand fetches a second, and an audit that fits on a laptop", table(["Number", "From", "Arithmetic", "Forces"], [

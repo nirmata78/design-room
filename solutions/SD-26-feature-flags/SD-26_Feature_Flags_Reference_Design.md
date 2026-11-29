@@ -193,14 +193,15 @@ Checks first. Ten thousand instances, each checking twenty thousand flags a seco
 
 <sub>Estimates · delivery</sub>
 
-| Number | From | Arithmetic | Forces |
-|---|---|---|---|
-| Poll every 30 s | instances | 10,000 × 300 KB ÷ 30 s = **100 MB/s**; worst case **30 s** | six times the kill budget, to ship nothing |
-| Poll every 5 s | instances | 10,000 × 300 KB ÷ 5 s = **600 MB/s** | fast enough only by being wasteful |
-| A pushed delta | changes | ~1 KB × 10,000 = **10 MB** a change; × 400 = 4 GB a day | versioned deltas, pushed; poll only as a fallback |
-| Streams | instances | 10,000 ÷ 3 regions ≈ **3,300** per region | a relay tier, not the flag service, holds them |
+| Delivery | Arithmetic | Forces |
+|---|---|---|
+| Full poll, 30 s | 10,000 × 300 KB ÷ 30 s = **100 MB/s** | worst case **30 s**: six times the kill budget |
+| Full poll, 5 s | **600 MB/s** = 4.8 Gbps = **51.8 TB/day** | feasible, but the same bytes again and again |
+| ETag poll, 5 s | 2,000 req/s of `304`; a change: up to 10,000 × 300 KB = **3 GB** | kill in **5–8 s** worst case; a herd per change |
+| Pushed delta | ~1 KB × 10,000 = 10 MB; × 400 = **4 GB/day** | 13,000× less than the 5 s poll; a kill in ~2 s |
+| Streams | 10,000 ÷ 3 regions ≈ **3,300** per region | a relay tier, not the flag service, holds them |
 
-Delivery decides the shape. Polling the whole ruleset every thirty seconds is a hundred megabytes a second, almost all of it unchanged, and the worst case is thirty seconds: six times the kill budget. Every five seconds meets the budget only by moving six hundred megabytes a second. A change is about a kilobyte. Pushed to ten thousand instances it's ten megabytes, four gigabytes a day. So: versioned deltas, pushed, and polling only as a fallback. Pushing means holding streams: about three thousand three hundred per region. Something has to hold them, and it shouldn't be the service that takes edits.
+Delivery decides the shape. Polling the whole ruleset every thirty seconds is a hundred megabytes a second, and the worst case is thirty seconds: six times the kill budget. Every five seconds is six hundred megabytes a second: about five gigabits, around the clock, or fifty-two terabytes a day. A network can carry that. I reject it because it ships the same bytes again and again, when only about four gigabytes a day of real changes exist. So why not poll every five seconds with an ETag? While nothing changes it's cheap: two thousand requests a second, each answered 304, not modified. It still fails twice. First, the kill budget: a five second period, plus jitter from the network and garbage collection, plus one retry, is five to eight seconds in the worst case, against a budget of five. A stream does it in about two. Second, the herd: when a widely used flag changes, every instance that holds it misses its ETag in the same five second window. In the worst case that's all ten thousand pulling three hundred kilobytes, three gigabytes at once, to receive an edit of one kilobyte. Pushed, that change is about a kilobyte to ten thousand instances: ten megabytes, four gigabytes a day. That's thirteen thousand times less than the five second poll. So: versioned deltas, pushed, and polling only as a fallback. Pushing means holding streams: about three thousand three hundred per region. Something has to hold them, and it shouldn't be the service that takes edits.
 
 #### Fifty thousand fetches a second, and an audit that fits on a laptop
 
@@ -246,11 +247,32 @@ Last-Event-ID: 812
 200 OK  (text/event-stream)
 id: 813
 event: patch
-data: {"flag":"new-checkout","v":14,
-       "rules":[...],"salt":"9c1e"}
+data: {"flag":"new-checkout","v":15,"state":"killed",
+       "rules":{"rollout_bp":0},"salt":"9c1e"}
 ```
 
 Evaluation is a function call: a flag key, the user's attributes, and a default the caller chooses. It never blocks and never throws; on any problem it returns that default. FR1. Delivery is FR2: one HTTP request per instance that never ends, a server-sent event stream. Each change is an event whose ID is the environment's version number. On reconnect the SDK sends the last version it applied, and the stream resumes from there. That version number is the spine of the design. Every later challenge leans on it.
+
+#### Server-sent events: one HTTP response that stays open
+
+<sub>API · the stream, on the wire</sub>
+
+```http
+GET /v1/stream?env=prod&service=checkout
+Accept: text/event-stream
+Last-Event-ID: 812
+200 OK  (Content-Type: text/event-stream)
+: keepalive
+id: 813
+event: patch
+data: {"flag":"new-checkout", ...}
+```
+
+- **Heartbeat.** A comment every 15 s keeps proxies and NATs open.
+- **Half-open socket.** 30 s of silence: the SDK drops it.
+- **Reconnect.** 0–5 s of jitter, then the last `id`.
+
+What that stream is on the wire, because nothing here is exotic. The SDK sends an ordinary HTTP GET that accepts an event stream, with the last version it applied. A cold start sends none. The relay answers two hundred and never ends the response; on HTTP one point one it's chunked. Each event is a few lines, an ID, an event type and the data, closed by a blank line. When nothing changes, the relay writes a comment line every fifteen seconds. SDKs ignore it. Load balancers and NATs see traffic, so they don't drop a quiet stream. It also finds a half-open socket: after thirty seconds of silence, the SDK treats the connection as dead. And it reconnects after zero to five seconds of jitter, sending the last ID it applied, so the relay knows where to resume.
 
 #### Four more contracts, each tagged
 
@@ -269,9 +291,51 @@ Four more contracts. A change, FR3: a PUT with If-Match on the current version, 
 
 <sub>Data · physical model</sub>
 
-![The physical model: three durable tables, a snapshot per version, and two in-memory copies](video/svg/erd-physical.svg)
+![The physical model: three durable tables, a snapshot per version, and two derived copies](video/svg/erd-physical.svg)
 
-The physical model, one piece at a time. A flag: its key, its kind, release, kill or config, an owner, an expiry date, and a default. A flag version, per environment: the rules and the salt for its hash. Immutable: a change is a new row. A change: one row per change, numbered by a sequence per environment, with who, why and who approved. It is both the delivery feed and the audit. A snapshot in the blob store: one signed object per environment, service and version. The ruleset in each SDK's memory: compiled, with its version, swapped whole, never edited in place. And the client ruleset on the CDN, per app and schema version, with no user lists in it. Only the three tables are written by people. Everything else is derived from them.
+The physical model, one piece at a time. A flag: its key, its kind, release, kill or config, an owner, an expiry date, and a default. A flag version, per environment: the rules and the salt for its hash. Immutable: a change is a new row. A change log: one row per change, with its environment version, who, why and who approved. It is both the delivery feed and the audit. A snapshot in the blob store: one signed object per environment, service and version. The ruleset in each SDK's memory: compiled, with its version, swapped whole, never edited in place. And the client ruleset on the CDN, per app and schema version, with no user lists in it. Only the three tables are written by people. Everything else is derived from them.
+
+#### One transaction: version, audit row, wake-up
+
+<sub>Data · a kill, as SQL</sub>
+
+```sql
+BEGIN;
+UPDATE env_head SET version = version + 1  -- row lock
+ WHERE env = 'prod' RETURNING version;     -- 813
+INSERT INTO flag_version
+  (flag_key, env, version, rules, salt, state)
+VALUES ('new-checkout', 'prod', 15,
+  '{"rollout_bp":0}', '9c1e', 'killed');
+INSERT INTO change_log
+  (env, env_version, flag_key, version, actor, reason)
+VALUES ('prod', 813, 'new-checkout', 15,
+  'oncall@', 'INC-441');
+NOTIFY flag_changes, 'prod:813';  COMMIT;
+```
+
+The write, as SQL: the kill we'll follow later. First, the version number. It comes from a counter row for the environment, incremented inside the transaction. The row lock makes writers of one environment take turns, so numbers commit in order, with no gaps. I'm deliberately not using a database sequence: a sequence hands out numbers outside the transaction, so eight fourteen could commit before eight thirteen, and a rollback would leave a hole that never fills. At four hundred changes a day, a lock costs nothing. Then a new immutable flag version: fifteen, killed. Then the change log row, which is also the audit: who, why and the incident. And the notify, which PostgreSQL delivers only if the transaction commits. All of it happens, or none of it.
+
+#### Tail every change, or only the latest per flag
+
+<sub>Data · what a relay reads</sub>
+
+```sql
+-- live tail: every change after 812, in order
+SELECT c.env_version, v.*
+  FROM change_log c JOIN flag_version v
+ USING (flag_key, env, version)
+ WHERE c.env = 'prod' AND c.env_version > 812
+ ORDER BY c.env_version;
+-- catch-up: each changed flag once, latest wins
+SELECT DISTINCT ON (c.flag_key) c.env_version, v.*
+  FROM change_log c JOIN flag_version v
+ USING (flag_key, env, version)
+ WHERE c.env = 'prod' AND c.env_version > 812
+ ORDER BY c.flag_key, c.env_version DESC;
+```
+
+And the two reads. The live tail is every change after the relay's position, in version order: a range scan on environment and version. The catch-up read keeps only the newest row for each flag. That's safe because a flag version holds the flag's whole rule, not a diff, so the newest one makes every older one irrelevant. Challenge two uses it.
 
 #### A flag is born with an expiry date
 
@@ -323,7 +387,7 @@ An immutable ruleset in memory, swapped whole by one pointer when a new version 
 
 <sub>Technology · flag store</sub>
 
-- **How it is built.** A change inserts a `flag_version` row and a `change` row with the next `env_version` from a per-environment sequence, in one transaction, then `NOTIFY`. Nothing on the evaluation path reads it.
+- **How it is built.** A change takes the next `env_version` from a per-environment counter row, then inserts a `flag_version` row and a `change_log` row and calls `NOTIFY`, all in one transaction. Nothing on the evaluation path reads it.
 
 | Option | Why it is chosen, or why not |
 |---|---|
@@ -333,7 +397,7 @@ An immutable ruleset in memory, swapped whole by one pointer when a new version 
 
 Background: building-blocks course, part 2 §2.4 (transactions) and part 4 §4.6
 
-A change inserts a flag_version row and a change row with the next env_version from a per-environment sequence, in one transaction, then NOTIFY. Nothing on the evaluation path reads it. Why: Hundreds of changes a day is a tiny write load. Rejected: etcd as the source of truth. Watch is right, but approvals, owners and audit queries are relational. Flags as YAML in a Git repo. Review is good, but a kill through a pipeline takes minutes, and 400 changes a day by PMs is not a PR flow.
+A change takes the next env_version from a per-environment counter row, then inserts a flag_version row and a change_log row and calls NOTIFY, all in one transaction. Nothing on the evaluation path reads it. Why: Hundreds of changes a day is a tiny write load. Rejected: etcd as the source of truth. Watch is right, but approvals, owners and audit queries are relational. Flags as YAML in a Git repo. Review is good, but a kill through a pipeline takes minutes, and 400 changes a day by PMs is not a PR flow.
 
 ### 4.1 · Challenge 1: New checkout, refresh, old checkout
 
@@ -405,11 +469,11 @@ Four ways to pick the ten percent. A, random per check: the bug we just saw. B, 
 <sub>Mechanism · 1 of 5</sub>
 
 - **Protects.** `[S3-sticky-variants]`, with `[S1-evaluate-locally]`
-- **How it works.** bucket = hash(flag salt + user key) mod 10,000. A rule at p % serves buckets below p × 100. Raising p only adds buckets; nobody already in leaves.
+- **How it works.** bucket = hash(flag salt + user key) mod 10,000. A rule serves the buckets below its rollout_bp (10 % = 1,000). Raising it only adds buckets; nobody already in leaves.
 - **Rules out.** Flips between requests and servers; one cohort in every experiment.
 - **Costs.** The bucketing key is a product decision: user, device or account.
 
-The mechanism, just in time. It protects `[S3-sticky-variants]`, and keeps `[S1-evaluate-locally]`: the hash is computed in process. The bucket is a hash of the flag's salt and the user key, modulo ten thousand. A rule at p percent serves the buckets below p times a hundred. Raising the percentage only adds buckets, so nobody who has the new checkout loses it. It rules out flips between requests and servers, and the same cohort in every experiment. It costs a decision: what the key is. A user, a device, or for a business product, the account, so a whole team sees the same thing.
+The mechanism, just in time. It protects `[S3-sticky-variants]`, and keeps `[S1-evaluate-locally]`: the hash is computed in process. The bucket is a hash of the flag's salt and the user key, modulo ten thousand. A rule stores its rollout in basis points, hundredths of a percent, and serves the buckets below that number. Raising the percentage only adds buckets, so nobody who has the new checkout loses it. It rules out flips between requests and servers, and the same cohort in every experiment. It costs a decision: what the key is. A user, a device, or for a business product, the account, so a whole team sees the same thing.
 
 #### A rollout only ever adds users
 
@@ -418,6 +482,40 @@ The mechanism, just in time. It protects `[S3-sticky-variants]`, and keeps `[S1-
 ![Ten thousand buckets: 10 % is buckets 0 to 999; 20 % keeps them and adds a thousand more](video/svg/bucketing.svg)
 
 As a picture. Ten thousand buckets. At ten percent, buckets zero to nine hundred ninety-nine get the new checkout. At twenty percent, those stay, and a thousand more join. User forty-four eleven hashes to bucket seven thirty-one: in at ten percent, in at twenty, on every server and after every restart.
+
+#### Why this hash, 10,000 buckets and a salt
+
+<sub>Mechanism 1 · the math</sub>
+
+$$
+b = \mathrm{murmur3}(\mathit{salt} + \mathit{key}) \bmod 10000 \qquad \mathit{on} \iff b < \mathit{rollout\_bp}
+$$
+
+| Choice | Why | Without it |
+|---|---|---|
+| **murmur3** | avalanche: any key spreads evenly over 0 … 2³² − 1, in about 10 ns | sequential IDs and e-mails cluster |
+| **10,000** buckets | 1 bucket = 0.01 % = 10,000 installs: `b < 5` is 0.05 % | mod 100: the first step is 1 M installs, 300 k a day |
+| **salt** per flag | buckets independent across flags: P(A and B) = P(A) · P(B) | one unlucky cohort gets every canary |
+| **b < rollout_bp** | b ignores the rollout: [0, 999] sits inside [0, 1999] | 10 → 20 % flips users back |
+
+The same mechanism as math, because each piece is there for a reason. Why a hash like Murmur three? User keys are not uniform: sequential IDs, time-ordered UUIDs, e-mail addresses. Its avalanche property means a one-bit change in the key changes about half the output bits, so any kind of key spreads evenly over the thirty-two bit range, in about ten nanoseconds. It isn't cryptographic, and doesn't need to be. Taking it modulo ten thousand adds a bias of a few parts in a million. Why ten thousand and not a hundred? With a hundred, the smallest step is one percent: a million installs, three hundred thousand of them active today. That's far too big for a first canary. With ten thousand, one bucket is a basis point, ten thousand installs. Below five is five hundredths of a percent; below ten, a tenth; below a hundred, one percent; below two thousand, twenty. Why a salt? Without it, a user's bucket is the same for every flag in the company. User forty-four eleven would be in bucket seven thirty-one everywhere, so the same early cohort would get every buggy canary, and two experiments would always pick the same people. With a salt per flag, the buckets of two flags are independent: the chance of being in both is the product of the two. And I can re-randomize an experiment by changing its salt in the database, without renaming the flag in code. That moves users, so it counts as a change to the rule. And why is it monotonic? The bucket doesn't depend on the rollout at all. Ten percent is the interval zero to nine ninety-nine; twenty percent is zero to nineteen ninety-nine, which contains it. Raising the number only adds users.
+
+#### The number is data: no code changes for a rollout
+
+<sub>Mechanism 1 · where the 20 % lives</sub>
+
+| Layer | What it holds | 10 → 20 % |
+|---|---|---|
+| **Service code** | `flag("new-checkout", user, default=False)` | unchanged: no number in it |
+| **SDK library** | a generic loop: rules, then hash, then compare | unchanged: never redeployed |
+| **Flag data** | `flag_version.rules` in PostgreSQL, copied into the SDK's in-memory ruleset | `rollout_bp: 1000 → 2000` |
+
+A rollout is a new row of data, delivered to the SDK: a poll in V1, a pushed delta after the next challenge.
+
+And where does ten or twenty percent get written? Not in any code. The service asks for a flag by name, with a default. There is no percentage in it, and it doesn't change from the first percent to the last. The SDK is a generic evaluation loop. It has never heard of the new checkout, and it's never updated or redeployed for a rollout. The number is data: rollout basis points, one thousand becoming two thousand, in the rules column of a new flag version in PostgreSQL, copied into the SDK's ruleset in memory.
+
+> [!TIP]
+> **If asked, I'd say:** A rollout is a new row of data delivered to the SDK. In version one a poll carries it. After the next challenge, a pushed delta does.
 
 #### A stable hash in the evaluator
 
@@ -431,7 +529,7 @@ The fix, in the evaluator. The evaluator, marked.
 
 <sub>Challenge 1 of 6 · the fix</sub>
 
-- **Mechanism.** Rules first (attributes, segments), then the percentage: `murmur3(salt + key) % 10000 < pct × 100`. The salt is stored with the flag version.
+- **Mechanism.** Rules first (attributes, segments), then the percentage: `murmur3(salt + key) % 10000 < rollout_bp`. The salt is stored with the flag version.
 - **Covers, and does not.** Flips across requests, servers and restarts. Not two servers on two versions during a change: that is delivery.
 - **Rejected:** **A random number per evaluation**: the same user flips on every request: 10 % of requests, not 10 % of users.
 
@@ -449,12 +547,12 @@ def flag(key, user, default):
         if rule.matches(user):
             return rule.variant
     b = murmur3(f.salt + user.key) % 10000
-    if b < f.pct * 100:
+    if b < f.rollout_bp:      # 10 % = 1000
         return f.on
     return f.off
 ```
 
-As pseudocode, the key lines marked. Line two: one immutable map, read without a lock. Line seven: the bucket, from the salt and the user key. Line eight: the percentage as a threshold on the bucket. No input but the rule and the user, and no I/O: the same answer anywhere, any time.
+As pseudocode, the key lines marked. Line two: one immutable map, read without a lock. Line seven: the bucket, from the salt and the user key. Line eight: the rollout, in basis points, as a threshold on the bucket. No input but the rule and the user, and no I/O: the same answer anywhere, any time.
 
 > **Interviewer:** The PM rolls back from 20 % to 10 %. And a user browses logged out, then logs in.
 
@@ -469,7 +567,7 @@ As pseudocode, the key lines marked. Line two: one immutable map, read without a
 Rolling back from twenty to ten removes exactly the users who joined last. The key changing: logged out, I bucket by device. After login, by account. If the experience must survive login, the flag's key is the device. The honest limit: while a change is being delivered, two servers can disagree. With a thirty-second poll, that window is thirty seconds.
 
 > [!TIP]
-> **If asked, I'd say:** A variant is a function of the rule and the user. A hash of a per-flag salt and the user key, modulo ten thousand, compared with the percentage. Raising it only adds users, and every SDK computes the same bucket, checked by shared test vectors.
+> **If asked, I'd say:** A variant is a function of the rule and the user. A hash of a per-flag salt and the user key, modulo ten thousand, compared with the rollout in basis points. Raising it only adds users. And every SDK computes the same bucket, checked by shared test vectors.
 
 > [!IMPORTANT]
 > **Coach:** That fix creates the next question. Thirty seconds of disagreement is harmless for a rollout. It isn't, for a kill switch.
@@ -511,14 +609,15 @@ Version one, with the problem marked. The flag service answers ten thousand poll
 | Approach | Worst case | Load | Fails when |
 |---|---|---|---|
 | A · poll every 30 s (V1) | 30 s | 100 MB/s | it is a kill |
-| B · poll every 5 s | 5 s + jitter | 600 MB/s | the flag service has a bad minute |
-| C · a broker consumer per instance | < 1 s | low | the broker is a start-up dependency in every language |
-| D · a watch on a consensus store | < 1 s | 10,000 watchers | the coordination store is the blast radius |
-| **E · relays streaming versioned deltas** | ~2 s | 10 MB a change | a relay restarts: resume by version |
+| B · full poll every 5 s | 5 s + jitter | 600 MB/s, 51.8 TB/day | it ships unchanged bytes |
+| C · ETag poll every 5 s | 5–8 s | 2,000 req/s of 304; up to 3 GB a change | a kill; a herd per change |
+| D · a broker consumer per instance | < 1 s | low | the broker is a start-up dependency in every language |
+| E · a watch on a consensus store | < 1 s | 10,000 watchers | the coordination store is the blast radius |
+| **F · relays streaming versioned deltas** | ~2 s | 10 MB a change | a relay restarts: resume by version |
 
 Push the change, version it, and make every gap detectable.
 
-Five ways to deliver. A, the thirty-second poll: version one. B, a five-second poll: meets the budget by moving six hundred megabytes a second. C, a broker consumer in every instance: fast, and the broker becomes a start-up dependency with a client in every language. D, a watch on a consensus store: fast, and ten thousand watchers on the store that also holds the company's locks. E, which I pick: relays that stream versioned deltas. About two seconds, ten megabytes a change.
+Six ways to deliver. A, the thirty-second poll: version one. B, a five-second full poll: six hundred megabytes a second, fifty-two terabytes a day, nearly all of it unchanged. C, the same poll with an ETag. Cheap while idle, but its worst case, five to eight seconds, misses the kill budget, and a widely used change brings up to three gigabytes of misses inside one window. D, a broker consumer in every instance: fast, and the broker becomes a start-up dependency with a client in every language. E, a watch on a consensus store: fast, and ten thousand watchers on the store that also holds the company's locks. F, which I pick: relays that stream versioned deltas. About two seconds, ten megabytes a change.
 
 > [!TIP]
 > **If asked, I'd say:** Push the change, version it, and make every gap detectable.
@@ -528,11 +627,11 @@ Five ways to deliver. A, the thirty-second poll: version one. B, a five-second p
 <sub>Mechanism · 2 of 5</sub>
 
 - **Protects.** `[L1-kill-in-5s]` and `[L2-converge-in-10s]`
-- **How it works.** Every change gets the next version of its environment. Relays tail the change table and stream each change as an event whose ID is that version. An SDK applies version n only after n − 1; a gap means a snapshot.
+- **How it works.** Every change gets the next version of its environment. Relays tail the change log and stream each version as an event with that ID. An SDK applies n only after n − 1; on a gap it reconnects and resumes.
 - **Rules out.** A kill waiting on a poll; a lost change that nobody notices.
 - **Costs.** A relay tier to run; streams through every proxy; a snapshot path for gaps.
 
-The mechanism: a versioned delta stream. It protects `[L1-kill-in-5s]` and `[L2-converge-in-10s]`. Every change gets the next version number of its environment. Relays tail the change table and stream each change as an event whose ID is that version. An SDK applies version n only after n minus one. A gap means it fetches a snapshot. It rules out a kill waiting on a poll, and a lost change that nobody notices. It costs a relay tier, streams that have to survive every proxy in between, and a snapshot path for gaps.
+The mechanism: a versioned delta stream. It protects `[L1-kill-in-5s]` and `[L2-converge-in-10s]`. Every change gets the next version number of its environment. Relays tail the change log and stream each change as an event whose ID is that version. An SDK applies version n only after n minus one. On a gap it reconnects and resumes. It rules out a kill waiting on a poll, and a lost change that nobody notices. It costs a relay tier, streams that have to survive every proxy in between, and a snapshot path for gaps.
 
 #### V2A relay tier holds the streams
 
@@ -540,7 +639,7 @@ The mechanism: a versioned delta stream. It protects `[L1-kill-in-5s]` and `[L2-
 
 ![V2: the relay tier added; V1's boxes do not move](video/svg/v2.svg)
 
-Version two. Everything from version one stays where it was, and the poll arrow is gone. New: a relay tier, three relays per region. They tail the flag store's change table, hold every SDK's stream, and serve the polling fallback. The flag service now holds no connections.
+Version two. Everything from version one stays where it was, and the poll arrow is gone. New: a relay tier, three relays per region. They tail the flag store's change log, hold every SDK's stream, and serve the polling fallback. The flag service now holds no connections.
 
 #### From the click to every instance
 
@@ -554,7 +653,7 @@ The kill, numbered. One: on-call flips the kill. Two: the flag service commits v
 
 <sub>Technology · relay tier</sub>
 
-- **How it is built.** Each relay keeps the current ruleset per environment in memory and tails the `change` table by `env_version` (LISTEN/NOTIFY to wake, a 1 s poll as the safety net). Every change is an event with its version as the ID.
+- **How it is built.** Each relay keeps the current ruleset per environment in memory and tails the `change_log` table by `env_version` (LISTEN/NOTIFY to wake, a 1 s poll as the safety net). Every change is an event with its version as the ID.
 
 | Option | Why it is chosen, or why not |
 |---|---|
@@ -564,7 +663,7 @@ The kill, numbered. One: on-call flips the kill. Two: the flag service commits v
 
 Background: building-blocks course, part 4 §4.6 and part 9 §9.3 (push against pull)
 
-Each relay keeps the current ruleset per environment in memory and tails the change table by env_version (LISTEN/NOTIFY to wake, a 1 s poll as the safety net). Every change is an event with its version as the ID. Why: One HTTP response per instance that never ends. Rejected: A Kafka consumer in every instance. 10,000 consumers, a client in every language, and the broker becomes a start-up dependency. Etcd watches from every instance. 10,000 watchers on the consensus store, so the coordination store becomes the blast radius.
+Each relay keeps the current ruleset per environment in memory and tails the change_log table by env_version (LISTEN/NOTIFY to wake, a 1 s poll as the safety net). Every change is an event with its version as the ID. Why: One HTTP response per instance that never ends. Rejected: A Kafka consumer in every instance. 10,000 consumers, a client in every language, and the broker becomes a start-up dependency. Etcd watches from every instance. 10,000 watchers on the consensus store, so the coordination store becomes the blast radius.
 
 #### Apply in order, swap whole
 
@@ -592,18 +691,71 @@ One level down: the delta client applies event n only if the cache is at n minus
 
 The kill as a sequence. On-call kills new-checkout, with a reason and an incident. A kill flag is pre-approved: the flag service commits version eight thirteen and its audit row, in one transaction. The relay is woken by a notify. And reads the rows after eight twelve. It sends event eight thirteen to the SDK. Eight thirteen is eight twelve plus one, so the SDK applies it and swaps the ruleset. And acknowledges: applied at plus zero point nine seconds.
 
+#### Each event replaces one flag's whole rule
+
+<sub>Mechanism 2 · the events</sub>
+
+```http
+id: 813
+event: patch
+data: {"flag":"new-checkout","v":15,"state":"killed",
+       "rules":{"rollout_bp":0},"salt":"9c1e"}
+id: 814
+event: patch
+data: {"flag":"search-timeout","v":8,
+       "rules":{"value_ms":300},"salt":"41ab"}
+```
+
+```text
+ruleset = ruleset.with_flag(d.flag, d, env_version=813)
+```
+
+What actually arrives. Event eight thirteen carries new checkout, version fifteen, killed. Event eight fourteen is an unrelated change: a search timeout, now three hundred milliseconds. An event is never a diff inside a flag. It carries one flag's complete rule entry. The SDK builds a new immutable ruleset, with that one entry replaced and the environment version advanced, and swaps one pointer.
+
+#### Version 814 means: everything up to 814
+
+<sub>Mechanism 2 · why order matters</sub>
+
+- **If 814 applied without 813.** The SDK reports 814, and `new-checkout` is still on. The kill is lost, and skew reads zero.
+- **So it waits.** Held 812, got 814: apply nothing, reconnect with `Last-Event-ID: 812`.
+- **A flag this service does not use.** The relay sends the number alone, `event: skip`, so every stream sees every version.
+
+The version is a claim about the whole ruleset, so it may only advance without holes.
+
+Why not just apply whatever arrives? Say eight thirteen is lost and eight fourteen is applied. The SDK's version now says eight fourteen. The kill never happened there, new checkout is still on, and every dashboard says that instance is up to date. That's the worst failure this system has. So an SDK that holds eight twelve and receives eight fourteen applies nothing. It reconnects, saying eight twelve. One detail makes that rule workable. A service holds only the flags it uses, so for any other flag the relay sends the version number alone, a skip event. Every stream sees every number. At about fifty bytes each, across ten thousand instances and four hundred changes a day, that's about two hundred megabytes a day.
+
+> [!TIP]
+> **If asked, I'd say:** The version is a claim about the whole ruleset, so it may only advance without holes.
+
 > **Interviewer:** You deploy the relays: 3,300 streams drop at once. And one SDK missed event 813 while it reconnected.
 
-#### Reconnect with jitter; resume by version
+#### Resume by version: compact, or snapshot
 
 <sub>Challenge 2 of 6 · one level deeper</sub>
 
-![A relay restart: reconnect after jitter, resume from the last applied version, or re-snapshot](video/svg/seq-resume.svg)
+![A relay restart: reconnect after jitter, then a compacted batch for a small gap or a snapshot for a large one](video/svg/seq-resume.svg)
 
-Both answers are in the version number. The old relay pod is gone. SDKs reconnect after a random zero to five seconds, so three thousand reconnects arrive spread out, not at once. The SDK says the last version it applied: Last-Event-ID eight twelve. The new relay reads the changes after it. Eight thirteen and eight fourteen. And replays them before going live. Nothing missed. If the SDK is further behind than the relay keeps, it fetches a snapshot first. The honest limit: during the jitter, a kill can take up to five seconds more, so relays are rolled one at a time.
+Both answers are in the version number. The old relay pod is gone. SDKs reconnect after a random zero to five seconds, so three thousand reconnects arrive spread out, not at once. The SDK says the last version it applied: Last-Event-ID eight twelve. The new relay compares it with the latest, eight thirty-five. Twenty-three behind is a small gap, so it compacts: of everything after eight twelve, only the newest rule per flag. If new checkout changed eight times in between, seven of those are never sent. It sends one batch, from eight twelve to eight thirty-five. The SDK applies it only if it holds eight twelve, and swaps once, so no check ever sees a half-applied ruleset. Applying them one by one would walk the service through old states, perhaps switching a killed feature back on for a moment. A large gap is different. Take an instance two hundred and thirty-five versions behind: cut off through a burst of bulk edits, or for about half a day at four hundred changes a day. Beyond fifty, the relay doesn't replay. It sends resync snapshot. The SDK fetches the pre-built snapshot for its service from the snapshot store, about forty kilobytes compressed. And then resumes the stream from the snapshot's version.
+
+#### Why not always merge, and why not always replay
+
+<sub>Challenge 2 of 6 · one level deeper</sub>
+
+| Gap | What the relay sends | Why |
+|---|---|---|
+| next version | `patch` or `skip` | the live path |
+| 2 to 50 behind | one `batch`: latest rule per flag | each event is a whole rule, so older ones are dead |
+| more than 50 | `resync_snapshot` | ~40 KB, built once, served by the blob store |
+
+The limit of 50 is a tuning knob: the point where building a batch per stream costs more than a shared file.
+
+So there are three cases. The next version is the live path. A small gap is merged on the server, latest wins. It's safe only because each event carries a flag's whole rule. A large gap gets the snapshot. Two hundred and thirty-five raw deltas at a kilobyte each, to three thousand three hundred streams, is about seven hundred and eighty megabytes, built by the relays. The snapshot is about forty kilobytes each, built once, and served by the blob store.
 
 > [!TIP]
-> **If asked, I'd say:** Every change gets the next version of its environment. Relays tail the change table and stream each change as an event with that version as its ID. The SDK applies them in order and swaps an immutable ruleset. A kill arrives in about two seconds, and a gap is detected, never missed.
+> **If asked, I'd say:** Fifty is a tuning knob: where building a batch for every stream costs more than serving one shared file. And one honest limit stays: during the jitter, a kill can take up to five seconds more, so relays are rolled one at a time.
+
+> [!TIP]
+> **If asked, I'd say:** Every change gets the next version of its environment. Relays tail the change log and stream each change as an event with that version as its ID. The SDK applies them in order and swaps an immutable ruleset. A kill arrives in about two seconds, and a gap is detected, never missed.
 
 > [!IMPORTANT]
 > **Coach:** That fix makes delivery fast. The next question is what happens when delivery isn't there at all.
@@ -712,7 +864,7 @@ Start-up as a sequence. The bootstrapper asks a relay to stream from its version
 Snapshots are replicated: every region reads its own replica first, then another region's. They're the same signed bytes everywhere. And defaults are defined as the old behaviour: the branch that ran before the flag existed. A service that starts on defaults runs as it did last month. Never something new. The honest limit: a kill flipped during the outage reaches a cold-started service only when one of its sources does. So ruleset age is exported, and a service that must not run stale can refuse to start above a maximum age.
 
 > [!TIP]
-> **If asked, I'd say:** A service never waits on the flag system to start. Two hundred milliseconds for the stream, then a signed snapshot from a replicated blob store, then the LKG file, then compiled defaults that are the old behaviour. It serves at once, and reports how old its ruleset is.
+> **If asked, I'd say:** A service never waits on the flag system to start. Two hundred milliseconds for the stream. Then a signed snapshot from a replicated blob store, then the LKG file, then compiled defaults that are the old behaviour. It serves at once, and reports how old its ruleset is.
 
 > [!IMPORTANT]
 > **Coach:** That fix keeps ten thousand servers standing. The next question is a hundred million phones.
@@ -958,14 +1110,14 @@ A flag of kind kill is reviewed once, when it's created. Turning it off never ne
 
 | When | What happens |
 |---|---|
-| 13:30 | a proxy change in zone b closes idle streams after 60 s; the SDKs reconnect |
+| 13:30 | a proxy change in zone b cuts every connection after 60 s; the SDKs reconnect |
 | 13:31 | a typo in the fallback URL: 300 instances stop advancing at version 790 |
 | 14:10 | the kill of new-search reaches every instance except those 300 |
 | 14:10 | flag service, relays, store: green. Error rate in zone b: +2 % |
 
 - **What nobody measured.** How far behind each instance was.
 
-The trace. At half past one a proxy change in zone b closes idle streams after sixty seconds, and the SDKs reconnect. A typo in the fallback URL means three hundred instances stop advancing, at version seven ninety. At ten past two the kill of new search reaches every instance except those three hundred. The flag service, the relays and the store are all green. Zone b's error rate is up two percent. Nobody measured how far behind each instance was.
+The trace. At half past one a proxy change in zone b cuts every connection after sixty seconds, idle or not, and the SDKs reconnect. A typo in the fallback URL means three hundred instances stop advancing, at version seven ninety. At ten past two the kill of new search reaches every instance except those three hundred. The flag service, the relays and the store are all green. Zone b's error rate is up two percent. Nobody measured how far behind each instance was.
 
 #### The relays are healthy; their clients are not
 
@@ -1031,7 +1183,7 @@ Read symptoms in pairs; a number alone isn't a diagnosis. Skew up in one zone, r
 Every release flag is born with an owner and an expiry date. Past it, the console nags, and then blocks that team from creating new flags. And evidence, not reminders. The counters show a flag at a hundred percent for thirty days whose other branch hasn't been evaluated anywhere. A cleanup change is opened against the code, with the dead branch named. Kill switches and config are exempt: they're meant to live. A kill switch is tested instead, by a scheduled game-day flip, because a kill that has never been flipped is a guess.
 
 > [!TIP]
-> **If asked, I'd say:** I'd measure delivery where it lands. A heartbeat flag flipped every minute and the time each SDK applies it, version skew per zone, and how often defaults are served. Tuesday would have paged at one thirty-two. And the same counters find dead flags, which expire by design.
+> **If asked, I'd say:** I'd measure delivery where it lands. A heartbeat flag flipped every minute, and the time each SDK applies it. Version skew per zone, and how often defaults are served. Tuesday would have paged at thirteen thirty-two. And the same counters find dead flags, which expire by design.
 
 ## 5 · When you don't need all this
 
@@ -1059,7 +1211,7 @@ CI publishes a signed ruleset to a bucket. The SDK polls it every thirty seconds
 Where is the line? Polling a three-hundred-kilobyte ruleset every thirty seconds is ten megabytes a second at a thousand instances, and a hundred at ten thousand. And thirty seconds is fine until a kill has to beat it.
 
 > [!TIP]
-> **If asked, I'd say:** Below about a thousand instances, with a few dozen changes a week, no phones, and a kill that may take a minute, I'd ship the repo and the bucket, and say out loud the number where I'd switch.
+> **If asked, I'd say:** Below about a thousand instances, with a few dozen changes a week, No phones, and a kill that may take a minute, I'd ship the repo and the bucket, and say out loud the number where I'd switch.
 
 ## 6 · Recap
 
@@ -1127,7 +1279,7 @@ The stack on one slide, as I would leave it on the whiteboard. Flag SDK: a libra
 The follow-up questions an interviewer asks next, and where I'd start. Typed configuration, a timeout of three hundred milliseconds: a flag whose variant is a number, with a schema, validated before it's published. Experiments: the flag system assigns variants deterministically; exposures and statistics belong to the analytics pipeline. The flag system's own flags: none on its own start-up path. It runs on static config, or it can deadlock its own recovery. Many tenants: an environment per tenant, with its own version sequence and quotas. Build or buy: a vendor gives you most of versions two to four. I'd build the guard and the audit. And week one, at the manager layer: the SDK, the stable hash, the disk copy and ETag polling. The stream and the kill path in week four, phones when mobile asks.
 
 > [!TIP]
-> **If asked, I'd say:** A flag system is a production-change system whose failure mode is a company-wide outage. Evaluate in process, deliver on a path that cannot break the caller, and treat every change like a deploy, with a kill switch faster than all of it.
+> **If asked, I'd say:** A flag system is a production-change system whose failure mode is a company-wide outage. Evaluate in process, Deliver on a path that cannot break the caller, And treat every change like a deploy, with a kill switch faster than all of it.
 
 Thanks for watching. The written design, generated from this same script, is linked below.
 

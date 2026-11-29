@@ -14,9 +14,15 @@ zoom("Alternate path", "A config repo, a bucket, and a polling SDK", "alt", stri
  "C: CI publishes a signed ruleset to a bucket. The SDK polls it every thirty seconds, evaluates locally with the same stable hash, and keeps the last-known-good copy on disk.", P,
  "C: What it gives up, precisely: a kill takes a pipeline run plus thirty seconds, not five. No staged rollout and no guard. Nothing for phones. And a PM needs a pull request."], cap="The alternate: flags as YAML, a bucket, and a polling SDK")
 
-key("Alternate · the crossover", "Polling a 300 KB ruleset every 30 s costs <em>10 MB/s at 1,000 instances</em> and 100 MB/s at ten thousand. Below about <em>1,000 instances</em>, a few dozen changes a week, no phones, and a kill that may take a minute, I'd ship the repo and the bucket.", [
+key("Alternate · the crossover", [
+ "<b>The cost of polling</b>: 300 KB every 30 s is <code>10 MB/s</code> at 1,000 instances, <code>100 MB/s</code> at 10,000",
+ "<b>Repo and bucket are enough</b> below ~1,000 instances, a few dozen changes a week",
+ "<b>Only with</b> no phones, and a kill that may take a minute"], [
+ "[+]",
  "C: Where is the line? Polling a three-hundred-kilobyte ruleset every thirty seconds is ten megabytes a second at a thousand instances, and a hundred at ten thousand. And thirty seconds is fine until a kill has to beat it.",
- "V: Below about a thousand instances, with a few dozen changes a week, no phones, and a kill that may take a minute, I'd ship the repo and the bucket, and say out loud the number where I'd switch.", "[pause: 0.8]"])
+ "[+]",
+ "V: Below about a thousand instances, with a few dozen changes a week,", "[+]",
+ "V: no phones, and a kill that may take a minute, I'd ship the repo and the bucket, and say out loud the number where I'd switch.", "[pause: 0.8]"], heading="When the simpler design wins")
 
 # ───────────────────────── 6 · recap ─────────────────────────
 chapter(6, "Recap", 5, "The final design, the trade-offs, and what comes next", [
@@ -66,6 +72,12 @@ followups([
  "C: Build or buy: a vendor gives you most of versions two to four. I'd build the guard and the audit.", P,
  "C: And week one, at the manager layer: the SDK, the stable hash, the disk copy and ETag polling. The stream and the kill path in week four, phones when mobile asks."])
 
-key("The close", "A flag system is a <em>production-change system</em> whose failure mode is a company-wide outage: evaluate <em>in process</em>, deliver on a path that <em>cannot break the caller</em>, and treat every change like a deploy, with a <em>kill faster than all of it</em>.", [
- "V: A flag system is a production-change system whose failure mode is a company-wide outage. Evaluate in process, deliver on a path that cannot break the caller, and treat every change like a deploy, with a kill switch faster than all of it.", "[pause: 1.0]",
- "C: Thanks for watching. The written design, generated from this same script, is linked below."])
+key("The close", [
+ "<b>Evaluate in process</b>",
+ "<b>Deliver on a path that cannot break the caller</b>",
+ "<b>Treat every change like a deploy</b>, with a kill faster than all of it"], [
+ "V: A flag system is a production-change system whose failure mode is a company-wide outage.", P,
+ "V: Evaluate in process,", P,
+ "V: deliver on a path that cannot break the caller,", P,
+ "V: and treat every change like a deploy, with a kill switch faster than all of it.", "[pause: 1.0]",
+ "C: Thanks for watching. The written design, generated from this same script, is linked below."], heading="A production-change system: failure is a company-wide outage")

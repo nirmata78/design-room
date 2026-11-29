@@ -47,7 +47,7 @@ plain pseudo          C: As pseudocode, key lines marked.  C: Line n: …  C: Wh
 tech                  ST.say("<id>")   (the first time this container matters)
 push                  I: <what if the fix fails / 10× / replay / the checker is wrong>?
 cards | dia           the second fix or the honest limit, one card per [+]
-say_slide             V: If asked, I'd say: <2–4 sentences>.   N: That fix creates the next question: <…>.
+say_slide([3 bullets]) [+] V: If asked, I'd say: <first part>.  [+] V: …  [+] V: …   N: That fix creates the next question: <…>.
 
 ## 5 When you don't need all this                     chapter(5, …)
 dia alt               [+] C: <what goes away>.  [+] C: <the one cluster / box that does it all>.  [+] how  [+] what it gives up
@@ -58,5 +58,5 @@ stage recap           C: The final design.  [+] one mechanism badge per step.
 plain stack           ST.summary_say()  + N: naming a product is not the signal …
 plain mistakes        N: one mistake and its instead per [+]
 followups             C: one follow-up and where to start per [+]
-key close             V: <the thesis again>.   C: Thanks for watching. The written design, generated from this same script, is linked below.
+key close ([bullets])  [+] per bullet over V: <the thesis again>.   C: Thanks for watching. The written design, generated from this same script, is linked below.
 ```

@@ -76,19 +76,43 @@ S(plain("Challenge 1 of 6 · the options", "Four ways to pick the 10 %, one pick
  "V: The variant is a function of the rule and the user, never of the server or the moment."])
 
 mech_slide(1, 5, "Deterministic bucketing", pid("S3") + ", with " + pid("S1"),
-           "bucket = hash(flag salt + user key) mod 10,000. A rule at p % serves buckets below p × 100. Raising p only adds buckets; nobody already in leaves.",
+           "bucket = hash(flag salt + user key) mod 10,000. A rule serves the buckets below its rollout_bp (10 % = 1,000). Raising it only adds buckets; nobody already in leaves.",
            "Flips between requests and servers; one cohort in every experiment.",
            "The bucketing key is a product decision: user, device or account.", [
  "C: The mechanism, just in time.", P,
  f"C: It protects {ps('S3')}, and keeps {ps('S1')}: the hash is computed in process.", P,
- "C: The bucket is a hash of the flag's salt and the user key, modulo ten thousand. A rule at p percent serves the buckets below p times a hundred. Raising the percentage only adds buckets, so nobody who has the new checkout loses it.", P,
+ "C: The bucket is a hash of the flag's salt and the user key, modulo ten thousand. A rule stores its rollout in basis points, hundredths of a percent, and serves the buckets below that number. Raising the percentage only adds buckets, so nobody who has the new checkout loses it.", P,
  "C: It rules out flips between requests and servers, and the same cohort in every experiment.", P,
  "C: It costs a decision: what the key is. A user, a device, or for a business product, the account, so a whole team sees the same thing."], part="Mechanism")
 
 S(dia("Mechanism 1 · as a picture", "A rollout only ever adds users", "bucketing", cap="Ten thousand buckets: 10 % is buckets 0 to 999; 20 % keeps them and adds a thousand more"), [
  "C: As a picture. Ten thousand buckets. At ten percent, buckets zero to nine hundred ninety-nine get the new checkout. At twenty percent, those stay, and a thousand more join. User forty-four eleven hashes to bucket seven thirty-one: in at ten percent, in at twenty, on every server and after every restart."])
 
-zoom("Challenge 1 of 6 · the fix", "A stable hash in the evaluator", "sticky-fix", strip(("fixb", "Mechanism", "Rules first (attributes, segments), then the percentage: <code>murmur3(salt + key) % 10000 &lt; pct × 100</code>. The salt is stored with the flag version."),
+S(plain("Mechanism 1 · the math", "Why this hash, 10,000 buckets and a salt",
+  tex(r"b = \mathrm{murmur3}(\mathit{salt} + \mathit{key}) \bmod 10000 \qquad \mathit{on} \iff b < \mathit{rollout\_bp}") +
+  table(["Choice", "Why", "Without it"], [
+  ["<b>murmur3</b>", "avalanche: any key spreads evenly over 0 … 2³² − 1, in about 10 ns", "sequential IDs and e-mails cluster"],
+  ["<b>10,000</b> buckets", "1 bucket = 0.01 % = 10,000 installs: <code>b &lt; 5</code> is 0.05 %", "mod 100: the first step is 1 M installs, 300 k a day"],
+  ["<b>salt</b> per flag", "buckets independent across flags: P(A and B) = P(A) · P(B)", "one unlucky cohort gets every canary"],
+  ["<b>b &lt; rollout_bp</b>", "b ignores the rollout: [0, 999] sits inside [0, 1999]", "10 → 20 % flips users back"]], "bt xs mx")), [
+ "C: The same mechanism as math, because each piece is there for a reason.", P,
+ "C: Why a hash like Murmur three? User keys are not uniform: sequential I-Ds, time-ordered U-U-I-Ds, e-mail addresses. Its avalanche property means a one-bit change in the key changes about half the output bits, so any kind of key spreads evenly over the thirty-two bit range, in about ten nanoseconds. It isn't cryptographic, and doesn't need to be. Taking it modulo ten thousand adds a bias of a few parts in a million.", P,
+ "C: Why ten thousand and not a hundred? With a hundred, the smallest step is one percent: a million installs, three hundred thousand of them active today. That's far too big for a first canary. With ten thousand, one bucket is a basis point, ten thousand installs. Below five is five hundredths of a percent; below ten, a tenth; below a hundred, one percent; below two thousand, twenty.", P,
+ "C: Why a salt? Without it, a user's bucket is the same for every flag in the company. User forty-four eleven would be in bucket seven thirty-one everywhere, so the same early cohort would get every buggy canary, and two experiments would always pick the same people. With a salt per flag, the buckets of two flags are independent: the chance of being in both is the product of the two. And I can re-randomize an experiment by changing its salt in the database, without renaming the flag in code. That moves users, so it counts as a change to the rule.", P,
+ "C: And why is it monotonic? The bucket doesn't depend on the rollout at all. Ten percent is the interval zero to nine ninety-nine; twenty percent is zero to nineteen ninety-nine, which contains it. Raising the number only adds users."])
+
+S(plain("Mechanism 1 · where the 20 % lives", "The number is data: no code changes for a rollout", table(["Layer", "What it holds", "10 → 20 %"], [
+  ["<b>Service code</b>", "<code>flag(\"new-checkout\", user, default=False)</code>", "unchanged: no number in it"],
+  ["<b>SDK library</b>", "a generic loop: rules, then hash, then compare", "unchanged: never redeployed"],
+  ["<b>Flag data</b>", "<code>flag_version.rules</code> in PostgreSQL, copied into the SDK's in-memory ruleset", "<code>rollout_bp: 1000 → 2000</code>"]], "bt sm") +
+  line("A rollout is a new row of data, delivered to the SDK: a poll in V1, a pushed delta after the next challenge.", "a")), [
+ "C: And where does ten or twenty percent get written? Not in any code.", P,
+ "C: The service asks for a flag by name, with a default. There is no percentage in it, and it doesn't change from the first percent to the last.", P,
+ "C: The SDK is a generic evaluation loop. It has never heard of the new checkout, and it's never updated or redeployed for a rollout.", P,
+ "C: The number is data: rollout basis points, one thousand becoming two thousand, in the rules column of a new flag version in PostgreSQL, copied into the SDK's ruleset in memory.", P,
+ "V: A rollout is a new row of data delivered to the SDK. In version one a poll carries it. After the next challenge, a pushed delta does."])
+
+zoom("Challenge 1 of 6 · the fix", "A stable hash in the evaluator", "sticky-fix", strip(("fixb", "Mechanism", "Rules first (attributes, segments), then the percentage: <code>murmur3(salt + key) % 10000 &lt; rollout_bp</code>. The salt is stored with the flag version."),
                   ("whyb", "Covers, and does not", "Flips across requests, servers and restarts. Not two servers on two versions during a change: that is delivery.")) + rejl(*ST.rej(1)), [
  "C: The fix, in the evaluator.", P, "C: The evaluator, marked.", P,
  "C: One level down: rules on attributes and segments first, then the percentage, as a hash of the salt and the key modulo ten thousand. The salt is stored with the flag version, so every SDK computes the same bucket.", P,
@@ -96,9 +120,9 @@ zoom("Challenge 1 of 6 · the fix", "A stable hash in the evaluator", "sticky-fi
  "C: Rejected: a random number per evaluation. Ten percent of requests, not of users."], cap="C4 component zoom: the evaluator, deterministic")
 
 S(plain("Challenge 1 of 6 · evaluation, as pseudocode", "Rules, then the hash: no I/O anywhere",
-  pseudo("def flag(key, user, default):\n    f = ruleset.get(key)          # one immutable map\n    if f is None: return default\n    for rule in f.rules:\n        if rule.matches(user):\n            return rule.variant\n    b = murmur3(f.salt + user.key) % 10000\n    if b < f.pct * 100:\n        return f.on\n    return f.off", hl=(2, 7, 8))), [
+  pseudo("def flag(key, user, default):\n    f = ruleset.get(key)          # one immutable map\n    if f is None: return default\n    for rule in f.rules:\n        if rule.matches(user):\n            return rule.variant\n    b = murmur3(f.salt + user.key) % 10000\n    if b < f.rollout_bp:      # 10 % = 1000\n        return f.on\n    return f.off", hl=(2, 7, 8))), [
  "C: As pseudocode, the key lines marked.",
- "C: Line two: one immutable map, read without a lock. Line seven: the bucket, from the salt and the user key. Line eight: the percentage as a threshold on the bucket.",
+ "C: Line two: one immutable map, read without a lock. Line seven: the bucket, from the salt and the user key. Line eight: the rollout, in basis points, as a threshold on the bucket.",
  "C: No input but the rule and the user, and no I/O: the same answer anywhere, any time."])
 
 push("The PM rolls back from 20 % to 10 %. And a user browses logged out, then logs in.")
@@ -110,8 +134,14 @@ S(plain("Challenge 1 of 6 · one level deeper", "Stable, until someone changes t
  "C: The key changing: logged out, I bucket by device. After login, by account. If the experience must survive login, the flag's key is the device.", P,
  "C: The honest limit: while a change is being delivered, two servers can disagree. With a thirty-second poll, that window is thirty seconds."])
 
-say_slide("“A variant is a function of the rule and the user: a hash of a per-flag salt and the user key, mod ten thousand, compared with the percentage. Raising it only adds users; every SDK computes the same bucket, checked by shared test vectors.”", [
- "V: If asked, I'd say: a variant is a function of the rule and the user. A hash of a per-flag salt and the user key, modulo ten thousand, compared with the percentage. Raising it only adds users, and every SDK computes the same bucket, checked by shared test vectors.", "[pause: 1.0]",
+say_slide([
+ "<b>A variant is a function of rule and user</b>, never of server or moment",
+ "<b><code>hash(salt + key) mod 10,000 &lt; rollout_bp</code></b>: raising it only adds users",
+ "<b>One spec, shared test vectors</b>: every SDK computes the same bucket"], [
+ "[+]", "V: If asked, I'd say: a variant is a function of the rule and the user.",
+ "[+]", "V: A hash of a per-flag salt and the user key, modulo ten thousand, compared with the rollout in basis points. Raising it only adds users.",
+ "[+]", "V: And every SDK computes the same bucket, checked by shared test vectors.",
+ "[pause: 1.0]",
  "N: That fix creates the next question. Thirty seconds of disagreement is harmless for a rollout. It isn't, for a kill switch."])
 
 # ───────── Challenge 2 · the kill switch (the crux) ─────────
@@ -137,32 +167,34 @@ stage("Challenge 2 of 6 · the break", "Every SDK asks the flag service, on its 
 
 S(plain("Challenge 2 of 6 · the options", "How a change reaches 10,000 instances", table(["Approach", "Worst case", "Load", "Fails when"], [
   ["A · poll every 30 s (V1)", "30 s", "100 MB/s", "it is a kill"],
-  ["B · poll every 5 s", "5 s + jitter", "600 MB/s", "the flag service has a bad minute"],
-  ["C · a broker consumer per instance", "< 1 s", "low", "the broker is a start-up dependency in every language"],
-  ["D · a watch on a consensus store", "< 1 s", "10,000 watchers", "the coordination store is the blast radius"],
-  ("pick", ["<b>E · relays streaming versioned deltas</b>", "~2 s", "10 MB a change", "a relay restarts: resume by version"])], "bt xs mx") +
+  ["B · full poll every 5 s", "5 s + jitter", "600 MB/s, 51.8 TB/day", "it ships unchanged bytes"],
+  ["C · ETag poll every 5 s", "5–8 s", "2,000 req/s of 304; up to 3 GB a change", "a kill; a herd per change"],
+  ["D · a broker consumer per instance", "< 1 s", "low", "the broker is a start-up dependency in every language"],
+  ["E · a watch on a consensus store", "< 1 s", "10,000 watchers", "the coordination store is the blast radius"],
+  ("pick", ["<b>F · relays streaming versioned deltas</b>", "~2 s", "10 MB a change", "a relay restarts: resume by version"])], "bt xs mx") +
   line("Push the change, version it, and make every gap detectable.", "a")), [
- "C: Five ways to deliver.", P,
+ "C: Six ways to deliver.", P,
  "C: A, the thirty-second poll: version one.", P,
- "C: B, a five-second poll: meets the budget by moving six hundred megabytes a second.", P,
- "C: C, a broker consumer in every instance: fast, and the broker becomes a start-up dependency with a client in every language.", P,
- "C: D, a watch on a consensus store: fast, and ten thousand watchers on the store that also holds the company's locks.", P,
- "C: E, which I pick: relays that stream versioned deltas. About two seconds, ten megabytes a change.", P,
+ "C: B, a five-second full poll: six hundred megabytes a second, fifty-two terabytes a day, nearly all of it unchanged.", P,
+ "C: C, the same poll with an ETag. Cheap while idle, but its worst case, five to eight seconds, misses the kill budget, and a widely used change brings up to three gigabytes of misses inside one window.", P,
+ "C: D, a broker consumer in every instance: fast, and the broker becomes a start-up dependency with a client in every language.", P,
+ "C: E, a watch on a consensus store: fast, and ten thousand watchers on the store that also holds the company's locks.", P,
+ "C: F, which I pick: relays that stream versioned deltas. About two seconds, ten megabytes a change.", P,
  "V: Push the change, version it, and make every gap detectable."])
 
 mech_slide(2, 5, "A versioned delta stream", pid("L1") + " and " + pid("L2"),
-           "Every change gets the next version of its environment. Relays tail the change table and stream each change as an event whose ID is that version. An SDK applies version n only after n − 1; a gap means a snapshot.",
+           "Every change gets the next version of its environment. Relays tail the change log and stream each version as an event with that ID. An SDK applies n only after n − 1; on a gap it reconnects and resumes.",
            "A kill waiting on a poll; a lost change that nobody notices.",
            "A relay tier to run; streams through every proxy; a snapshot path for gaps.", [
  "C: The mechanism: a versioned delta stream.", P,
  f"C: It protects {ps('L1')} and {ps('L2')}.", P,
- "C: Every change gets the next version number of its environment. Relays tail the change table and stream each change as an event whose ID is that version. An SDK applies version n only after n minus one. A gap means it fetches a snapshot.", P,
+ "C: Every change gets the next version number of its environment. Relays tail the change log and stream each change as an event whose I-D is that version. An SDK applies version n only after n minus one. On a gap it reconnects and resumes.", P,
  "C: It rules out a kill waiting on a poll, and a lost change that nobody notices.", P,
  "C: It costs a relay tier, streams that have to survive every proxy in between, and a snapshot path for gaps."], part="Mechanism")
 
 stage("Challenge 2 of 6 · the C4 delta", "A relay tier holds the streams", "v2", [
  "C: Version two. Everything from version one stays where it was, and the poll arrow is gone.", P,
- "C: New: a relay tier, three relays per region. They tail the flag store's change table, hold every SDK's stream, and serve the polling fallback. The flag service now holds no connections."],
+ "C: New: a relay tier, three relays per region. They tail the flag store's change log, hold every SDK's stream, and serve the polling fallback. The flag service now holds no connections."],
  vtag="V2", cap="V2: the relay tier added; V1's boxes do not move")
 
 stage("Flow · a kill on V2", "From the click to every instance", "flow-v2", [
@@ -191,17 +223,54 @@ S(dia("Mechanism 2 · as a sequence", "A kill, at the protocol level", "seq-kill
  "C: Eight thirteen is eight twelve plus one, so the SDK applies it and swaps the ruleset.", P,
  "C: And acknowledges: applied at plus zero point nine seconds."])
 
+S(plain("Mechanism 2 · the events", "Each event replaces one flag's whole rule",
+  code('id: 813\nevent: patch\ndata: {"flag":"new-checkout","v":15,"state":"killed",\n       "rules":{"rollout_bp":0},"salt":"9c1e"}\nid: 814\nevent: patch\ndata: {"flag":"search-timeout","v":8,\n       "rules":{"value_ms":300},"salt":"41ab"}', "http", hl=(3, 7)) +
+  code("ruleset = ruleset.with_flag(d.flag, d, env_version=813)", "pseudo")), [
+ "C: What actually arrives. Event eight thirteen carries new checkout, version fifteen, killed. Event eight fourteen is an unrelated change: a search timeout, now three hundred milliseconds.",
+ "C: An event is never a diff inside a flag. It carries one flag's complete rule entry. The SDK builds a new immutable ruleset, with that one entry replaced and the environment version advanced, and swaps one pointer."])
+
+S(plain("Mechanism 2 · why order matters", "Version 814 means: everything up to 814", cards(
+  ("red", "If 814 applied without 813", "The SDK reports 814, and <code>new-checkout</code> is still on. The kill is lost, and skew reads zero."),
+  ("grn", "So it waits", "Held 812, got 814: apply nothing, reconnect with <code>Last-Event-ID: 812</code>."),
+  ("amb", "A flag this service does not use", "The relay sends the number alone, <code>event: skip</code>, so every stream sees every version."), cols=3) +
+  line("The version is a claim about the whole ruleset, so it may only advance without holes.", "a")), [
+ "C: Why not just apply whatever arrives?", P,
+ "C: Say eight thirteen is lost and eight fourteen is applied. The SDK's version now says eight fourteen. The kill never happened there, new checkout is still on, and every dashboard says that instance is up to date. That's the worst failure this system has.", P,
+ "C: So an SDK that holds eight twelve and receives eight fourteen applies nothing. It reconnects, saying eight twelve.", P,
+ "C: One detail makes that rule workable. A service holds only the flags it uses, so for any other flag the relay sends the version number alone, a skip event. Every stream sees every number. At about fifty bytes each, across ten thousand instances and four hundred changes a day, that's about two hundred megabytes a day.", P,
+ "V: The version is a claim about the whole ruleset, so it may only advance without holes."])
+
 push("You deploy the relays: 3,300 streams drop at once. And one SDK missed event 813 while it reconnected.")
-S(dia("Challenge 2 of 6 · one level deeper", "Reconnect with jitter; resume by version", "seq-resume", cap="A relay restart: reconnect after jitter, resume from the last applied version, or re-snapshot"), [
+S(dia("Challenge 2 of 6 · one level deeper", "Resume by version: compact, or snapshot", "seq-resume",
+      cap="A relay restart: reconnect after jitter, then a compacted batch for a small gap or a snapshot for a large one"), [
  "C: Both answers are in the version number.", P,
  "C: The old relay pod is gone. SDKs reconnect after a random zero to five seconds, so three thousand reconnects arrive spread out, not at once.", P,
  "C: The SDK says the last version it applied: Last-Event-ID eight twelve.", P,
- "C: The new relay reads the changes after it.", P, "C: Eight thirteen and eight fourteen.", P,
- "C: And replays them before going live. Nothing missed.", P,
- "C: If the SDK is further behind than the relay keeps, it fetches a snapshot first. The honest limit: during the jitter, a kill can take up to five seconds more, so relays are rolled one at a time."])
+ "C: The new relay compares it with the latest, eight thirty-five. Twenty-three behind is a small gap, so it compacts: of everything after eight twelve, only the newest rule per flag. If new checkout changed eight times in between, seven of those are never sent.", P,
+ "C: It sends one batch, from eight twelve to eight thirty-five. The SDK applies it only if it holds eight twelve, and swaps once, so no check ever sees a half-applied ruleset. Applying them one by one would walk the service through old states, perhaps switching a killed feature back on for a moment.", P,
+ "C: A large gap is different. Take an instance two hundred and thirty-five versions behind: cut off through a burst of bulk edits, or for about half a day at four hundred changes a day. Beyond fifty, the relay doesn't replay. It sends resync snapshot.", P,
+ "C: The SDK fetches the pre-built snapshot for its service from the snapshot store, about forty kilobytes compressed.", P,
+ "C: And then resumes the stream from the snapshot's version.", "[+*]"])
 
-say_slide("“Every change gets the next version of its environment. Relays tail the change table and stream each change as an event with that version as its ID; the SDK applies them in order and swaps an immutable ruleset. A kill arrives in about two seconds, and a gap is detected, never missed.”", [
- "V: If asked, I'd say: every change gets the next version of its environment. Relays tail the change table and stream each change as an event with that version as its ID. The SDK applies them in order and swaps an immutable ruleset. A kill arrives in about two seconds, and a gap is detected, never missed.", "[pause: 1.0]",
+S(plain("Challenge 2 of 6 · one level deeper", "Why not always merge, and why not always replay", table(["Gap", "What the relay sends", "Why"], [
+  ["next version", "<code>patch</code> or <code>skip</code>", "the live path"],
+  ["2 to 50 behind", "one <code>batch</code>: latest rule per flag", "each event is a whole rule, so older ones are dead"],
+  ["more than 50", "<code>resync_snapshot</code>", "~40 KB, built once, served by the blob store"]], "bt sm") +
+  line("The limit of 50 is a tuning knob: the point where building a batch per stream costs more than a shared file.", "a")), [
+ "C: So there are three cases.", P,
+ "C: The next version is the live path.", P,
+ "C: A small gap is merged on the server, latest wins. It's safe only because each event carries a flag's whole rule.", P,
+ "C: A large gap gets the snapshot. Two hundred and thirty-five raw deltas at a kilobyte each, to three thousand three hundred streams, is about seven hundred and eighty megabytes, built by the relays. The snapshot is about forty kilobytes each, built once, and served by the blob store.", P,
+ "V: Fifty is a tuning knob: where building a batch for every stream costs more than serving one shared file. And one honest limit stays: during the jitter, a kill can take up to five seconds more, so relays are rolled one at a time."])
+
+say_slide([
+ "<b>Every change takes the environment's next version</b>, in its own transaction",
+ "<b>Relays stream it</b>; the SDK applies in order and swaps an immutable ruleset",
+ "<b>A kill lands in about 2 s</b>; a gap is detected, never missed"], [
+ "[+]", "V: If asked, I'd say: every change gets the next version of its environment.",
+ "[+]", "V: Relays tail the change log and stream each change as an event with that version as its I-D. The SDK applies them in order and swaps an immutable ruleset.",
+ "[+]", "V: A kill arrives in about two seconds, and a gap is detected, never missed.",
+ "[pause: 1.0]",
  "N: That fix makes delivery fast. The next question is what happens when delivery isn't there at all."])
 
 # ───────── Challenge 3 · everything upstream is down ─────────
@@ -265,8 +334,14 @@ S(plain("Challenge 3 of 6 · one level deeper", "Defaults are the safe branch; s
  "C: And defaults are defined as the old behaviour: the branch that ran before the flag existed. A service that starts on defaults runs as it did last month. Never something new.", P,
  "C: The honest limit: a kill flipped during the outage reaches a cold-started service only when one of its sources does. So ruleset age is exported, and a service that must not run stale can refuse to start above a maximum age."])
 
-say_slide("“A service never waits on the flag system to start: 200 ms for the stream, then a signed snapshot from a replicated blob store, then the last-known-good file, then compiled defaults that are the old behaviour. It serves at once and reports how old its ruleset is.”", [
- "V: If asked, I'd say: a service never waits on the flag system to start. Two hundred milliseconds for the stream, then a signed snapshot from a replicated blob store, then the last-known-good file, then compiled defaults that are the old behaviour. It serves at once, and reports how old its ruleset is.", "[pause: 1.0]",
+say_slide([
+ "<b>Never wait on the flag system</b>: 200 ms for the stream",
+ "<b>Then</b> signed snapshot → last-known-good file → compiled defaults (the old behaviour)",
+ "<b>Serve at once</b>, and report how old the ruleset is"], [
+ "[+]", "V: If asked, I'd say: a service never waits on the flag system to start. Two hundred milliseconds for the stream.",
+ "[+]", "V: Then a signed snapshot from a replicated blob store, then the last-known-good file, then compiled defaults that are the old behaviour.",
+ "[+]", "V: It serves at once, and reports how old its ruleset is.",
+ "[pause: 1.0]",
  "N: That fix keeps ten thousand servers standing. The next question is a hundred million phones."])
 
 # ───────── Challenge 4 · a hundred million phones ─────────
@@ -336,8 +411,14 @@ S(plain("Challenge 4 of 6 · one level deeper", "Clients you cannot redeploy get
  "C: Phones in the background: the next open, on the last ruleset they had.", P,
  "V: Old apps get rules compiled for their schema; a rule they can't read becomes their default."])
 
-say_slide("“Phones never call the control plane. Each app and schema version gets one compiled client ruleset of device-known rules, cached at the edge by version, refreshed on foreground and by a silent push on a kill. I'd state the SLO per client class: seconds for servers, minutes for phones in use.”", [
- "V: If asked, I'd say: phones never call the control plane. Each app and schema version gets one compiled client ruleset of device-known rules, cached at the edge by version, refreshed on foreground, and by a silent push on a kill. And I'd state the SLO per client class: seconds for servers, minutes for phones in use.", "[pause: 1.0]",
+say_slide([
+ "<b>Phones never call the control plane</b>",
+ "<b>One compiled ruleset per app and schema</b>, at the edge; refreshed on foreground and on a kill",
+ "<b>An SLO per client class</b>: seconds for servers, minutes for phones in use"], [
+ "[+]", "V: If asked, I'd say: phones never call the control plane.",
+ "[+]", "V: Each app and schema version gets one compiled client ruleset of device-known rules, cached at the edge by version, refreshed on foreground, and by a silent push on a kill.",
+ "[+]", "V: And I'd state the SLO per client class: seconds for servers, minutes for phones in use.",
+ "[pause: 1.0]",
  "N: Every change now arrives everywhere, fast. The next question: what if the change itself is the outage?"])
 
 # ───────── Challenge 5 · the curveball: change control ─────────
@@ -407,8 +488,14 @@ zoom("Challenge 5 of 6 · one level deeper", "A kill is pre-approved; its audit 
  "C: For any other flag, on-call can break glass with an incident ID: the change is published at once and its owner is paged.", P,
  "C: Either way, the audit row commits in the same transaction as the version, and every bypass is reviewed the next day."], cap="C4 component zoom: approvals and the audit log")
 
-say_slide("“A flag change is a deploy, with a bigger blast radius than most: approved by risk, ramped one, ten, fifty, a hundred percent, one region first, and guarded by the services' SLOs split by variant, with an automatic revert. Kills are pre-approved; every change is audited in the same transaction.”", [
- "V: If asked, I'd say: a flag change is a deploy, with a bigger blast radius than most. Approved by risk, ramped one, ten, fifty, a hundred percent, one region first, and guarded by the services' SLOs split by variant, with an automatic revert. Kills are pre-approved, and every change is audited in the same transaction.", "[pause: 1.0]",
+say_slide([
+ "<b>A flag change is a deploy</b>: approved by risk, 1 → 10 → 50 → 100 %, one region first",
+ "<b>Guarded by SLOs split by variant</b>, with an automatic revert",
+ "<b>Kills are pre-approved</b>; every change is audited in its own transaction"], [
+ "[+]", "V: If asked, I'd say: a flag change is a deploy, with a bigger blast radius than most.",
+ "[+]", "V: Approved by risk, ramped one, ten, fifty, a hundred percent, one region first, and guarded by the services' SLOs split by variant, with an automatic revert.",
+ "[+]", "V: Kills are pre-approved, and every change is audited in the same transaction.",
+ "[pause: 1.0]",
  "N: That fix creates the last question. Everything can now be right. How would you know when delivery quietly isn't?"])
 
 # ───────── Challenge 6 · stale, and nobody knew ─────────
@@ -416,12 +503,12 @@ challenge(6, T, "Stale for forty minutes, and green", "Last Tuesday, 300 instanc
           ["N: Challenge six is observability, and in this system the worst failure is silent: a server that is simply behind."])
 
 S(trace("Challenge 6 of 6 · the trace", "Forty minutes behind, and nothing red", [
-  ("13:30", "a proxy change in zone b closes idle streams after 60 s; the SDKs reconnect"),
+  ("13:30", "a proxy change in zone b cuts every connection after 60 s; the SDKs reconnect"),
   ("13:31", "a typo in the fallback URL: " + B("300 instances stop advancing at version 790")),
   ("14:10", "the kill of new-search reaches every instance " + B("except those 300")),
   ("14:10", "flag service, relays, store: green. Error rate in zone b: +2 %")],
   hedge=("What nobody measured", "How far behind each instance was.")), [
- "C: The trace.", P, "C: At half past one a proxy change in zone b closes idle streams after sixty seconds, and the SDKs reconnect.", P,
+ "C: The trace.", P, "C: At half past one a proxy change in zone b cuts every connection after sixty seconds, idle or not, and the SDKs reconnect.", P,
  "C: A typo in the fallback URL means three hundred instances stop advancing, at version seven ninety.", P,
  "C: At ten past two the kill of new search reaches every instance except those three hundred.", P,
  "C: The flag service, the relays and the store are all green. Zone b's error rate is up two percent.", P,
@@ -472,5 +559,11 @@ S(plain("Challenge 6 of 6 · one level deeper", "The counters also find the debt
  "C: And evidence, not reminders. The counters show a flag at a hundred percent for thirty days whose other branch hasn't been evaluated anywhere. A cleanup change is opened against the code, with the dead branch named.", P,
  "C: Kill switches and config are exempt: they're meant to live. A kill switch is tested instead, by a scheduled game-day flip, because a kill that has never been flipped is a guess."])
 
-say_slide("“I'd measure delivery where it lands: a heartbeat flag flipped every minute and the time each SDK applies it, version skew per zone, and how often defaults are served. Tuesday would have paged at 13:32. The same counters find dead flags, which expire by design.”", [
- "V: If asked, I'd say: I'd measure delivery where it lands. A heartbeat flag flipped every minute and the time each SDK applies it, version skew per zone, and how often defaults are served. Tuesday would have paged at one thirty-two. And the same counters find dead flags, which expire by design.", "[pause: 1.0]"])
+say_slide([
+ "<b>Measure delivery where it lands</b>: a heartbeat flag, timed at each SDK",
+ "<b>Version skew per zone</b> and the rate of defaults served",
+ "<b>The same counters find dead flags</b>, which expire by design"], [
+ "[+]", "V: If asked, I'd say: I'd measure delivery where it lands. A heartbeat flag flipped every minute, and the time each SDK applies it.",
+ "[+]", "V: Version skew per zone, and how often defaults are served. Tuesday would have paged at thirteen thirty-two.",
+ "[+]", "V: And the same counters find dead flags, which expire by design.",
+"[pause: 1.0]"])

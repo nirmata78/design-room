@@ -18,7 +18,7 @@ dsl.META.update(
         "PostgreSQL=Postgres-Q-L etcd=et-see-dee Kafka=Kahf-kah APNs=A-P-Ns FCM=F-C-M iOS=eye-O-S TTL=T-T-L "
         "p99=P-ninety-nine p95=P-ninety-five 304=three-oh-four 304s=three-oh-fours "
         "V1=version_one V2=version_two V3=version_three V4=version_four V5=version_five µs=microseconds "
-        "LKG=last-known-good NOTIFY=notify modulo=mod-you-low uncachable=un-cashable curveball=curve_ball",
+        "UUIDs=U-U-I-Ds NATs=nats LKG=last-known-good NOTIFY=notify modulo=mod-you-low uncachable=un-cashable curveball=curve_ball resync=re_sync",
     md=dict(title="SD-26 · Feature flags & config delivery — reference design",
             description="Flags and configuration for 10,000 service instances and 100 million phones: evaluated in process, "
                         "delivered as versioned deltas that can never stop a service from starting, a kill switch in seconds, "
