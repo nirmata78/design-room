@@ -133,13 +133,20 @@ JS = r"""(o) => {
     res.push({n, title: txt(s.querySelector('h1, .s, .qq') || s, 60), figs, issues: uniq});
   }
   // ── reveal_shift: every step of a logical slide has the same HTML, so the n-th element of one step is the n-th of the last ──
-  const SEL = '.k, h1, table, th, td, pre, figure, .cd, .tile, .case, .fixb, .whyb, .hedge, .techhow, .rejb, .grade, .line, .chips, .tk, .h, .s, .lbl, .prop';
   const steps = {};
   for (const s of document.querySelectorAll('.slide')) (steps[s.dataset.n || s.id] = steps[s.dataset.n || s.id] || []).push(s);
   for (const r of res) {
     const all = steps[r.n]; if (all.length < 2) continue;
-    const rel = s => { const o_ = s.getBoundingClientRect(); return [...s.querySelectorAll(SEL)].filter(e => !e.closest('svg')).map(e => {
-      const b = e.getBoundingClientRect(); return {e, v: vis(e), b: [b.left - o_.left, b.top - o_.top, b.width, b.height]}; }); };
+    // every HTML element and every text run (a diagram is measured as one box: its inner units only change visibility)
+    const rel = s => { const o_ = s.getBoundingClientRect(), got = [];
+      const put = (e, b, v) => got.push({e, v, b: [b.left - o_.left, b.top - o_.top, b.width, b.height]});
+      for (const e of s.querySelectorAll('*')) {
+        if (e.tagName === 'STYLE' || e.parentElement.closest('svg')) continue;
+        const v = vis(e); put(e, e.getBoundingClientRect(), v);
+        if (e.tagName.toLowerCase() !== 'svg') for (const t of e.childNodes) if (t.nodeType === 3 && t.textContent.trim()) {
+          const g = document.createRange(); g.selectNodeContents(t); put(e, g.getBoundingClientRect(), v); }
+      }
+      return got; };
     const end = rel(all[all.length - 1]);
     let worst = null;
     all.slice(0, -1).forEach((s, i) => rel(s).forEach((x, j) => {
@@ -147,7 +154,7 @@ JS = r"""(o) => {
       const d = Math.max(...x.b.map((v, k) => Math.abs(v - end[j].b[k])));
       if (d > o.max_shift && (!worst || d > worst.d)) worst = {d, i, e: x.e};
     }));
-    if (worst) r.issues.push({sev: 'FAIL', kind: 'reveal_shift', msg: `${worst.e.tagName.toLowerCase()}.${worst.e.className} moves by ${Math.round(worst.d * S)} px `
+    if (worst) r.issues.push({sev: 'FAIL', kind: 'reveal_shift', msg: `${worst.e.tagName.toLowerCase()}.${worst.e.getAttribute('class') || ''} moves by ${Math.round(worst.d * S)} px `
       + `between step ${worst.i + 1} and the last of ${all.length}: "${txt(worst.e, 40)}"`});
   }
   return res;

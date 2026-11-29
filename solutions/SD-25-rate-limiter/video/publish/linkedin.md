@@ -2,12 +2,12 @@
 
 Post from a computer, after the YouTube video is public. The link is still pending: rerun with --youtube-url.
 
-**Post** (1296/3000; hook 138 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
+**Post** (1298/3000; hook 138 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
 
 ```text
 "Put a counter in Redis" is the answer that fails the rate-limiter question. The grade is on what happens to every request while it waits.
 
-I've published a 66-minute reference solution for a distributed rate limiter at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, on 0 numbered slides.
+I've published a 66-minute reference solution for a distributed rate limiter at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, on 117 numbered slides.
 
 The idea that unlocks it: the limiter is on every request, so its own availability and latency matter more than its accuracy. Decide in memory, lease the global budget to the servers in proportion to where the traffic actually lands, and state the error as a number.
 

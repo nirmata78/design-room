@@ -1,0 +1,6 @@
+Distributed Rate Limiter System Design: Staff-Level Reference (Token Bucket, Leases, Fail-Open)
+
+A/B alternatives:
+Design a Distributed Rate Limiter: Token Buckets and Leases (Staff System Design)
+System Design Interview: Rate Limiting 3 Million Requests a Second
+Lease, Don't Ask: Distributed Rate Limiter System Design (Staff L6/L7)
