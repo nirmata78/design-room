@@ -18,12 +18,11 @@ else export AUDIO="$HOME/.claude/skills/audio-version/scripts"; fi
 doctor() {
   ok() { [[ -e "$1" ]] && echo true || echo false; }
   have() { command -v "$1" >/dev/null 2>&1 && echo true || echo false; }
-  docker_ok=false; docker info >/dev/null 2>&1 && docker_ok=true
   cat <<JSON
 {"repo": "$REPO", "kit": $(ok "$KIT/dsl.py"), "pdf_kit_python": $(ok "$PY"), "kokoro_python": $(ok "$TTS"),
- "audio_skill": $(ok "$AUDIO/build_audio.py"), "c4_structurizr": $(ok "$C4/scripts/render_c4.py"), "docker": $docker_ok,
+ "audio_skill": $(ok "$AUDIO/build_audio.py"), "c4_structurizr": $(ok "$C4/scripts/render_c4.py"), 
  "ffmpeg": $(have ffmpeg), "node": $(have node),
- "needs": {"diagrams": ["pdf_kit_python", "c4_structurizr", "docker"], "deck": ["pdf_kit_python", "node"],
+ "needs": {"diagrams": ["pdf_kit_python", "c4_structurizr"], "deck": ["pdf_kit_python", "node"],
            "markdown": ["node"], "video": ["pdf_kit_python", "kokoro_python", "audio_skill", "ffmpeg"], "publish": ["pdf_kit_python"]}}
 JSON
 }

@@ -3,7 +3,7 @@
     "type": "function",
     "function": {
       "name": "render_c4_workspace",
-      "description": "Validate a Structurizr DSL workspace in the warm Docker runtime, export it as JSON and draw every view natively (c4model.com shapes, Google palette, laid out on each view's grid, sized to its 1080p slot), with .steps.json reveal plans and .meta.json gate results (18 px minimum, text must fit its box).",
+      "description": "Parse a Structurizr DSL workspace in Python (no Docker) and draw every view (c4model.com shapes, Google palette, laid out on each view's grid, sized to its 1080p slot), with .steps.json reveal plans and .meta.json gate results (18 px minimum, text must fit its box).",
       "parameters": {
         "type": "object",
         "properties": {
@@ -13,7 +13,7 @@
           },
           "out": {
             "type": "string",
-            "description": "Output directory for normalized .svg, .steps.json, .meta.json, and optional .png files."
+            "description": "Output directory for .svg, .steps.json, .meta.json, and optional .png files."
           },
           "spec": {
             "type": "string",
@@ -23,62 +23,16 @@
             "type": "boolean",
             "default": false,
             "description": "Also render @2x PNG previews via Playwright Chromium."
+          },
+          "use_structurizr_cli": {
+            "type": "boolean",
+            "default": false,
+            "description": "Needs Docker. Also validate with the Structurizr CLI and fail if its model differs from the Python parser's."
           }
         },
         "required": [
           "dsl",
           "out"
-        ]
-      }
-    }
-  },
-  {
-    "type": "function",
-    "function": {
-      "name": "render_c4_video",
-      "description": "Render a 1920x1080@30fps progressive C4 video clip using Mode A (Master SVG + 0.35s cross-dissolve) from a normalized .svg and its sibling .steps.json.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "svg": {
-            "type": "string",
-            "description": "Path to the normalized master .svg file."
-          },
-          "out": {
-            "type": "string",
-            "description": "Destination .mp4 file path."
-          },
-          "title": {
-            "type": "string",
-            "description": "Slide title displayed above the diagram."
-          },
-          "kicker": {
-            "type": "string",
-            "default": "C4 ARCHITECTURE",
-            "description": "Short uppercase kicker label."
-          },
-          "caption": {
-            "type": "string",
-            "default": "",
-            "description": "Footer caption text."
-          },
-          "duration": {
-            "type": "number",
-            "default": 12.0,
-            "description": "Target total video duration in seconds."
-          },
-          "ghost": {
-            "type": "number",
-            "default": 0.0,
-            "minimum": 0.0,
-            "maximum": 1.0,
-            "description": "Optional opacity for unrevealed elements (default 0.0 = visibility: hidden; e.g. 0.10 for faint silhouettes)."
-          }
-        },
-        "required": [
-          "svg",
-          "out",
-          "title"
         ]
       }
     }

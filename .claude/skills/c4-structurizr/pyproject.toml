@@ -1,15 +1,16 @@
 [project]
 name = "c4-structurizr"
 version = "0.1.0"
-description = "Containerized Structurizr DSL C4 renderer with 1080p viewport normalization and progressive video output."
+description = "Structurizr DSL to 1080p-ready C4 SVGs with reveal plans, in pure Python."
 requires-python = ">=3.11"
 dependencies = [
-    "lxml>=5.0",
     "pydantic>=2.0",
-    "playwright>=1.45",
 ]
 
 [project.optional-dependencies]
+png = [
+    "playwright>=1.45",
+]
 dev = [
     "pytest>=8.0",
 ]

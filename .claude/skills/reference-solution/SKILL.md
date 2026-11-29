@@ -77,14 +77,14 @@ with the property that rules it out), `summary` (container · choice · rejected
 
 - **`workspace.dsl`** (GUIDELINES §7.4): one Structurizr workspace with the system context view, **one master container view**
   holding every container that will ever appear (≤ 11 elements), the component views of the containers the challenges open,
-  and any alternate view; `!include ../../.claude/skills/c4-structurizr/resources/c4-google-tokens.dsl`. Every relationship
+  and any alternate view; no `styles` or `!include` (the supported DSL subset is in c4-structurizr's SKILL.md). Every relationship
   carries a technology (`"Kafka"`, `"HTTPS"`, `"SQL"`); shapes by tag (`Database`, `Queue`, `Bucket`, `App`, `External`);
   descriptions one short line, technologies one or two words (they are drawn at 18–19 px).
 - **`views.json`**: a **`grid`** for every exported view (rows of identifiers; c4-structurizr SKILL.md has the rules and SD-03 the
   worked grids) and a `box` size; V1 … Vn as `from` + `hide` + `new`, flows as `flow`, challenge breaks and fixes as `breaks`/`fix`
   on the container view or as `keep` + `breaks`/`fix` on the full component view (the rest dims; no `crop`), recap `badges`, the
   alternate's `alternate`; every C4 view `"slot": "stage"`; component views with grouped `steps` (they are shown whole once).
-- **The look is locked.** Never set `"renderer": "structurizr"` for a new solution and never restyle `c4draw.py` per
+- **The look is locked.** Never restyle `c4draw.py` per
   question: the SD-03 diagrams are the approved look, pinned byte-for-byte by c4-structurizr's `tests/test_golden_sd03.py`
   (run `pytest .claude/skills/c4-structurizr/tests` after any change to the renderer).
 - **`diagrams.py`**: sequences (`seqsvg`), the physical model (`erdsvg`), a lifecycle (`statesvg`), the budget bar

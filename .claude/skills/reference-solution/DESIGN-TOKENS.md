@@ -7,7 +7,7 @@ One visual system for every slide, diagram, video frame, Markdown figure and thu
 |---|---|
 | `pdf-kit/google-theme.css` | HTML slides → frames, HTML booklets (load **last**, after `style.css`, `deck.css`, `video.css`) |
 | `.claude/skills/reference-solution/kit/gtheme.py` | `seqsvg`, `erdsvg`, `statesvg`, `figsvg`, `build_video`, `publish_kit` (non-C4 diagrams, chips, thumbnail) |
-| `.claude/skills/c4-structurizr/resources/c4-google-tokens.dsl` | every C4 view (context, containers, components, versions, zooms), rendered by c4-structurizr |
+| `.claude/skills/c4-structurizr/scripts/c4draw.py` | every C4 view (context, containers, components, versions, zooms), rendered by c4-structurizr |
 | `pdf-kit/fonts/google/` (variable `.ttf`, OFL) and `fonts/google/static/` (static instances) | Chromium (`@font-face`, offline), XeLaTeX (static), `rsvg-convert` (`fonts/fonts.conf`) |
 
 ## 1 · Colour

@@ -154,7 +154,7 @@ def st_diagrams(sol, a):
         if rc != 0:
             return out("diagram_gate_failed" if rc == 3 else "dsl_error", "diagrams", log="" if j else tail(log, 40),
                        failures=j.get("failures", []), missing_sources=j.get("missing_sources", []),
-                       remedy=(j.get("failures") or [{}])[0].get("remedy") or "Fix the DSL error reported by Structurizr (line and token in log).")
+                       remedy=(j.get("failures") or [{}])[0].get("remedy") or "Fix the workspace.dsl error: the log names the line.")
         res["c4_views"] = j.get("views_rendered", 0)
     d = sol / "video" / "diagrams.py"
     if d.exists():

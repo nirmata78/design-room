@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Main CLI for the c4-structurizr skill (Mode A: single master SVG + .steps.json):
-  1. Validates Structurizr DSL inside the warm Docker container (c4_runtime.sh)
-  2. Exports the workspace as JSON (no browser) and draws every view with c4draw.py — the default "native" renderer
-     (2026-11-28): c4model.com shapes in the Google palette, laid out on the view's "grid", sized to its slot.
-     "renderer": "structurizr" at the top of views.json keeps the older path: batch-export raw SVG and normalize it
-     with svg_normalizer.py (DESIGN-TOKENS.md + 1080p legibility gate)
-  4. Derives every extra view declared in views.json with "from": version cuts (hide), status overlays
-     (new/breaks/fix/focus/alternate), badges, keep/crop zooms and numbered flows, all from the one exported layout,
-     with the viewBox locked to the source view so boxes never move between V1 … Vn
-  5. Optionally renders @2x PNG previews via Playwright Chromium
-  6. Emits structured JSON report; exits 0 (OK), 2 (DSL error), or 3 (legibility/token gate or unknown alias)
+  1. Reads and validates the Structurizr DSL in Python (c4draw.parse_dsl): no Java, no Docker, no temp files
+  2. Draws every view with c4draw.py: c4model.com shapes in the Google palette, laid out on the view's "grid", sized to its slot
+  3. Derives every extra view declared in views.json with "from": version cuts (hide), status overlays
+     (new/breaks/fix/focus/alternate), badges, keep/crop zooms and numbered flows, all from the one source layout,
+     with the same canvas as the source view so boxes never move between V1 … Vn
+  4. Optionally renders @2x PNG previews via Playwright Chromium on the host
+  5. Emits a structured JSON report; exits 0 (OK), 2 (DSL error), or 3 (legibility gate or unknown alias)
+
+--use-structurizr-cli (or C4_VALIDATOR=docker) is an opt-in second opinion: the Structurizr CLI, in a throwaway container,
+validates the workspace and exports it as JSON, and the render fails if its model differs from what the Python parser read.
+C4_SAVE_JSON=<path> keeps that export (a parity-test fixture).
 
 views.json:
   {"views": {
@@ -30,11 +31,11 @@ import argparse
 import json
 import os
 import pathlib
-import re
 import shutil
 import subprocess
 import sys
-from typing import Any, Literal
+import tempfile
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -42,14 +43,16 @@ SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 SKILL_DIR = SCRIPT_DIR.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from svg_normalizer import Overlay, ViewMeta, normalize_svg  # noqa: E402
+from c4draw import DslError, Model, Overlay, Slot, Spec, ViewMeta, parse_dsl, render_view  # noqa: E402
+
+STRUCTURIZR_IMAGE = os.environ.get("C4_STRUCTURIZR_IMAGE", "structurizr/structurizr:preview")
 
 
 class ViewSpec(Overlay):
     """One output SVG. Overlay fields (hide, new, breaks, fix, focus, alternate, badges, keep, crop, flow) come from Overlay."""
     model_config = {"populate_by_name": True}
     from_: str = Field("", alias="from")
-    slot: Literal["full", "stage", "composite", "split"] = "full"
+    slot: Slot = "full"
     steps: list[Any] = Field(default_factory=list)
     canon: str = ""
     full: bool = True
@@ -66,26 +69,7 @@ class ViewSpec(Overlay):
 
 class WorkspaceSpec(BaseModel):
     model_config = {"extra": "ignore"}
-    renderer: Literal["native", "structurizr"] = "native"
     views: dict[str, ViewSpec] = Field(default_factory=dict)
-
-
-def _extract_dsl_aliases(dsl_text: str) -> dict[str, str]:
-    """Map element display title -> DSL alias from workspace.dsl for accurate data-k tagging."""
-    mapping: dict[str, str] = {}
-    pat = re.compile(
-        r'^\s*([A-Za-z_]\w*)\s*=\s*(?:person|softwareSystem|container|component)\s+"([^"]+)"',
-        re.M,
-    )
-    for m in pat.finditer(dsl_text):
-        alias, title = m.group(1), m.group(2)
-        mapping[title.lower()] = alias
-    return mapping
-
-
-def _container_path(host_path: pathlib.Path, workspace_root: pathlib.Path) -> str:
-    rel = host_path.resolve().relative_to(workspace_root.resolve())
-    return "/workspace/" + rel.as_posix()
 
 
 def _render_pngs(svg_paths: list[pathlib.Path], width: int = 1920) -> None:
@@ -111,175 +95,73 @@ def _render_pngs(svg_paths: list[pathlib.Path], width: int = 1920) -> None:
         browser.close()
 
 
+def check_with_structurizr_cli(dsl_path: pathlib.Path, model: Model) -> dict | None:
+    """Opt-in: validate and export with the Structurizr CLI, then compare models. None when they agree, else an error report.
+    Each call is its own `docker run --rm` with its own temp folder, so parallel renders share nothing."""
+    git_root = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=str(dsl_path.parent), capture_output=True, text=True)
+    root = pathlib.Path(git_root.stdout.strip()).resolve() if git_root.returncode == 0 else dsl_path.parent
+    rel = "/workspace/" + dsl_path.relative_to(root).as_posix()
+    if not shutil.which("docker"):
+        return {"status": "cli_error", "failures": [{"remedy": "--use-structurizr-cli needs Docker; drop the flag to render without it."}]}
+    with tempfile.TemporaryDirectory(prefix="c4-cli-") as tmp:
+        docker = ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{root}:/workspace:ro",
+                  "-v", f"{pathlib.Path(tmp).resolve()}:/out", STRUCTURIZR_IMAGE]
+        for args in (["validate", "-w", rel], ["export", "-w", rel, "-f", "json", "-o", "/out"]):
+            run = subprocess.run(docker + args, capture_output=True, text=True)
+            if run.returncode >= 125:                          # docker itself failed (no daemon, no image), not the CLI
+                return {"status": "cli_error", "stderr": run.stderr,
+                        "failures": [{"remedy": "Docker could not run the Structurizr CLI (see stderr); drop --use-structurizr-cli."}]}
+            if run.returncode != 0:
+                return {"status": "dsl_error", "stderr": run.stderr, "stdout": run.stdout,
+                        "failures": [{"remedy": f"The Structurizr CLI rejected '{args[0]}': see stdout/stderr."}]}
+        exported = sorted(pathlib.Path(tmp).glob("*.json"))
+        if not exported:
+            return {"status": "export_error", "failures": [{"remedy": "The Structurizr CLI wrote no JSON."}]}
+        if os.environ.get("C4_SAVE_JSON"):
+            shutil.copyfile(exported[0], os.environ["C4_SAVE_JSON"])
+        theirs = Model(json.loads(exported[0].read_text(encoding="utf-8")))
+    differ = [part for part in ("els", "rels", "views") if getattr(model, part) != getattr(theirs, part)]
+    if differ:
+        return {"status": "parser_mismatch", "differ": differ,
+                "failures": [{"remedy": f"c4draw.parse_dsl and the Structurizr CLI disagree on {differ}: fix the parser."}]}
+    return None
+
+
 def run_render(
     dsl_path: pathlib.Path,
     out_dir: pathlib.Path,
     spec_path: pathlib.Path | None = None,
     *,
     export_png: bool = False,
-    workspace_root: pathlib.Path | None = None,
+    use_structurizr_cli: bool = False,
 ) -> tuple[int, list[ViewMeta]]:
-    runtime = SCRIPT_DIR / "c4_runtime.sh"
     dsl_path = dsl_path.resolve()
     out_dir = out_dir.resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    if workspace_root is None:
-        git_root = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            cwd=str(dsl_path.parent),
-            capture_output=True,
-            text=True,
-        )
-        workspace_root = pathlib.Path(git_root.stdout.strip()) if git_root.returncode == 0 else dsl_path.parent
-    workspace_root = workspace_root.resolve()
-
-    env = os.environ.copy()
-    env["C4_WORKSPACE_ROOT"] = str(workspace_root)
-
-    subprocess.run([str(runtime), "ensure"], env=env, check=True, stdout=subprocess.DEVNULL)
 
     spec = WorkspaceSpec()
     if spec_path and spec_path.exists():
         spec = WorkspaceSpec.model_validate_json(spec_path.read_text(encoding="utf-8"))
 
-    alias_by_title = _extract_dsl_aliases(dsl_path.read_text(encoding="utf-8"))
-
-    tmp_stage = workspace_root / f".c4-export-{os.getpid()}"
-    raw_dir = tmp_stage / "raw"
-    raw_dir.mkdir(parents=True, exist_ok=True)
+    def fail(report: dict) -> tuple[int, list[ViewMeta]]:
+        print(json.dumps(report, indent=2), file=sys.stderr)
+        return 2, []
 
     try:
-        c_dsl = _container_path(dsl_path, workspace_root)
-        val = subprocess.run(
-            [str(runtime), "exec", "validate", "-w", c_dsl],
-            env=env,
-            capture_output=True,
-            text=True,
-        )
-        if val.returncode != 0:
-            print(json.dumps({"status": "dsl_error", "stderr": val.stderr, "stdout": val.stdout}, indent=2), file=sys.stderr)
-            return 2, []
+        model = Model(parse_dsl(dsl_path.read_text(encoding="utf-8")))
+    except FileNotFoundError:
+        return fail({"status": "dsl_error", "failures": [{"remedy": f"No such file: {dsl_path}"}]})
+    except DslError as e:
+        return fail({"status": "dsl_error", "line": e.line, "failures": [{"remedy": f"{dsl_path.name} {e}"}]})
+    if use_structurizr_cli or os.environ.get("C4_VALIDATOR") == "docker":
+        report = check_with_structurizr_cli(dsl_path, model)
+        if report:
+            return fail(report)
 
-        c_raw = _container_path(raw_dir, workspace_root)
-        if spec.renderer == "native":
-            return _run_native(runtime, env, c_dsl, c_raw, raw_dir, out_dir, spec, export_png)
-        exp = subprocess.run(
-            [str(runtime), "exec", "export", "-w", c_dsl, "-f", "svg", "-o", c_raw],
-            env=env,
-            capture_output=True,
-            text=True,
-        )
-        if exp.returncode != 0:
-            print(json.dumps({"status": "export_error", "stderr": exp.stderr, "stdout": exp.stdout}, indent=2), file=sys.stderr)
-            return 2, []
-
-        metas: list[ViewMeta] = []
-        out_svgs: list[pathlib.Path] = []
-        raws = {p.stem: p for p in sorted(raw_dir.glob("*.svg")) if not p.stem.endswith("-key")}
-
-        def _norm(key: str, raw: pathlib.Path, vspec: ViewSpec, lock=None, source: str = "") -> ViewMeta:
-            dest = out_dir / f"{key}.svg"
-            meta = normalize_svg(raw, dest, key=key, slot=vspec.slot, alias_by_title=alias_by_title,
-                                 reveal_steps=vspec.steps or None, override_viewbox=lock, canon=vspec.canon or f"c4:{source or key}",
-                                 full=vspec.full, overlay=vspec.overlay(), min_px=vspec.min_px if vspec.video else 0.0,
-                                 source=source or key)
-            metas.append(meta)
-            out_svgs.append(dest)
-            return meta
-
-        base: dict[str, ViewMeta] = {}
-        for key, raw in raws.items():                       # 1. every exported view, as declared (or plain)
-            base[key] = _norm(key, raw, spec.views.get(key, ViewSpec()))
-        missing = []
-        for key, vspec in spec.views.items():               # 2. derived views, in declaration order
-            if key in raws:
-                continue
-            src = vspec.from_
-            if src not in raws:
-                missing.append({"key": key, "from": src})
-                continue
-            lock_key = vspec.lock_viewbox_to or src
-            lock = None if vspec.crop else (base[lock_key].viewbox if lock_key in base else None)
-            base[key] = _norm(key, raws[src], vspec, lock=lock, source=src)
-
-        if export_png and out_svgs:
-            _render_pngs(out_svgs)
-
-    finally:
-        shutil.rmtree(tmp_stage, ignore_errors=True)
-
-    failures = [m for m in metas if (not m.legibility_ok) or m.forbidden_fonts_found or m.unknown_aliases]
-
-    def _remedy(m: ViewMeta) -> str:
-        if m.unknown_aliases:
-            return f"views.json names aliases or edges not drawn in '{m.source}': {m.unknown_aliases}. Use DSL identifiers (last segment) and 'a->b' for edges."
-        if m.forbidden_fonts_found:
-            return "Remove the font family from the DSL styles; only c4-google-tokens.dsl fonts are allowed."
-        return (f"Smallest text renders at {m.min_rendered_1080p_px}px (< {m.min_px}px) in slot '{m.slot}': crop to fewer boxes "
-                "(keep + crop), use slot 'stage', flip autoLayout lr <-> tb, or raise fontSize in the workspace styles. "
-                "Mark Markdown-only views with \"video\": false.")
-
-    summary = {
-        "status": "ok" if not failures and not missing else ("gate_failed" if failures else "spec_error"),
-        "views_rendered": len(metas),
-        "missing_sources": [{**m, "remedy": "'from' must name a view key exported by workspace.dsl"} for m in missing],
-        "failures": [
-            {
-                "key": m.key,
-                "min_rendered_1080p_px": m.min_rendered_1080p_px,
-                "forbidden_fonts": m.forbidden_fonts_found,
-                "unknown_aliases": m.unknown_aliases,
-                "remedy": _remedy(m),
-            }
-            for m in failures
-        ],
-        "views": [m.model_dump() for m in metas],
-    }
-    print(json.dumps(summary, indent=2))
-    return (0 if not failures and not missing else 3), metas
-
-
-def native_specs(model, spec: "WorkspaceSpec", missing: list | None = None):
-    """(key, ViewSpec, c4draw.Spec) for every view the native renderer draws: the workspace's own views first, then the
-    derived ones in declaration order, each inheriting its source's grid, box and canvas. The golden test uses this too."""
-    from c4draw import Spec
-
-    def _sp(key: str, vspec: ViewSpec, source: str, src_spec: ViewSpec) -> Spec:
-        return Spec(key=key, source=source, slot=vspec.slot, grid=vspec.grid or src_spec.grid, box=vspec.box or src_spec.box,
-                    overlay=vspec.overlay(), steps=vspec.steps, min_px=vspec.min_px if vspec.video else 0.0,
-                    canon=vspec.canon or f"c4:{source}", full=vspec.full, legend=vspec.legend, canvas=src_spec.slot)
-
-    for key in model.views:
-        vs = spec.views.get(key, ViewSpec())
-        yield key, vs, _sp(key, vs, key, vs)
-    for key, vspec in spec.views.items():
-        if key in model.views:
-            continue
-        if vspec.from_ not in model.views:
-            if missing is not None:
-                missing.append({"key": key, "from": vspec.from_})
-            continue
-        yield key, vspec, _sp(key, vspec, vspec.from_, spec.views.get(vspec.from_, ViewSpec()))
-
-
-def _run_native(runtime, env, c_dsl, c_raw, raw_dir, out_dir, spec, export_png) -> tuple[int, list[ViewMeta]]:
-    from c4draw import Model, render_view
-
-    exp = subprocess.run([str(runtime), "exec", "export", "-w", c_dsl, "-f", "json", "-o", c_raw], env=env,
-                         capture_output=True, text=True)
-    js = sorted(raw_dir.glob("*.json"))
-    if exp.returncode != 0 or not js:
-        print(json.dumps({"status": "export_error", "stderr": exp.stderr, "stdout": exp.stdout}, indent=2), file=sys.stderr)
-        return 2, []
-    if os.environ.get("C4_SAVE_JSON"):                            # keep the export, e.g. as a golden-test fixture
-        shutil.copyfile(js[0], os.environ["C4_SAVE_JSON"])
-    model = Model(json.loads(js[0].read_text(encoding="utf-8")))
+    out_dir.mkdir(parents=True, exist_ok=True)
     metas: list[ViewMeta] = []
     overflow: dict[str, list[str]] = {}
     out_svgs: list[pathlib.Path] = []
-    missing = []
-
+    missing: list[dict] = []
     for key, vspec, sp in native_specs(model, spec, missing):
         m, ovf = render_view(model, sp, out_dir)
         metas.append(m)
@@ -304,7 +186,7 @@ def _run_native(runtime, env, c_dsl, c_raw, raw_dir, out_dir, spec, export_png) 
         "status": "ok" if not failures and not missing else ("gate_failed" if failures else "spec_error"),
         "renderer": "native",
         "views_rendered": len(metas),
-        "missing_sources": [{**m, "remedy": "'from' must name a view key exported by workspace.dsl"} for m in missing],
+        "missing_sources": [{**m, "remedy": "'from' must name a view key declared in workspace.dsl"} for m in missing],
         "failures": [{"key": m.key, "min_rendered_1080p_px": m.min_rendered_1080p_px, "unknown_aliases": m.unknown_aliases,
                       "overflow": overflow.get(m.key, []), "remedy": _remedy(m)} for m in failures],
         "views": [m.model_dump() for m in metas],
@@ -313,15 +195,39 @@ def _run_native(runtime, env, c_dsl, c_raw, raw_dir, out_dir, spec, export_png) 
     return (0 if not failures and not missing else 3), metas
 
 
+def native_specs(model, spec: "WorkspaceSpec", missing: list | None = None):
+    """(key, ViewSpec, c4draw.Spec) for every view the native renderer draws: the workspace's own views first, then the
+    derived ones in declaration order, each inheriting its source's grid, box and canvas. The golden test uses this too."""
+
+    def _sp(key: str, vspec: ViewSpec, source: str, src_spec: ViewSpec) -> Spec:
+        return Spec(key=key, source=source, slot=vspec.slot, grid=vspec.grid or src_spec.grid, box=vspec.box or src_spec.box,
+                    overlay=vspec.overlay(), steps=vspec.steps, min_px=vspec.min_px if vspec.video else 0.0,
+                    canon=vspec.canon or f"c4:{source}", full=vspec.full, legend=vspec.legend, canvas=src_spec.slot)
+
+    for key in model.views:
+        vs = spec.views.get(key, ViewSpec())
+        yield key, vs, _sp(key, vs, key, vs)
+    for key, vspec in spec.views.items():
+        if key in model.views:
+            continue
+        if vspec.from_ not in model.views:
+            if missing is not None:
+                missing.append({"key": key, "from": vspec.from_})
+            continue
+        yield key, vspec, _sp(key, vspec, vspec.from_, spec.views.get(vspec.from_, ViewSpec()))
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Containerized Structurizr C4 renderer + 1080p normalizer (Mode A)")
+    ap = argparse.ArgumentParser(description="C4 renderer: Structurizr DSL to 1080p-ready SVG (Mode A)")
     ap.add_argument("--dsl", type=pathlib.Path, required=True, help="Path to Structurizr workspace.dsl")
     ap.add_argument("--spec", type=pathlib.Path, help="Optional views.json spec")
-    ap.add_argument("--out", type=pathlib.Path, required=True, help="Output directory for normalized SVGs/PNGs")
+    ap.add_argument("--out", type=pathlib.Path, required=True, help="Output directory for SVGs/PNGs")
     ap.add_argument("--png", action="store_true", help="Also render @2x PNG previews via Playwright")
+    ap.add_argument("--use-structurizr-cli", action="store_true",
+                    help="Also validate with the Structurizr CLI in Docker and check the Python parser against its JSON export")
     args = ap.parse_args()
 
-    rc, _ = run_render(args.dsl, args.out, args.spec, export_png=args.png)
+    rc, _ = run_render(args.dsl, args.out, args.spec, export_png=args.png, use_structurizr_cli=args.use_structurizr_cli)
     sys.exit(rc)
 
 

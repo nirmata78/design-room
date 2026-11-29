@@ -5,8 +5,8 @@ Why: Structurizr's browser export lays boxes out with dagre and styles them with
 spilling out of shapes, crossing routes and holes in derived views. The diagrams that read best in this repository were drawn on
 a grid (the SD-09 set), and the reference look is c4model.com: white boxes with a coloured outline, a [Type: technology] line,
 a person drawn as a head and a body, cylinders for stores, the component icon, dashed labelled arrows. This module keeps
-Structurizr DSL as the single source (elements, technologies, descriptions, tags, the include set of every view; validated and
-exported to JSON by the Structurizr CLI) and draws every view itself:
+Structurizr DSL as the single source (elements, technologies, descriptions, tags, the include set of every view), reads it with
+its own parser (parse_dsl: the subset of the DSL listed in SKILL.md, no Java, no Docker) and draws every view itself:
 
   layout     views.json "grid": ["cli . adv", ". ac .", ...] — rows of DSL identifiers (last segment), "." for an empty cell.
              Without a grid, a layered layout is computed from the relationships (rank = longest path, order = barycentre).
@@ -18,22 +18,22 @@ exported to JSON by the Structurizr CLI) and draws every view itself:
              what is external. Red, green and yellow appear only as overlays (BREAKS, FIX, NEW / ALTERNATE).
   edges      straight when nothing is in the way, else an orthogonal route through the gaps between rows and columns; dashed
              grey with a filled arrowhead; the description on a white plate, the technology beneath it in [brackets].
-  overlays   hide · new · breaks · fix · focus · alternate · badges · keep (+ crop) · flow — the views.json vocabulary of
-             svg_normalizer.Overlay, unchanged.
+  overlays   hide · new · breaks · fix · focus · alternate · badges · keep (+ crop) · flow — the views.json vocabulary (Overlay).
 
 Output per view: <key>.svg, <key>.steps.json (reveal plan: e:<alias>, l:<a>-<b>, p:<kind>:<alias>, f:<n>), <key>.meta.json (ViewMeta).
 """
 from __future__ import annotations
 
+import difflib
 import html
 import json
 import math
 import pathlib
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
-from svg_normalizer import SLOTS, Overlay, ViewMeta
+from pydantic import BaseModel, Field
 
 FONT = "Inter, Roboto, sans-serif"
 
@@ -56,6 +56,52 @@ FLOW = "#1A73E8"
 # ── type scale (svg px = frame px) ────────────────────────────────────────────────────────────────────────────────────
 TITLE, TYPE, DESC, LABEL, TECH, PILL, BLABEL = 25.0, 18.0, 19.0, 18.0, 18.0, 18.0, 22.0
 MARGIN = 22.0
+
+
+# ── slots, overlays, render result ────────────────────────────────────────────────────────────────────────────────────
+# Area a figure gets on a 1920×1080 frame (frame px). "stage" is a diagram-only slide with a one-line header.
+SLOTS: dict[str, tuple[float, float]] = {
+    "full": (1704.0, 780.0),
+    "stage": (1800.0, 860.0),
+    "composite": (1704.0, 480.0),
+    "split": (820.0, 740.0),
+}
+Slot = Literal["full", "stage", "composite", "split"]
+
+
+class Overlay(BaseModel):
+    hide: list[str] = Field(default_factory=list)
+    new: list[str] = Field(default_factory=list)
+    breaks: list[str] = Field(default_factory=list)
+    fix: list[str] = Field(default_factory=list)
+    focus: list[str] = Field(default_factory=list)
+    alternate: list[str] = Field(default_factory=list)
+    badges: dict[str, str] = Field(default_factory=dict)
+    keep: list[str] = Field(default_factory=list)
+    crop: bool = False
+    flow: list[str] = Field(default_factory=list)
+    dim: float = 0.25
+
+    def is_empty(self) -> bool:
+        return not any([self.hide, self.new, self.breaks, self.fix, self.focus, self.alternate, self.badges, self.keep, self.flow])
+
+
+class ViewMeta(BaseModel):
+    key: str
+    slot: Slot = "full"
+    viewbox: tuple[float, float, float, float]
+    scale_1080p: float
+    min_font_svg_px: float
+    min_rendered_1080p_px: float
+    min_px: float = 18.0
+    legibility_ok: bool
+    forbidden_fonts_found: list[str] = Field(default_factory=list)
+    node_keys: list[str] = Field(default_factory=list)
+    edge_keys: list[str] = Field(default_factory=list)
+    unknown_aliases: list[str] = Field(default_factory=list)
+    canon: str = ""
+    full: bool = True
+    source: str = ""
 
 
 # ── text measurement (Inter, approximate advance widths in em) ────────────────────────────────────────────────────────
@@ -204,6 +250,298 @@ class Model:
         return view.kind != "context" and self.els[alias].parent == view.scope
 
 
+# ── DSL parser ────────────────────────────────────────────────────────────────────────────────────────────────────────
+# The subset of Structurizr DSL a workspace of this repository uses. It returns what `structurizr export -f json` writes (the
+# fields Model reads), numbered the same way: one counter for elements and relationships, in declaration order. Anything
+# outside the subset is an error with its line number, never silently ignored.
+class DslError(ValueError):
+    def __init__(self, line: int, message: str):
+        super().__init__(f"line {line}: {message}")
+        self.line = line
+
+
+_TOKEN = re.compile(r'"((?:\\.|[^"\\])*)"(?=\s|$)|(\S+)')
+_ELEMENTS = {  # keyword -> (JSON kind tag, key in the parent, fields after the name)
+    "person": ("Person", "people", ("description", "tags")),
+    "softwaresystem": ("Software System", "softwareSystems", ("description", "tags")),
+    "container": ("Container", "containers", ("description", "technology", "tags")),
+    "component": ("Component", "components", ("description", "technology", "tags")),
+}
+_PARENT = {"person": "model", "softwaresystem": "model", "container": "softwaresystem", "component": "container"}
+_VIEWS = {"systemcontext": ("systemContextViews", "softwareSystemId", "softwaresystem"),
+          "container": ("containerViews", "softwareSystemId", "softwaresystem"),
+          "component": ("componentViews", "containerId", "container")}
+_STYLE_BLOCKS = {"styles", "themes", "configuration"}      # how Structurizr's own tools paint: nothing the drawer reads
+
+
+def _statements(text: str):
+    """(line number, tokens, opens a block). A token is (text, quoted). Comments and `\\` continuations are resolved here."""
+    comment, pending, first = False, "", 0
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if comment:
+            comment = "*/" not in line
+            continue
+        if not pending and line.startswith("/*"):
+            comment = "*/" not in line
+            continue
+        if not pending and (not line or line.startswith(("#", "//"))):
+            continue
+        first = first if pending else n
+        if line.endswith("\\"):
+            pending += line[:-1] + " "
+            continue
+        line, pending = pending + line, ""
+        toks: list[tuple[str, bool]] = []
+        for m in _TOKEN.finditer(line):
+            if m.group(2) is None:
+                toks.append((re.sub(r"\\(.)", lambda e: "\n" if e.group(1) == "n" else e.group(1), m.group(1)), True))
+            elif m.group(2).startswith('"'):
+                raise DslError(first, f"unterminated or badly closed string: {line[m.start():]}")
+            else:
+                toks.append((m.group(2), False))
+        opens = toks[-1] == ("{", False)
+        toks = toks[:-1] if opens else toks
+        if toks != [("}", False)] and any(t in (("{", False), ("}", False)) for t in toks):
+            raise DslError(first, "'{' must end the line that opens a block, and '}' must stand alone on its line")
+        yield first, toks, opens
+
+
+def parse_dsl(text: str) -> dict:
+    ids = 0
+    hierarchical, implied = False, True
+    idents: dict[str, dict] = {}                  # DSL identifier -> element
+    meta: dict[str, dict] = {}                    # element id -> {kind, parent id}
+    aliases: set[str] = set()
+    names: set[tuple[str, str, str]] = set()
+    rels: list[dict] = []
+    people: list[dict] = []
+    systems: list[dict] = []
+    views: dict[str, list[dict]] = {group: [] for group, _, _ in _VIEWS.values()}
+    keys: set[str] = set()
+    stack: list[tuple[str, Any, int]] = []       # (block kind, element or view state, opening line)
+    skip = 0
+
+    def next_id() -> str:
+        nonlocal ids
+        ids += 1
+        return str(ids)
+
+    def lookup(n: int, name: str) -> dict:
+        if name == "this":
+            for kind, el, _ in reversed(stack):
+                if kind in _ELEMENTS:
+                    return el
+        if name in idents:
+            return idents[name]
+        close = difflib.get_close_matches(name, idents, 3) or [i for i in idents if i.split(".")[-1] == name]
+        hint = f" (did you mean {', '.join(close)}?)" if close else " (declare it above this line)"
+        raise DslError(n, f"unknown identifier '{name}'{hint}")
+
+    def ancestors(el: dict) -> list[str]:
+        out, i = [], meta[el["id"]]["parent"]
+        while i:
+            out.append(i)
+            i = meta[i]["parent"]
+        return out
+
+    def relate(n: int, src: dict, dst: dict, args: list[str]) -> None:
+        if len(args) > 3:
+            raise DslError(n, 'too many values: source -> destination "description" "technology" "tags"')
+        desc, tech, tags = (args + ["", "", ""])[:3]
+        if src is dst or src["id"] in ancestors(dst) or dst["id"] in ancestors(src):
+            raise DslError(n, f"no relationship between '{src['name']}' and itself, its parent or its child")
+        if any(r["sourceId"] == src["id"] and r["destinationId"] == dst["id"] and r["description"] == desc for r in rels):
+            raise DslError(n, f"duplicate relationship '{src['name']}' -> '{dst['name']}' \"{desc}\"")
+        extra = [t.strip() for t in tags.split(",") if t.strip()]
+        r = {"id": next_id(), "sourceId": src["id"], "destinationId": dst["id"], "description": desc, "technology": tech,
+             "tags": ",".join(["Relationship", *extra])}
+        rels.append(r)
+        src.setdefault("relationships", []).append(r)
+
+    def declare(n: int, ident: str, word: str, args: list[str]) -> dict:
+        tag, group, fields = _ELEMENTS[word]
+        scope, parent = stack[-1][0], stack[-1][1] if stack[-1][0] in _ELEMENTS else None
+        if scope != _PARENT[word]:
+            raise DslError(n, f"'{word}' belongs inside a {_PARENT[word]} block, not a {scope} block")
+        if not args or len(args) > 1 + len(fields):
+            raise DslError(n, f"expected: {word} <name> " + " ".join(f"[{f}]" for f in fields))
+        values = dict(zip(fields, args[1:]))
+        parent_id = parent["id"] if parent else ""
+        namespace = "element" if word in ("person", "softwaresystem") else word
+        if (parent_id, namespace, args[0]) in names:
+            raise DslError(n, f"the name '{args[0]}' is already used at this level")
+        names.add((parent_id, namespace, args[0]))
+        if ident and hierarchical and parent:
+            up = (parent.get("properties") or {}).get("structurizr.dsl.identifier")
+            if not up:
+                raise DslError(n, f"'{ident}' needs its parent '{parent['name']}' to have an identifier too")
+            ident = f"{up}.{ident}"
+        if ident in idents:
+            raise DslError(n, f"identifier '{ident}' is declared twice")
+        alias = re.sub(r"\W+", "_", (ident or args[0]).split(".")[-1])
+        if alias in aliases:
+            raise DslError(n, f"'{alias}' is already taken: views.json names boxes by the last segment, so it must be unique")
+        aliases.add(alias)
+        el = {"id": next_id(), "name": args[0], "description": values.get("description", ""),
+              "technology": values.get("technology", ""), "properties": {}, "tags": f"Element,{tag}"}
+        if values.get("tags"):
+            el["tags"] += "," + values["tags"]
+        meta[el["id"]] = {"kind": word, "parent": parent_id}
+        if ident:
+            el["properties"]["structurizr.dsl.identifier"] = ident
+            idents[ident] = el
+        if word == "person":
+            people.append(el)
+        elif word == "softwaresystem":
+            systems.append(el)
+        else:
+            parent.setdefault(group, []).append(el)
+        return el
+
+    def connected(a: str, b: str) -> bool:
+        return any({r["sourceId"], r["destinationId"]} == {a, b} for r in rels)
+
+    def allowed(view: dict, el_id: str) -> bool:
+        kind, scope = meta[el_id]["kind"], view["scope"]
+        if view["type"] == "systemcontext":
+            return kind in ("person", "softwaresystem")
+        if el_id == scope or el_id in ancestors({"id": scope}):
+            return False                                    # the CLI drops these silently; here it is an error
+        return view["type"] == "component" or kind != "component"
+
+    def add_to_view(view: dict, el_id: str) -> None:
+        if el_id in view["els"]:
+            return
+        for r in rels:                                      # an element brings its relationships to the ones already there
+            ends = (r["sourceId"], r["destinationId"])
+            if el_id in ends and all(e == el_id or e in view["els"] for e in ends):
+                view["rels"].add(r["id"])
+        view["els"].add(el_id)
+
+    def include_all(view: dict) -> None:
+        scope = view["scope"]
+        if view["type"] == "systemcontext":
+            core = [scope]
+        else:
+            core = [i for i, m in meta.items() if m["parent"] == scope]
+        near = [i for i in meta if i not in core and meta[i]["kind"] != "component" and allowed(view, i)
+                and any(connected(i, c) for c in core)]
+        for i in sorted([*core, *near], key=int):
+            add_to_view(view, i)
+
+    def view_line(n: int, view: dict, word: str, args: list[str]) -> None:
+        if word == "include":
+            for a in args:
+                if a == "*":
+                    include_all(view)
+                    continue
+                el = lookup(n, a)
+                if not allowed(view, el["id"]):
+                    raise DslError(n, f"'{a}' cannot be drawn in a {view['type']} view of this scope")
+                add_to_view(view, el["id"])
+        elif word == "exclude":
+            for a in args:
+                m = re.fullmatch(r"relationship\.tag==(.+)", a)
+                if m:
+                    view["rels"] -= {r["id"] for r in rels if m.group(1) in r["tags"].split(",")}
+                    continue
+                gone = lookup(n, a)["id"]
+                view["els"].discard(gone)
+                view["rels"] -= {r["id"] for r in rels if gone in (r["sourceId"], r["destinationId"])}
+        elif word == "autolayout":
+            direction = args[0].lower() if args else "lr"
+            if direction not in ("tb", "bt", "lr", "rl"):
+                raise DslError(n, f"autoLayout direction must be tb, bt, lr or rl, not '{args[0]}'")
+            view["out"]["automaticLayout"] = {"rankDirection": {"tb": "TopBottom", "bt": "BottomTop", "lr": "LeftRight",
+                                                                "rl": "RightLeft"}[direction]}
+        elif word not in ("title", "description"):
+            raise DslError(n, f"'{word}' is not supported in a view (include, exclude, autoLayout, title, description)")
+
+    for n, toks, opens in _statements(text):
+        if skip:
+            skip += 1 if opens else (-1 if toks == [("}", False)] else 0)
+            continue
+        if toks == [("}", False)] and not opens:
+            if not stack:
+                raise DslError(n, "'}' closes nothing")
+            kind, state, _ = stack.pop()
+            if kind == "view":
+                state["out"]["elements"] = [{"id": i} for i in sorted(state["els"], key=int)]
+                state["out"]["relationships"] = [{"id": i} for i in sorted(state["rels"])]   # as strings, like the CLI
+            continue
+        if not toks:
+            raise DslError(n, "'{' must end the line that opens the block")
+        words = [t for t, _ in toks]
+        ident = ""
+        if len(words) > 2 and toks[1] == ("=", False):
+            ident, words, toks = words[0], words[2:], toks[2:]
+        word, args = words[0].lower(), words[1:]
+        scope = stack[-1][0] if stack else ""
+
+        if len(toks) > 1 and toks[1] == ("->", False) or toks[0] == ("->", False):
+            if scope != "model" and scope not in _ELEMENTS:
+                raise DslError(n, "relationships belong in the model block")
+            if opens or ident:
+                raise DslError(n, "a relationship takes no identifier and no block")
+            implicit = toks[0] == ("->", False)
+            rest = words[1:] if implicit else words[2:]
+            if not rest or (implicit and scope == "model"):
+                raise DslError(n, "expected: source -> destination")
+            relate(n, stack[-1][1] if implicit else lookup(n, words[0]), lookup(n, rest[0]), rest[1:])
+        elif word == "!identifiers":
+            hierarchical = args == ["hierarchical"]
+        elif word == "!impliedrelationships":
+            implied = args != ["false"]
+        elif not scope and word == "workspace" and opens:
+            stack.append(("workspace", None, n))
+        elif scope == "workspace" and word in ("model", "views") and opens:
+            if word == "model" and implied:
+                raise DslError(n, "add `!impliedRelationships false` above the model: the parser does not imply relationships")
+            stack.append((word, None, n))
+        elif scope in ("workspace", "views") and word in _STYLE_BLOCKS | {"theme"}:
+            skip = 1 if opens else 0
+        elif scope == "workspace" and word in ("name", "description"):
+            pass
+        elif (scope == "model" or scope in _ELEMENTS) and word in _ELEMENTS:
+            el = declare(n, ident, word, args)
+            if opens:
+                stack.append((word, el, n))
+        elif scope in _ELEMENTS and word in ("description", "technology", "tags") and not opens and args:
+            el = stack[-1][1]
+            if word == "tags":
+                el["tags"] = ",".join([el["tags"], *args])
+            elif word == "technology" and scope not in ("container", "component"):
+                raise DslError(n, f"a {scope} has no technology")
+            else:
+                el[word] = args[0]
+        elif scope == "views" and word in _VIEWS and opens:
+            group, scope_key, scope_kind = _VIEWS[word]
+            if len(args) < 2:
+                raise DslError(n, f"expected: {words[0]} <identifier> \"<key>\" [description] (views.json names views by key)")
+            target = lookup(n, args[0])
+            if meta[target["id"]]["kind"] != scope_kind:
+                raise DslError(n, f"a {words[0]} view is of a {scope_kind}; '{args[0]}' is a {meta[target['id']]['kind']}")
+            if args[1] in keys:
+                raise DslError(n, f"view key '{args[1]}' is used twice")
+            keys.add(args[1])
+            out = {"key": args[1], scope_key: target["id"]}
+            views[group].append(out)
+            stack.append(("view", {"type": word, "scope": target["id"], "els": set(), "rels": set(), "out": out}, n))
+        elif scope == "view" and not opens:
+            view_line(n, stack[-1][1], word, args)
+        else:
+            hint = " (not part of the supported subset: see SKILL.md, or check it with --use-structurizr-cli)"
+            raise DslError(n, f"unexpected '{words[0]}' in {f'a {scope} block' if scope else 'the file'}{hint}")
+
+    if stack or skip:
+        n = stack[-1][2] if stack else 1
+        raise DslError(n, "a block is never closed: add the missing '}'")
+    if not systems and not people:
+        raise DslError(1, "no model: expected `workspace { model { … } views { … } }`")
+    return {"model": {"people": people, "softwareSystems": systems}, "views": views}
+
+
 # ── layout ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def parse_grid(rows: list[str]) -> dict[str, tuple[int, int]]:
     cells: dict[str, tuple[int, int]] = {}
@@ -269,7 +607,12 @@ class Box:
     def hits_seg(self, a: tuple[float, float], b: tuple[float, float]) -> bool:
         """Liang–Barsky: does segment a-b pass through this box?"""
         x0, y0 = a
-        dx, dy = b[0] - a[0], b[1] - a[1]
+        x1, y1 = b
+        right, bottom = self.x + self.w, self.y + self.h
+        if ((x0 < self.x and x1 < self.x) or (x0 > right and x1 > right)
+                or (y0 < self.y and y1 < self.y) or (y0 > bottom and y1 > bottom)):
+            return False                                        # wholly to one side: the routing loop's common case
+        dx, dy = x1 - x0, y1 - y0
         t0, t1 = 0.0, 1.0
         for p, q in ((-dx, x0 - self.x), (dx, self.x + self.w - x0), (-dy, y0 - self.y), (dy, self.y + self.h - y0)):
             if p == 0:
@@ -304,10 +647,11 @@ def clip_to_box(box: Box, inside: tuple[float, float], outside: tuple[float, flo
 
 
 def seg_cross(a, b, c, d) -> bool:
-    def ccw(p, q, r):
-        return (r[1] - p[1]) * (q[0] - p[0]) - (q[1] - p[1]) * (r[0] - p[0])
-    d1, d2, d3, d4 = ccw(c, d, a), ccw(c, d, b), ccw(a, b, c), ccw(a, b, d)
-    return (d1 * d2 < 0) and (d3 * d4 < 0)
+    ux, uy = d[0] - c[0], d[1] - c[1]
+    if ((a[1] - c[1]) * ux - uy * (a[0] - c[0])) * ((b[1] - c[1]) * ux - uy * (b[0] - c[0])) >= 0:
+        return False                                            # a and b on one side of c-d
+    vx, vy = b[0] - a[0], b[1] - a[1]
+    return ((c[1] - a[1]) * vx - vy * (c[0] - a[0])) * ((d[1] - a[1]) * vx - vy * (d[0] - a[0])) < 0
 
 
 def path_len(pts) -> float:

@@ -119,27 +119,5 @@ workspace "SD-03 · Event counting and billing rollups" "Count ad impressions an
             include ac.lake fraud invo ac.bill ac.batch.close ac.batch.read ac.batch.xdup ac.batch.filt ac.batch.price ac.batch.write ac.batch.adj ac.batch.recon ac.live
             autoLayout lr 160 120
         }
-
-        !include ../../.claude/skills/c4-structurizr/resources/c4-google-tokens.dsl
-
-        styles {
-            relationship "Relationship" {
-                routing Direct
-                fontSize 40
-                width 300
-            }
-            element "Boundary" {
-                fontSize 32
-            }
-            element "Person" {
-                width 400
-                height 300
-            }
-            element "Element" {
-                width 400
-                height 240
-                fontSize 40
-            }
-        }
     }
 }

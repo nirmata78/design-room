@@ -1,13 +1,12 @@
 """Unit tests for c4draw.py, the native renderer (2026-11-28): grid layout, shapes, overlays, reveal plans and the 1080p gate.
-No Docker: the workspace JSON is what `structurizr export -f json` writes, reduced to the fields the drawer reads."""
+The workspace is built here in the shape parse_dsl returns, reduced to the fields the drawer reads."""
 import json
 import pathlib
 import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
-from c4draw import Model, Spec, render_view  # noqa: E402
-from svg_normalizer import Overlay  # noqa: E402
+from c4draw import Model, Overlay, Spec, render_view  # noqa: E402
 
 
 def _el(i, ident, name, desc, tech="", tags="Element", children=None, key="containers"):

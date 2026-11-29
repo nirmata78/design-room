@@ -87,6 +87,3 @@ solutions/*/video/logs/
 solutions/*/video/video-slides.html
 solutions/*/video/*.script.md
 solutions/*/video/layout-report*.txt
-# c4-structurizr scratch folders (render_c4.py stages raw exports under the repo root; removed after each run)
-.c4-export-*/
-.c4-healthcheck-*/
