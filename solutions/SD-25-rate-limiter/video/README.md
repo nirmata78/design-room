@@ -1,11 +1,12 @@
 # SD-25 · Rate limiter (distributed) — reference-solution video
 
 **Re-cut on 2026-11-28 in the six-chapter, C4-first format** (issue #5; the SD-03 pilot's patterns). The design is one C4
-container view that evolves through six interviewer challenges. Every C4 picture comes from `../workspace.dsl` + `../views.json`,
+container view that evolves through four interviewer challenges (six until 2026-11-29: V1 now starts at the token bucket, and the
+scheduled burst became a follow-up). Every C4 picture comes from `../workspace.dsl` + `../views.json`,
 and the written design is generated from the same sources as the video. It replaces the older short solution
 (`solutions/SD-25-rate-limiter.md`) and the L6 EM mock-round video (`limiter-mock`); both are in git history.
 
-**Length:** 66:36 · 117 logical slides, 377 frames · about 8,030 spoken words (candidate about 83 %) · 1080p, sidecar captions.
+**Length:** 57:54 · 96 logical slides, 327 frames · about 6,990 spoken words (candidate about 85 %) · 1080p, sidecar captions.
 This is over the 40–60 minute target, which is a soft limit; the hard limit is 90. No slide was cut to save time.
 **Files (local, gitignored):** `rate-limiter-reference.mp4`, `.srt` (upload this one to YouTube), `.vtt`.
 **Written design:** [`../SD-25_Rate_Limiter_Reference_Design.md`](../SD-25_Rate_Limiter_Reference_Design.md) (generated). **Publish kit:** `publish/`.
@@ -15,26 +16,27 @@ This is over the 40–60 minute target, which is a soft limit; the hard limit is
 | Time | Chapter |
 |---|---|
 | 0:00 | 1 Prompt, questions and context |
-| 9:31 | 2 Estimates |
-| 13:56 | 3 API and data model |
-| 18:13 | 4 Design, driven by challenges (V1) |
-| 21:11 | 4.1 Challenge 1: 1,000 at 11:59:59, 1,000 at 12:00:00 |
-| 27:03 | 4.2 Challenge 2: Take the round trip off the hot path → V2 |
-| 37:04 | 4.3 Challenge 3: The quota service is down |
-| 42:47 | 4.4 Challenge 4: One quota, three regions → V3 |
-| 47:59 | 4.5 Challenge 5: 10× burst for 30 seconds, every hour |
-| 54:04 | 4.6 Challenge 6: "You limited us while we were under" → V4 |
-| 60:21 | 5 When you don't need all this |
-| 61:50 | 6 Recap |
+| 9:33 | 2 Estimates |
+| 13:58 | 3 API and data model |
+| 18:18 | 4 Design, driven by challenges (V1: a token bucket in one atomic script) |
+| 23:06 | 4.1 Challenge 1: Take the round trip off the hot path → V2 |
+| 33:08 | 4.2 Challenge 2: The quota service is down |
+| 38:52 | 4.3 Challenge 3: One quota, three regions → V3 |
+| 44:08 | 4.4 Challenge 4: "You limited us while we were under" → V4 |
+| 50:25 | 5 When you don't need all this |
+| 51:54 | 6 Recap |
 
 ## Challenges
 
-1. **The boundary burst** (correctness): five algorithms compared; a token bucket in one atomic Lua script, timed by the shard's clock. Push: two servers race for the last token, so the rejected answer is a get, compare, set from the client.
-2. **The round trip off the hot path** (overload, the crux): leased tokens sized by demand. V2 adds the quota service. The API server's component view is shown whole here. Push: uneven balancing, the hot customer, and the cold-start bound N × c.
-3. **The quota service is down** (failure recovery): static stability. The server keeps its last lease for 10 s, then falls to a floor of 3 × limit ÷ servers. Each limit's owner decides fail-open or fail-closed. Push: the policy service is down while servers restart, which the last-known-good copy on disk covers.
-4. **One quota, three regions** (geography): regional budgets re-split every 2 s; V3 adds the peer regions. Push: a partition freezes the split, which makes the limit stricter, never looser.
-5. **10× burst for 30 s every hour** (the curveball): scheduled tiers with an owner and an expiry. Push: a typo sets limits to zero, so the change is validated, shadowed, canaried and rolled back.
-6. **"You limited us while we were under"** (observability): V4 adds the decision log and store, a decision recorder, a false-limit SLI and symptom pairs. Push: the log itself drops records, so counters reconcile it and a canary customer checks it.
+V1 already runs **a token bucket in one atomic Lua script**, timed by the shard's clock: five algorithms are compared, and get,
+compare, set from the client is rejected because two servers race for the last token.
+
+1. **The round trip off the hot path** (overload, the crux): leased tokens sized by demand. V2 adds the quota service. The API server's component view is shown whole here. Push: uneven balancing, the hot customer, and the cold-start bound N × c.
+2. **The quota service is down** (failure recovery): static stability. The server keeps its last lease for 10 s, then falls to a floor of 3 × limit ÷ servers. Each limit's owner decides fail-open or fail-closed. Push: the policy service is down while servers restart, which the last-known-good copy on disk covers.
+3. **One quota, three regions** (geography): regional budgets re-split every 2 s; V3 adds the peer regions. Push: a partition freezes the split, which makes the limit stricter, never looser.
+4. **"You limited us while we were under"** (observability): V4 adds the decision log and store, a decision recorder, a false-limit SLI and symptom pairs. Push: the log itself drops records, so counters reconcile it and a canary customer checks it.
+
+A 10× burst for 30 s every hour is a recap follow-up: a scheduled tier, rolled out through the policy lifecycle of chapter 3.
 
 ## Rebuild
 

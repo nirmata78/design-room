@@ -1,4 +1,4 @@
-A feature flag sounds like an if statement and a config file. At 10,000 service instances and 100 million phones, that if statement runs everywhere, and the one change that turns it off has to arrive faster than anything else. A Staff-bar (L6/L7) reference solution run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. 73 minutes, 129 numbered slides.
+A feature flag sounds like an if statement and a config file. At 10,000 service instances and 100 million phones, that if statement runs everywhere, and the one change that turns it off has to arrive faster than anything else. A Staff-bar (L6/L7) reference solution run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. 74 minutes, 131 numbered slides.
 
 The thesis: a flag system is a production-change system whose failure mode is a company-wide outage. Evaluate in process, deliver on a path that cannot break the caller, and treat every change like a deploy, with a kill switch faster than all of it.
 
@@ -13,17 +13,17 @@ Run the round cold first. Then watch once straight through. On the second pass, 
 
 CHAPTERS
 0:00 1 Prompt, questions and context
-7:58 2 Estimates
-12:28 3 API and data model
-18:32 4 Design, driven by challenges
-21:28 4.1 Challenge 1: New checkout, refresh, old checkout
-31:22 4.2 Challenge 2: Turn it off, now
-43:00 4.3 Challenge 3: The flag system is down, and you deploy
-49:08 4.4 Challenge 4: A hundred million phones
-55:50 4.5 Challenge 5: The change was the outage
-1:01:58 4.6 Challenge 6: Stale for forty minutes, and green
-1:07:03 5 When you don't need all this
-1:08:38 6 Recap
+7:55 2 Estimates
+12:25 3 API and data model
+18:29 4 Design, driven by challenges
+21:25 4.1 Challenge 1: New checkout, refresh, old checkout
+31:19 4.2 Challenge 2: Turn it off, now
+42:57 4.3 Challenge 3: The flag system is down, and you deploy
+49:05 4.4 Challenge 4: A hundred million phones
+55:47 4.5 Challenge 5: The change was the outage
+1:01:55 4.6 Challenge 6: Stale for forty minutes, and green
+1:06:59 5 When you don't need all this
+1:08:35 6 Recap
 
 LINKS
 Written reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-26-feature-flags/SD-26_Feature_Flags_Reference_Design.md
