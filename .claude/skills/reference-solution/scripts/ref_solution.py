@@ -20,7 +20,8 @@ Stages (each prints one JSON object on stdout and exits 0 on "ok"):
     publish    video/publish/* from video/publish/meta.json (publish_kit.py)
     clean      removes every build intermediate (frames, slides HTML, scripts, layout reports, PDFs)
     meta-check video/publish/meta.json against the platform limits and META["say"], before any MP4 exists (meta_check.py)
-    author     phase 1: outline → diagrams → deck → markdown → meta-check
+    sheet      the one-page A4 recap sheet from sheet.json + the recap view → SD-NN_<Title>_Recap_Sheet.pdf (sheet.py)
+    author     phase 1: outline → diagrams → deck → markdown → sheet → meta-check
     batch      phase 2: gates → frames (one Chromium) → TTS (one pool) → masters + segments (one pool) → publish → QA →
                clean, for many solutions, with one report (batch.py)
     all        diagrams → deck → markdown → video → publish → clean   (--no-video stops after markdown)
@@ -167,8 +168,12 @@ def st_diagrams(sol, a):
         res["c4_views"] = j.get("views_rendered", 0)
     d = sol / "video" / "diagrams.py"
     if d.exists():
-        rc, log = run([PY, str(d)])
+        rc, log = run([PY, str(d)], env={"REF_DIAGRAM_GATE": "1"})
         if rc != 0:
+            if "gate failed" in log:
+                return out("diagram_gate_failed", "diagrams", log=tail(log),
+                           remedy="video/diagrams.py drew an unreadable figure: each line names the table or column and the fix "
+                                  "(place a row at y=d.below(...), widen a table, anchor a relation at r:@column).")
             return out("dsl_error", "diagrams", log=tail(log), remedy="video/diagrams.py raised: fix the generator call named in the traceback.")
     res["svgs"] = len(list(svg.glob("*.svg")))
     return out("ok", "diagrams", **res)
@@ -215,6 +220,20 @@ def st_markdown(sol, a):
         return out("markdown_lint_failed", "markdown", path=str(mds[0]), log=tail(log),
                    remedy="Fix the slide or narration the lint line points to (missing figure: add it to views.json or diagrams.py).")
     return out("ok", "markdown", path=str(mds[0].relative_to(REPO)), words=len(mds[0].read_text(encoding="utf-8").split()))
+
+
+def st_sheet(sol, a):
+    """The one-page recap sheet (kit/sheet.py): sheet.json + the recap view → <solution>/SD-NN_<Title>_Recap_Sheet.pdf."""
+    rc, log = run([PY, str(KIT / "sheet.py"), str(sol)])
+    try:
+        j = json.loads(log[log.index("{"):])
+    except (ValueError, json.JSONDecodeError):
+        return out("sheet_failed", "sheet", log=tail(log), remedy="sheet.py raised: see log (Chromium comes from the pdf-kit venv).")
+    j.pop("status", None)
+    if rc != 0:
+        return out("sheet_failed", "sheet", **j, remedy="Fix each entry of errors in <solution>/sheet.json (shorter rows, fewer rows), "
+                                                       "then re-run the sheet stage.")
+    return out("ok", "sheet", **j)
 
 
 def st_meta_check(sol, a):
@@ -294,8 +313,8 @@ def st_clean(sol, a):
 
 
 STAGES = {"doctor": st_doctor, "outline": st_outline, "diagrams": st_diagrams, "deck": st_deck, "markdown": st_markdown,
-          "meta-check": st_meta_check, "video": st_video, "publish": st_publish, "clean": st_clean}
-AUTHOR = ["outline", "diagrams", "deck", "markdown", "meta-check"]
+          "meta-check": st_meta_check, "sheet": st_sheet, "video": st_video, "publish": st_publish, "clean": st_clean}
+AUTHOR = ["outline", "diagrams", "deck", "markdown", "sheet", "meta-check"]
 
 
 def job_count(s: str) -> int:
@@ -342,7 +361,7 @@ def main() -> int:
     if not sol:
         print(json.dumps(out("solution_not_found", a.stage, remedy="Pass SD-NN or a path to solutions/SD-NN-<slug>/.")))
         return 2
-    seq = {"all": ["diagrams", "deck", "markdown"] + ([] if a.no_video else ["video", "publish"]) + ["clean"],
+    seq = {"all": ["diagrams", "deck", "markdown", "sheet"] + ([] if a.no_video else ["video", "publish"]) + ["clean"],
            "author": AUTHOR}.get(a.stage, [a.stage])
     if a.log != "off" and (a.log or ("video" in seq)):
         lp = pathlib.Path(a.log) if a.log and a.log != "auto" else sol / "video" / "logs" / f"{a.stage}-{time.strftime('%Y%m%d-%H%M%S')}.log"

@@ -87,7 +87,8 @@ def sid(sol: pathlib.Path) -> str:
 # ── stage A ────────────────────────────────────────────────────────────────────────────────────────────────────────
 def gate_pass(sol, a) -> dict:
     t0, info = time.time(), {}
-    for name, stage in (("diagrams", rs.st_diagrams), ("markdown", rs.st_markdown), ("meta-check", rs.st_meta_check)):
+    for name, stage in (("diagrams", rs.st_diagrams), ("markdown", rs.st_markdown), ("sheet", rs.st_sheet),
+                        ("meta-check", rs.st_meta_check)):
         r = stage(sol, a)                              # st_markdown runs gen.py once: it writes the deck, script and .md
         if r["status"] != "ok":
             return {**r, "stage": name}

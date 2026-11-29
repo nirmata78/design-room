@@ -1,0 +1,174 @@
+{
+  "_doc": "The one-page recap sheet (kit/sheet.py, ref_solution.py sheet SD-25): what to re-read the evening before. Short forms of chapters 1-4; the picture is video/svg/recap.svg. <b>, <i>, <code>, <br> allowed.",
+  "id": "SD-25",
+  "title": "Rate limiter (distributed)",
+  "level": "Staff L6/L7",
+  "thesis": "It sits on every request, so its availability and latency matter more than its accuracy: decide in memory, lease the budget to where the traffic lands, and know exactly how wrong you can be.",
+  "scale": [
+    [
+      "1 M/s",
+      "requests, average · 2.6 T a month"
+    ],
+    [
+      "500 · 3",
+      "API servers · regions"
+    ],
+    [
+      "2 M keys",
+      "100 k customers × ~20 endpoints"
+    ],
+    [
+      "30 days",
+      "decisions kept, for support"
+    ],
+    [
+      "3 M/s",
+      "top of the hour · one key at 100 k/s"
+    ]
+  ],
+  "fr": [
+    [
+      "FR1 Decide",
+      "allow or reject per customer × endpoint, before the backend"
+    ],
+    [
+      "FR2 Tell",
+      "RateLimit-Limit / -Remaining / -Reset on every response; 429 + Retry-After + decision ID"
+    ],
+    [
+      "FR3 Configure",
+      "tiers, bursts, schedules, scope, mode; staged, live in seconds"
+    ],
+    [
+      "FR4 Explain",
+      "for any 429: policy version, server, lease, global count"
+    ]
+  ],
+  "out": "billing (exact, from request logs), DDoS at the edge, abuse detection, load shedding, auth.",
+  "nfr": [
+    [
+      "≤ 1 ms",
+      "added at p99, at 3 M/s: no network call on the default path"
+    ],
+    [
+      "99.99 %",
+      "API availability; the limiter never lowers it (failure mode per limit)"
+    ],
+    [
+      "≤ 5 %",
+      "over the limit in a minute; exact keys (login) never"
+    ],
+    [
+      "≤ 10 s",
+      "a policy change enforced everywhere"
+    ],
+    [
+      "< 0.1 %",
+      "false limits: under-limit requests rejected"
+    ]
+  ],
+  "estimates": [
+    [
+      "3 M/s",
+      "1 M/s avg × 3 at the top of the hour",
+      "a decision per request, in memory, in µs"
+    ],
+    [
+      "6,000/s per server",
+      "3 M/s ÷ 500; × 2 µs = 1.2 % of a core",
+      "in process is cheap; sharded map, no global lock"
+    ],
+    [
+      "2 / server / min",
+      "1,000/min ÷ 500 servers",
+      "a static split fails; shares follow demand"
+    ],
+    [
+      "~1.2 ms p99",
+      "one in-zone round trip; 70–150 ms cross-region",
+      "no call on the hot path; no exact global"
+    ],
+    [
+      "128 MB",
+      "2 M keys × 64 B; ~1.3 MB active per server",
+      "memory is not the problem"
+    ],
+    [
+      "5,000 updates/s",
+      "hot key: 500 servers × 10 syncs/s (vs 100 k/s raw)",
+      "aggregate locally, sync every 100 ms"
+    ],
+    [
+      "1.6 TB / 30 days",
+      "every 429 + 1 % of allows = 20 k/s × 150 B",
+      "a columnar store for decisions"
+    ]
+  ],
+  "api": [
+    [
+      "allow(customer, endpoint, cost)",
+      "allowed, remaining, reset, decision_id · in-process, ~2 µs",
+      "FR1"
+    ],
+    [
+      "any call → 429",
+      "RateLimit-* headers, Retry-After: 7, {decision_id, policy: 42:/search@v19}",
+      "FR2"
+    ],
+    [
+      "PUT /v1/policies/{customer}/{endpoint}",
+      "If-Match version → 202, new version starts in shadow",
+      "FR3"
+    ],
+    [
+      "Sync RPC (server → quota service)",
+      "per key admitted, asked, policy_v → lease, valid until, global left",
+      "FR1"
+    ],
+    [
+      "GET /v1/decisions/{id}",
+      "policy version, server, mode, lease, global count",
+      "FR4"
+    ]
+  ],
+  "view": "recap",
+  "v1": "API servers call one Redis limit store per request; the policy service ships limits from PostgreSQL. Exact, and slow.",
+  "challenges": [
+    [
+      "2,000 in one second, on 1,000/min",
+      "a fixed window resets at the boundary",
+      "<b>token bucket</b>: refill + take in one atomic script, on the store's clock",
+      "V1"
+    ],
+    [
+      "the top of the hour: 3 M scripts/s",
+      "every call waits on a store round trip: 1.3 ms > 1 ms",
+      "<b>local buckets + leases by demand</b>: quota service, sync every 100 ms, +5 %",
+      "V2"
+    ],
+    [
+      "a quota shard stops answering",
+      "fail open = no limit; fail closed = an outage",
+      "<b>static stability</b>: the last lease, then a floor; a failure mode per limit",
+      "V2"
+    ],
+    [
+      "one 60 k/min quota, three regions",
+      "the quota service knows only its own region",
+      "<b>regional budgets re-split every 2 s</b>; a partition makes it stricter",
+      "V3"
+    ],
+    [
+      "10× for 30 s, every hour",
+      "a policy is a rate and a burst, with no time in it",
+      "<b>scheduled, versioned, staged policy</b>: validate, shadow, canary, roll back",
+      "V3"
+    ],
+    [
+      "“you limited us while we were under”",
+      "no record of why a 429 happened; dashboards green",
+      "<b>decision log + store</b>: decision IDs, false-limit SLI, sync-age alert",
+      "V4"
+    ]
+  ]
+}

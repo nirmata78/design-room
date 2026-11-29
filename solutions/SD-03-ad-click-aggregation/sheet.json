@@ -1,0 +1,161 @@
+{
+  "_doc": "The one-page recap sheet (kit/sheet.py, ref_solution.py sheet SD-03): what to re-read the evening before. Short forms of chapters 1-4; the picture is video/svg/recap.svg. <b>, <i>, <code>, <br> allowed.",
+  "id": "SD-03",
+  "title": "Ad click aggregation",
+  "level": "Staff L6/L7",
+  "thesis": "Count once, from one log, with one piece of code run twice. Never increment what you can recompute: replace it, and keep every version you billed.",
+  "scale": [
+    [
+      "25 T · 250 B",
+      "impressions · clicks a month"
+    ],
+    [
+      "6 months",
+      "raw events kept: ~150 T"
+    ],
+    [
+      "10 M/s",
+      "events, average"
+    ],
+    [
+      "30 M/s",
+      "evening peak · one ad at 2 M/s"
+    ]
+  ],
+  "fr": [
+    [
+      "FR1 Record",
+      "accept impressions and clicks; ack once durable; a retry changes nothing"
+    ],
+    [
+      "FR2 Live",
+      "impressions, clicks, spend, approx. reach per ad and campaign within 10 s"
+    ],
+    [
+      "FR3 Bill",
+      "exact hourly totals per campaign and ad; final at a cutoff, versioned, exported"
+    ],
+    [
+      "FR4 Correct",
+      "late events and invalidations reach closed hours as new versions + adjustment lines"
+    ]
+  ],
+  "out": "fraud detection itself, ad serving and auctions, budget pacing (a consumer of live counts), invoicing, attribution.",
+  "nfr": [
+    [
+      "30 M/s",
+      "ingest at peak; ack p99 50 ms; an acked event survives a zone loss"
+    ],
+    [
+      "10 s",
+      "live freshness, p99"
+    ],
+    [
+      "H + 48 h",
+      "bill final; a re-run reproduces it bit for bit"
+    ],
+    [
+      "99.99 %",
+      "ingest availability: a dropped event is lost money"
+    ]
+  ],
+  "estimates": [
+    [
+      "30 M/s",
+      "2.5 × 10¹³ ÷ 2.6 × 10⁶ s ≈ 10 M/s; × 3 at peak",
+      "a partitioned log; no DB write per event"
+    ],
+    [
+      "6 GB/s",
+      "30 M × 200 B; × 3 replicas = 18 GB/s",
+      "~1,024 partitions, ~80 brokers"
+    ],
+    [
+      "390 TB",
+      "log, 3 days: 2 GB/s × 259,200 s ÷ 4 compressed × 3",
+      "brokers keep 3 days; older replays read the lake"
+    ],
+    [
+      "0.6 PB / month",
+      "2.5 × 10¹³ × 25 B (Parquet); × 6 months ≈ 3.8 PB",
+      "object storage, partitioned by event hour"
+    ],
+    [
+      "0.7 TB",
+      "dedup: 30 M/s × 600 s × 40 B",
+      "keyed state over 512 tasks, not one Redis set"
+    ],
+    [
+      "2 M/s one key",
+      "hot ad vs ~300 k updates/s per task",
+      "combine before the shuffle"
+    ],
+    [
+      "$375 M / month",
+      "0.3 % retried × 2.5 × 10¹¹ clicks × $0.50",
+      "dedup is the crux, not an optimisation"
+    ]
+  ],
+  "api": [
+    [
+      "POST /v1/events",
+      "batch of {event_id, type, impression_id, ad_id, client_ts} → 202 {accepted}",
+      "FR1"
+    ],
+    [
+      "GET /v1/campaigns/{id}/live?step=1m",
+      "live minutes, asOf, provisional: true",
+      "FR2"
+    ],
+    [
+      "GET /v1/billing/hours?advertiser=&month=",
+      "billing hours, version, manifest_id, final: true",
+      "FR3"
+    ],
+    [
+      "POST /v1/invalidations",
+      "event IDs with their hours, a reason, the rule version",
+      "FR4"
+    ]
+  ],
+  "view": "recap",
+  "v1": "Collector → partitioned event log → lake; an hourly billing job writes the billing tables. Exact, and two days late.",
+  "challenges": [
+    [
+      "an hour is too late",
+      "pacing needs spend in 10 s; V1 answers in two days",
+      "<b>one aggregation, run twice</b>: streaming for live, bounded per hour for the bill",
+      "V2"
+    ],
+    [
+      "the same click, three times",
+      "a retry is counted again",
+      "<b>idempotency by event ID</b>, minted at the source; keep the first copy",
+      "V2"
+    ],
+    [
+      "yesterday's events at 6 a.m.",
+      "processing time bills the wrong hour",
+      "<b>event time + watermarks</b>; early results, then final",
+      "V2"
+    ],
+    [
+      "one ad at 2 M/s",
+      "one task, one key: ~300 k/s",
+      "<b>two-stage aggregation</b>: local partial sums, sharded counters",
+      "V2"
+    ],
+    [
+      "fraud after the invoice",
+      "a sent invoice can't be edited",
+      "<b>version n + 1 + adjustment line</b>; invalidations as events",
+      "V3"
+    ],
+    [
+      "“your numbers are 3 % high”",
+      "machines green, numbers wrong",
+      "<b>reconciler</b>: live vs final, hourly; checks numbers, not machines",
+      "V3"
+    ]
+  ]
+}
