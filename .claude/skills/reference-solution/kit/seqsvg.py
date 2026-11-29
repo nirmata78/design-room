@@ -18,7 +18,7 @@ A message from a participant to itself draws a small loop.  hl=True draws the me
 """
 import html
 
-# Participant kinds: fill, stroke, text, type-line colour — the C4 palette of c4-structurizr's c4-google-tokens.dsl
+# Participant kinds: fill, stroke, text, type-line colour — the C4 palette of c4-structurizr's c4draw.py
 # (blue ramp for the software, green for stores, grey for the outside, red for the one in focus).
 KIND = {
     "person":     ("#174ea6", "#174ea6", "#ffffff", "#e8f0fe"),

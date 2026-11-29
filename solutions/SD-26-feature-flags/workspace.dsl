@@ -122,27 +122,5 @@ workspace "SD-26 · Feature flags & config delivery" "Flags and configuration de
             include eng ff.fdb ff.snap mon ff.admin.ui ff.admin.appr ff.admin.roll ff.admin.guard ff.admin.audit ff.admin.pub
             autoLayout lr 160 120
         }
-
-        !include ../../.claude/skills/c4-structurizr/resources/c4-google-tokens.dsl
-
-        styles {
-            relationship "Relationship" {
-                routing Direct
-                fontSize 40
-                width 300
-            }
-            element "Boundary" {
-                fontSize 32
-            }
-            element "Person" {
-                width 400
-                height 300
-            }
-            element "Element" {
-                width 400
-                height 240
-                fontSize 40
-            }
-        }
     }
 }

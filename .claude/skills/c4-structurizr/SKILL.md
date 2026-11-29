@@ -1,13 +1,13 @@
 ---
 name: c4-structurizr
-description: Local-first C4 architecture diagramming from one Structurizr DSL workspace, drawn in the c4model.com style with Google colours and fonts (person = head + body, cylinders for stores, the component icon, dashed labelled arrows), laid out on an explicit grid sized to a 1080p slot, with every version, flow, zoom and overlay derived from one layout so nothing moves between frames. Also renders Mode A progressive cross-dissolve clips. Use whenever designing, drawing, updating, or animating C4 System Context, Container, Component, or Version-Delta architecture diagrams for Markdown docs or 1080p video slides. Compatible with Claude CLI, Antigravity (Gemini), and Grok.
+description: Local-first C4 architecture diagramming from one Structurizr DSL workspace, drawn in the c4model.com style with Google colours and fonts (person = head + body, cylinders for stores, the component icon, dashed labelled arrows), laid out on an explicit grid sized to a 1080p slot, with every version, flow, zoom and overlay derived from one layout so nothing moves between frames. Pure Python, no Java or Docker. Writes the reveal plan for progressive disclosure. Use whenever designing, drawing, updating, or revealing C4 System Context, Container, Component, or Version-Delta architecture diagrams for Markdown docs or 1080p video slides. Compatible with Claude CLI, Antigravity (Gemini), and Grok.
 ---
 
 # `c4-structurizr` — Structurizr model, c4model.com drawing, 1080p-ready
 
-One Structurizr `workspace.dsl` is the model: elements, technologies, descriptions, tags and the include set of every view. The
-Structurizr CLI (in a warm Docker container, `local/structurizr-c4:playwright`, no host Java) validates it and exports it as JSON —
-no browser. `scripts/c4draw.py` then draws every view itself (the **native** renderer, the default since 2026-11-28):
+One Structurizr `workspace.dsl` is the model: elements, technologies, descriptions, tags and the include set of every view.
+`scripts/c4draw.py` reads it with its own parser (`parse_dsl`, no Java, no Docker) and draws every view itself. A whole
+solution (about 25 views) renders in under 0.2 s, and parallel renders share nothing.
 
 - **Look**: [c4model.com](https://c4model.com/diagrams) — white boxes with a coloured outline, `[Type: technology]` under the name,
   a person as a head and a body, cylinders for stores, the component icon, dashed arrows with the description on a white plate and
@@ -17,8 +17,7 @@ no browser. `scripts/c4draw.py` then draws every view itself (the **native** ren
   cross it, boxes shrink to fit, and the drawing is centred. Derived views inherit the grid **and the canvas**: 0 px of movement from
   V1 to the recap.
 - **Why not Structurizr's own SVG export**: dagre/JointJS output at 1080p gave cramped boxes, text outside shapes, crossing routes
-  and holes in derived views (the 2026-11-28 review of SD-03). That path is kept as `"renderer": "structurizr"` (top level of
-  `views.json`) and `svg_normalizer.py`, for old workspaces only.
+  and holes in derived views (the 2026-11-28 review of SD-03). That path and its Playwright container were removed (issue #12).
 
 ## Multi-Agent Compatibility
 - **Claude CLI:** `.claude/skills/c4-structurizr/SKILL.md`.
@@ -43,7 +42,27 @@ no browser. `scripts/c4draw.py` then draws every view itself (the **native** ren
    `p:<kind>:<alias>`, `f:<n>`, `b:<scope>`), `<key>.steps.json` (the reveal plan) and `<key>.meta.json` (`ViewMeta` +
    `overflow` + `renderer`). Unrevealed groups stay `visibility: hidden`; nothing moves when they appear.
 
-## `views.json`
+## The DSL subset
+
+The parser reads what the workspaces here use, numbers it the way the CLI's JSON export does, and rejects everything else
+with the line number. Nothing is silently ignored except `styles`, `theme(s)` and `configuration` blocks, which only tell
+Structurizr's own tools how to paint.
+
+| Where | Supported |
+|---|---|
+| file | `workspace "name" "description" {`, `!identifiers hierarchical`, `!impliedRelationships false` (**required**: the parser implies nothing), comments (`#`, `//`, `/* */` on their own lines), `\` line continuation, `\"` in strings |
+| elements | `x = person "name" "description" "tags"` · `softwareSystem` (same) · `container` and `component` `"name" "description" "technology" "tags"`; inside a block: nested elements, `description`, `technology`, `tags` |
+| relationships | `a -> b "description" "technology" "tags"` by full hierarchical identifier, declared above; inside an element block also `-> b` and `this -> b` |
+| views | `systemContext` · `container` · `component` `<identifier> "key" "description" {` with `include *` or identifiers, `exclude` identifiers or `"relationship.tag==X"`, `autoLayout [tb\|bt\|lr\|rl]` (used only by a view without a grid), `title`, `description` |
+
+Not supported: `!include`, `!script`, other expressions, groups, deployment, dynamic, filtered and custom views, archetypes.
+Stricter than the CLI: it also rejects a view that includes its own scope or its parent (the CLI drops it silently), a brace
+that does not end its line, a badly closed string, and two elements with the same last identifier segment.
+
+**Second opinion** (needs Docker, never required): `--use-structurizr-cli` or `C4_VALIDATOR=docker` runs the Structurizr CLI
+in a throwaway container (`C4_STRUCTURIZR_IMAGE`, default `structurizr/structurizr:preview`), validates the file and fails with
+`parser_mismatch` if the CLI's JSON export builds a different model. Use it after changing the parser or using new syntax.
+A theme fetched over the network can make the CLI reject a file when the container is offline.
 
 ```json
 {"views": {
@@ -90,9 +109,8 @@ gaps.
 
 ## Workflow
 
-1. `scripts/c4_runtime.sh ensure` (once; builds the image and starts the warm container).
-2. Write `workspace.dsl` (include `resources/c4-google-tokens.dsl`; its styles only matter to Structurizr's own tools now) and
-   `views.json` with a `grid` per exported view.
+1. Needs Python 3.11+ with `pydantic` (`pdf-kit/.venv` has it). `--png` also needs Playwright Chromium.
+2. Write `workspace.dsl` (the subset above; no `styles` block) and `views.json` with a `grid` per exported view.
 3. Render and gate:
    ```bash
    python3 scripts/render_c4.py --dsl path/to/workspace.dsl --spec path/to/views.json --out path/to/svg [--png]
@@ -100,8 +118,7 @@ gaps.
    Exit `0` all views pass · `2` DSL error (fix the line) · `3` a gate failed: each failure has a `remedy` (shorten the
    description or technology, give the grid fewer columns, set `box`, or fix an alias).
 4. Look at the PNGs of the master view and one zoom (`--png`, or `rsvg-convert -w 1800 x.svg -o x.png`) before anything else uses them.
-5. Optional standalone clip: `python3 scripts/progressive_video.py --svg out/v2.svg --title "V2" --out out/v2.mp4 [--ghost 0.10]`.
-   In design-room, `scripts/ref_solution.py diagrams SD-NN` (reference-solution skill) runs steps 3–4 for a whole solution and the
+5. In design-room, `scripts/ref_solution.py diagrams SD-NN` (reference-solution skill) runs steps 3–4 for a whole solution and the
    deck reads each `.steps.json` as reveal units.
 
 Worked example: `solutions/SD-03-ad-click-aggregation/workspace.dsl` + `views.json` (5 exported views, 18 derived ones).
@@ -109,6 +126,6 @@ Worked example: `solutions/SD-03-ad-click-aggregation/workspace.dsl` + `views.js
 ## Style lock
 
 The SD-03 drawings are the approved look (2026-11-28) for every solution that follows. `tests/test_golden_sd03.py` re-draws 11 of
-them from a frozen JSON export (`tests/golden/sd03/`, no Docker) and requires identical SVG bytes, so a change to `c4draw.py` that
-moves a pixel fails the tests. Change the look only on purpose: look at the new PNGs, then refresh the golden files as that test's
-docstring says (`C4_SAVE_JSON=<path>` makes `render_c4.py` keep the export). Run `python3 -m pytest tests` before every commit.
+them from a frozen copy of its `workspace.dsl` (`tests/golden/sd03/`) and requires identical SVG bytes, so a change to `c4draw.py` that
+moves a pixel fails the tests. `tests/test_dsl_parser.py` holds the parser to frozen CLI exports. Change the look only on purpose: look at the new PNGs, then refresh the golden files as that test's
+docstring says. Run `python3 -m pytest tests` before every commit.

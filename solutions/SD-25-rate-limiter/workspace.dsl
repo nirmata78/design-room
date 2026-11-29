@@ -91,27 +91,5 @@ workspace "SD-25 · Rate limiter (distributed)" "Per-customer quotas enforced ac
             include cli be rl.pol rl.quota rl.store rl.dlog rl.api.handler rl.api.pcache rl.api.bucket rl.api.exact rl.api.sync rl.api.fallb rl.api.dsamp
             autoLayout lr 160 120
         }
-
-        !include ../../.claude/skills/c4-structurizr/resources/c4-google-tokens.dsl
-
-        styles {
-            relationship "Relationship" {
-                routing Direct
-                fontSize 40
-                width 300
-            }
-            element "Boundary" {
-                fontSize 32
-            }
-            element "Person" {
-                width 400
-                height 300
-            }
-            element "Element" {
-                width 400
-                height 240
-                fontSize 40
-            }
-        }
     }
 }
