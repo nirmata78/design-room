@@ -175,5 +175,28 @@
       "<b>per-instance version + age</b>, source and defaults served, by zone",
       "V5"
     ]
-  ]
+  ],
+  "back": {
+    "component": "recap-sdk",
+    "component_title": "flag SDK",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Evaluation (FR1): in process, deterministic",
+        "variant = flag(\"new-checkout\", user, default=false)\nbucket  = hash(flag.salt + user.key) mod 10,000\non if bucket < rule.rollout_bp   # 10 % = 1,000"
+      ],
+      [
+        "Delivery (FR2): a versioned delta stream",
+        "GET /v1/stream?env=prod&service=checkout\nLast-Event-ID: 812\n→ id: 813  event: patch\n  data: {\"flag\": \"new-checkout\", \"v\": 15, \"state\": \"killed\"}\napply 813 only after 812; on a gap, reconnect and resume"
+      ],
+      [
+        "Change and kill (FR3)",
+        "PUT  /v1/flags/{key}/envs/{env}  If-Match: v14 → 202, a proposal\nPOST /v1/flags/{key}/kill  {env, reason, incident}\n  → 200, the new version, already live"
+      ],
+      [
+        "Start-up, never blocked (static stability)",
+        "stream (≤ 200 ms) → signed snapshot → last-known-good file\n  → compiled defaults; serve, keep trying in the background"
+      ]
+    ]
+  }
 }

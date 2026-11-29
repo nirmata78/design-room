@@ -22,7 +22,7 @@
     "type": "function",
     "function": {
       "name": "ref_solution_author_gate",
-      "description": "Phase 1 gate, run when the sources are written: outline, diagrams, deck (1080p layout gate, recap shows every component view the design opened), markdown, sheet (the one-page A4 recap sheet from sheet.json) and meta-check (publish/meta.json limits and pronunciation keys) in about 2 s, with no TTS and no ffmpeg. An authoring run ends when this is ok. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py author <solution>. Returns one JSON object with one entry per stage: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
+      "description": "Phase 1 gate, run when the sources are written: outline, diagrams, deck (1080p layout gate, recap shows every component view the design opened), markdown, sheet (the one-page A4 recap sheet from sheet.json) and meta-check (publish/meta.json limits and pronunciation keys) in about 3 s, with no TTS and no ffmpeg. An authoring run ends when this is ok. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py author <solution>. Returns one JSON object with one entry per stage: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
       "parameters": {
         "type": "object",
         "properties": {

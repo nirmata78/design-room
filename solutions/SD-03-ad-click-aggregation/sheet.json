@@ -157,5 +157,28 @@
       "<b>reconciler</b>: live vs final, hourly; checks numbers, not machines",
       "V3"
     ]
-  ]
+  ],
+  "back": {
+    "component": "recap-stream",
+    "component_title": "live aggregator",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Ingest (FR1): the ID is minted where the event happens",
+        "POST /v1/events\n{\"events\": [{\"event_id\": \"0190f3c2-7d1e-…\", \"type\": \"click\",\n  \"impression_id\": \"0190f3c1-0b9a-…\", \"ad_id\": 77,\n  \"client_ts\": \"2026-11-22T14:05:07Z\"}, …]}\n→ 202 {\"accepted\": 500}, once the log append is durable"
+      ],
+      [
+        "Read (FR2, FR3): every number says what it is",
+        "GET /v1/campaigns/{id}/live?step=1m\n  → asOf, provisional: true\nGET /v1/billing/hours?advertiser=&month=\n  → version, manifest_id, final: true"
+      ],
+      [
+        "Dedup and event time, per event",
+        "if seen(event_id, 10 min): drop          # keep the first copy\nhour = clamp(client_ts, server_ts ± 48 h)\nwindow(ad, minute) += 1; fire early, then at the watermark"
+      ],
+      [
+        "A correction never edits an invoice (FR4)",
+        "billing_hour v(n + 1) = re-run(hour, pinned snapshot)\nadjustment = v(n + 1) − invoiced  → a credit line"
+      ]
+    ]
+  }
 }

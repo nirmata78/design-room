@@ -132,14 +132,8 @@
     ]
   ],
   "view": "recap",
-  "v1": "API servers call one Redis limit store per request; the policy service ships limits from PostgreSQL. Exact, and slow.",
+  "v1": "API servers run one atomic token-bucket script per request on a Redis limit store (5 algorithms compared; b + r·t at most in any t s); limits from a policy service on PostgreSQL. Exact, and slow.",
   "challenges": [
-    [
-      "2,000 in one second, on 1,000/min",
-      "a fixed window resets at the boundary",
-      "<b>token bucket</b>: refill + take in one atomic script, on the store's clock",
-      "V1"
-    ],
     [
       "the top of the hour: 3 M scripts/s",
       "every call waits on a store round trip: 1.3 ms > 1 ms",
@@ -159,16 +153,33 @@
       "V3"
     ],
     [
-      "10× for 30 s, every hour",
-      "a policy is a rate and a burst, with no time in it",
-      "<b>scheduled, versioned, staged policy</b>: validate, shadow, canary, roll back",
-      "V3"
-    ],
-    [
       "“you limited us while we were under”",
       "no record of why a 429 happened; dashboards green",
       "<b>decision log + store</b>: decision IDs, false-limit SLI, sync-age alert",
       "V4"
     ]
-  ]
+  ],
+  "back": {
+    "component": "recap-api",
+    "component_title": "API server",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "429 to the client (FR2): every response carries the headers",
+        "429 Too Many Requests\nRateLimit-Limit: 1000   RateLimit-Remaining: 0\nRateLimit-Reset: 7      Retry-After: 7\n{\"error\": \"rate_limited\", \"decision_id\": \"d-7f3c…\",\n \"policy\": \"42:/search@v19\"}"
+      ],
+      [
+        "Sync every 100 ms (server ⇄ quota service)",
+        "→ {key: \"42:/search\", admitted: 700, asked: 700, policy_v: 19}\n← {key: \"42:/search\", lease: 735, valid_until: +100 ms}\nlease = available × asked ÷ Σ asked × 1.05"
+      ],
+      [
+        "The bucket script: one atomic step on the key's shard",
+        "now = shard_time_ms()                 # the store's clock\ntokens = min(b, tokens + (now - ts) * r)\nok = tokens >= cost; if ok: tokens -= cost\nHSET key tokens now; PEXPIRE key 2·b/r"
+      ],
+      [
+        "The decision, in order (no network on the default path)",
+        "if p.mode == EXACT: return exact_or(p.on_failure)   # 2 ms\nif lease_until > now: return bucket.take(cost)\nif p.on_failure == CLOSED: return deny(\"no lease\")\nbucket.rate = 3 × region_rate ÷ servers  # the floor"
+      ]
+    ]
+  }
 }

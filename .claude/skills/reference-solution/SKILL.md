@@ -1,6 +1,6 @@
 ---
 name: reference-solution
-description: Build, rebuild, re-cut or plan the design-room reference solution for one question-bank ID — a 40–60 minute candidate-led video in six chapters (prompt + clarifying Q&A + C4 context, back-of-the-envelope, API + data model, the design as a C4 container view V1 that evolves V2 → V3 … through 5–6 interviewer challenges with mechanisms, C4 component zooms and technology cards introduced just in time, the alternate simpler path, recap with trade-offs and follow-ups), the Markdown reference design generated from the same source (GitHub Pages ready), a one-page A4 recap sheet to print, every C4 picture from one Structurizr workspace via c4-structurizr, and the YouTube/LinkedIn publish kit. Two phases: the agent authors and runs only the seconds-long gates (ref_solution.py author); videos are rendered later from a terminal with no AI (ref_solution.py batch, many at once). Staged and deterministic (scripts/ref_solution.py, JSON status with remedies), so Claude CLI, Antigravity/Gemini and Grok run it the same way. Invoke as "/reference-solution SD-96" (new) or "/reference-solution SD-08" (re-cut an older solution); a title fragment also works. Use whenever the author asks to create, regenerate, re-cut, re-render or publish a solution or its video, for an outline or script only, or to analyse a new reference video for the format. All output stays inside the repository.
+description: Build, rebuild, re-cut or plan the design-room reference solution for one question-bank ID — a 40–60 minute candidate-led video in six chapters (prompt + clarifying Q&A + C4 context, back-of-the-envelope, API + data model, the design as a C4 container view V1 that evolves V2 → V3 … through 4–6 interviewer challenges with mechanisms, C4 component zooms and technology cards introduced just in time, the alternate simpler path, recap with trade-offs and follow-ups), the Markdown reference design generated from the same source (GitHub Pages ready), a two-sided A4 recap sheet to print, every C4 picture from one Structurizr workspace via c4-structurizr, and the YouTube/LinkedIn publish kit. Two phases: the agent authors and runs only the seconds-long gates (ref_solution.py author); videos are rendered later from a terminal with no AI (ref_solution.py batch, many at once). Staged and deterministic (scripts/ref_solution.py, JSON status with remedies), so Claude CLI, Antigravity/Gemini and Grok run it the same way. Invoke as "/reference-solution SD-96" (new) or "/reference-solution SD-08" (re-cut an older solution); a title fragment also works. Use whenever the author asks to create, regenerate, re-cut, re-render or publish a solution or its video, for an outline or script only, or to analyse a new reference video for the format. All output stays inside the repository.
 ---
 
 # /reference-solution SD-NN — one question, from the prompt to the publish kit
@@ -19,7 +19,7 @@ confidentiality rules do: the repository is public, so write generic content onl
 |---|---|---|
 | Who | the AI agent: this skill's default | a person or a script, in a terminal; **no AI tokens** |
 | Work | outline, stack, diagrams, slides and narration, Markdown, publish data | frames, voices, audio masters, segments, publish kit, automated QA |
-| Command | `ref_solution.py author SD-NN` (about 2 s) | `ref_solution.py batch SD-NN …` or `scripts/render_batch.sh` |
+| Command | `ref_solution.py author SD-NN` (about 3 s) | `ref_solution.py batch SD-NN …` or `scripts/render_batch.sh` |
 | Ends with | `author` is `ok`, and the report | one table and one JSON report |
 
 **A `/reference-solution SD-NN` run is Phase 1. It stops when `author` is `ok`.** Do not run `video`, `batch`, `publish` or
@@ -53,7 +53,7 @@ kit/                                             everything the build imports �
   seqsvg.py erdsvg.py statesvg.py figsvg.py gtheme.py      non-C4 diagrams in the Google theme (C4 comes from c4-structurizr)
   check_layout.py render_slides.py build_video.py tts_cached.py publish_kit.py md_github.py paths.py
   meta_check.py textforms.py                               the publish data and META["say"] checked before any MP4 exists
-  sheet.py                                                 the one-page A4 recap sheet (sheet.json + the recap view → PDF + PNG)
+  sheet.py                                                 the two-sided A4 recap sheet (sheet.json + recap views + ERD → PDF + PNGs)
   frames_pool.py media_pool.py                             batch: the shared Chromium pool; the shared TTS, ffmpeg and encode pools
   video.css deck.css build-video.sh                        the theme; the per-solution entry point to copy into video/
 tests/                                           deck gates: pdf-kit/.venv/bin/python -m pytest .claude/skills/reference-solution/tests
@@ -80,7 +80,7 @@ tests/                                           deck gates: pdf-kit/.venv/bin/p
 
 `$R outline SD-NN` creates `$V/OUTLINE.md` from the template if missing. Fill every section (GUIDELINES §3–§5): the thesis; the
 scale line; what this question grades; 4–6 clarifying answers; FRs, NFRs with numbers, properties with slugs; estimates with
-arithmetic **from the scale line**, each with the constraint it forces; API and data; **V1 and the 5–6 challenges**, each with its
+arithmetic **from the scale line**, each with the constraint it forces; API and data; **V1 and the 4–6 challenges**, each with its
 break, mechanism, fix (C4 delta or zoom), technology card, push and second fix, and the version it produces; the alternate path
 with its crossover number; recap and follow-ups; the canon check; the budget (minutes and words per chapter). Recompute every
 number. `$R outline SD-NN` must then print `ok`.
@@ -137,16 +137,17 @@ challenge and the recap. Never edit the `.md`: change the slide or the narration
 `$V/publish/meta.json` (YouTube title ≤ 100 characters and 2–3 `title_alternatives`, thumbnail `chips`, description, tags,
 thumbnail text, LinkedIn post with a hook under ~140 characters; labels: synthetic voices, built with Claude Code, numbers
 illustrative; `mp4` is `<stem>.mp4`; leave `{DURATION}`, `{SLIDES}`, `{FOLLOWUPS}` and `{YOUTUBE_URL}` as placeholders).
-Write **`$Q/sheet.json`**, the one-page recap sheet (GUIDELINES §11.1; copy SD-25's): the scale, FRs with what is out, NFRs, 4–8
-estimates (number, arithmetic, what it forces), 2–6 API calls, `"view": "recap"`, V1 in one line and one row per challenge.
-`$R sheet SD-NN` writes `$Q/SD-NN_<Title>_Recap_Sheet.pdf` (gitignored, to print) and `$V/publish/recap-sheet.png`; look at the PNG.
+Write **`$Q/sheet.json`**, the two-sided recap sheet (GUIDELINES §11.1; copy SD-25's). Front: the scale, FRs with what is out, NFRs,
+4–8 estimates (number, arithmetic, what it forces), 2–6 API calls, `"view": "recap"`, V1 in one line and one row per challenge.
+Back (`back`): the most important container's `recap-<comp>` view, the ERD, 2–4 key contracts verbatim; the stack comes from `stack.json`.
+`$R sheet SD-NN` writes `$Q/SD-NN_<Title>_Recap_Sheet.pdf` (gitignored, to print) and `$V/publish/recap-sheet.png` + `recap-sheet-back.png`; look at both.
 Update `solutions/VIDEOS.md`, the bank row in `Question-Bank.md`, `solutions/README.md`, and `$V/README.md` (chapters, the
 challenge list, the rebuild command, QA done, the canon check). Length and chapter times exist only after Phase 2: write
 "pending render", never an invented figure.
 
 ### 7 · The authoring gate, acceptance and report
 
-`$R author SD-NN` runs `outline` → `diagrams` → `deck` → `markdown` → `sheet` → `meta-check` in about 2 s, with no TTS and no ffmpeg.
+`$R author SD-NN` runs `outline` → `diagrams` → `deck` → `markdown` → `sheet` → `meta-check` in about 3 s, with no TTS and no ffmpeg.
 It must print `ok`. `meta-check` applies the publish kit's own platform limits (with the longest likely timestamps), checks
 that `meta.json` names the MP4 the build will write and that the teaser chapter exists, and rejects a `META["say"]` entry that
 would crash the video build. Read its `warnings`: a pronunciation key that no spoken line contains is usually a typo.

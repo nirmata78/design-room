@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""sheet.py — the one-page recap sheet of a reference solution: landscape A4, printed, read the evening before the interview.
+"""sheet.py — the recap sheet of a reference solution: one landscape A4 sheet printed on both sides, read the evening before.
 
-    sheet.py <solution dir>            → <solution>/SD-NN_<Title>_Recap_Sheet.pdf (gitignored) and a PNG preview beside it
+    sheet.py <solution dir>            → <solution>/SD-NN_<Title>_Recap_Sheet.pdf (two pages, gitignored) and
+                                         video/publish/recap-sheet.png + recap-sheet-back.png (previews)
                                          prints one JSON object: {"status": "ok" | "sheet_failed", "errors": [...], ...}
     sheet.py <solution dir> --check    the gate only: data, fit and type size; writes nothing
 
 Source: <solution>/sheet.json (tracked), written in the authoring phase next to stack.json. The picture is the final C4
 container view from video/svg (the recap view, with its badges), so the sheet and the video never disagree on the design.
-Seven named sections, in reading order:
+Eleven named sections, in reading order:
 
-    1 Scale · 2 Functional requirements (+ out of scope) · 3 Non-functional requirements · 4 Estimates (number, arithmetic,
-    what it forces) · 5 API · 6 Final design (C4 container view) · 7 How V1 became Vn (one line per challenge)
+  front  1 Scale · 2 Functional requirements (+ out of scope) · 3 Non-functional requirements · 4 Estimates (number,
+         arithmetic, what it forces) · 5 API · 6 Final design (C4 container view) · 7 How V1 became Vn (one line per challenge)
+  back   8 Inside the most important container (its badged recap component view) · 9 Data model (the ERD) ·
+         10 Key contracts (2–4 wire formats, events or scripts, verbatim) · 11 The stack and the rival each beat (stack.json)
 
 Gate (exit 1, every problem listed): a missing or empty field, a section with too many rows, any section whose text does not
-fit its box, the page running past one A4 sheet, body text under 6.5 pt or diagram labels under 5 pt as printed.
+fit its box, a page running past its A4 side, body text under 6.5 pt or a diagram's labels under 5 pt as printed.
 """
 import argparse, html, json, pathlib, re, sys
 
@@ -24,6 +27,7 @@ import paths  # noqa: E402
 LIMITS = {"scale": (3, 6), "fr": (3, 6), "nfr": (3, 6), "estimates": (4, 8), "api": (2, 6), "challenges": (4, 7)}
 FIELDS = {"scale": 2, "fr": 2, "nfr": 2, "estimates": 3, "api": 3, "challenges": 4}   # challenge: push, what breaks, fix, version
 MIN_TEXT_PT, MIN_DIAGRAM_PT = 6.5, 5.0
+CONTRACTS = (2, 4)
 PX_PER_PT = 96 / 72
 
 
@@ -56,12 +60,33 @@ def load(sol: pathlib.Path):
     svg = sol / "video" / "svg" / f"{d.get('view', '')}.svg"
     if d.get("view") and not svg.exists():
         errs.append(f"sheet.json: view {d['view']!r} has no {rel(svg)}: run the diagrams stage (use the recap view)")
+    back = d.get("back") or {}
+    for k in ("component", "component_title", "erd", "contracts"):
+        if not back.get(k):
+            errs.append(f"sheet.json: 'back.{k}' is missing (the back page: the badged component view of the most important "
+                        "container, the ERD, 2–4 key contracts)")
+    for k in ("component", "erd"):
+        f2 = sol / "video" / "svg" / f"{back.get(k, '')}.svg"
+        if back.get(k) and not f2.exists():
+            errs.append(f"sheet.json: back.{k} {back[k]!r} has no {rel(f2)}")
+    cs = back.get("contracts") or []
+    if cs and not CONTRACTS[0] <= len(cs) <= CONTRACTS[1]:
+        errs.append(f"sheet.json: 'back.contracts' has {len(cs)}; the back page holds {CONTRACTS[0]}–{CONTRACTS[1]}")
+    for i, c in enumerate(cs):
+        if not isinstance(c, list) or len(c) != 2 or not all(str(x).strip() for x in c):
+            errs.append(f"sheet.json: back.contracts[{i}] must be [title, verbatim text], got {c!r}")
+    if not (sol / "stack.json").exists():
+        errs.append("stack.json is missing: section 11 is its summary rows")
     return d, errs
 
 
+def svg_of(sol, name):
+    t = (sol / "video" / "svg" / f"{name}.svg").read_text(encoding="utf-8")
+    return re.sub(r'\swidth="[\d.]+"\s+height="[\d.]+"', "", t, count=1).replace(' xmlns="http://www.w3.org/2000/svg"', "", 1)
+
+
 def build_html(sol: pathlib.Path, d: dict) -> str:
-    svg = (sol / "video" / "svg" / f"{d['view']}.svg").read_text(encoding="utf-8")
-    svg = re.sub(r'\swidth="[\d.]+"\s+height="[\d.]+"', "", svg, count=1).replace(' xmlns="http://www.w3.org/2000/svg"', "", 1)
+    svg = svg_of(sol, d["view"])
     last = d["challenges"][-1][3] if d.get("challenges") else "Vn"
     sec = lambda n, cls, title, body: f'<section class="{cls}"><h2><span>{n}</span>{title}</h2>{body}</section>'
     rows = lambda items, f: "".join(f(*r) for r in items)
@@ -87,8 +112,21 @@ def build_html(sol: pathlib.Path, d: dict) -> str:
             sec(5, "s-api", "API", api) +
             sec(7, "s-ch", f"How V1 became {e(last)}", ch) +
             "</main>")
+    import stack
+    bk = d["back"]
+    wire = "".join(f'<div class="wire"><b>{e(t)}</b><pre>{html.escape(c, quote=False)}</pre></div>' for t, c in bk["contracts"])
+    st = ('<table class="stk"><tr><th>Container</th><th>Choice</th><th>Rejected</th><th>The deciding reason</th></tr>' +
+          "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in stack.load(sol).summary()) + "</table>")
+    back = (f'<header class="slim"><div class="ttl"><div class="id">{e(d["id"])} · {e(d["level"])} · recap sheet, back</div>'
+            f'<h1>{e(d["title"])}: inside, data and contracts</h1></div></header>'
+            '<main class="b">' +
+            sec(8, "s-comp", f"Inside the {e(bk['component_title'])} · C4 component view", f'<figure>{svg_of(sol, bk["component"])}</figure>') +
+            sec(9, "s-erd", "Data model · where each piece of state lives", f'<figure>{svg_of(sol, bk["erd"])}</figure>') +
+            sec(10, "s-wire", "Key contracts", wire) +
+            sec(11, "s-stack", "The stack, and the rival each beat", st) +
+            "</main>")
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{e(d['id'])} recap sheet</title>
-<link rel="stylesheet" href="google-theme.css"><style>{CSS}</style></head><body><div class="sheet">{body}</div></body></html>"""
+<link rel="stylesheet" href="google-theme.css"><style>{CSS}</style></head><body><div class="sheet">{body}</div><div class="sheet">{back}</div></body></html>"""
 
 
 CSS = """
@@ -138,6 +176,19 @@ td.tag { color: var(--g-blue-ink); font-weight: 600; white-space: nowrap; text-a
 .br, .ret { color: var(--g-muted); }
 .api code { font-weight: 600; color: var(--g-ink); }
 .v1 { margin-bottom: 0.8mm; } .v1 b { color: var(--g-red-ink); margin-right: 1mm; }
+.sheet { break-after: page; }
+header.slim { grid-template-columns: 1fr; } header.slim h1 { font-size: 12pt; }
+main.b { grid-template-rows: minmax(0, 1.12fr) minmax(0, 0.88fr);
+         grid-template-areas: "cp cp cp cp cp cp cp cp wr wr wr wr"
+                              "er er er er er er er er st st st st"; }
+.s-comp { grid-area: cp; display: flex; flex-direction: column; } .s-erd { grid-area: er; display: flex; flex-direction: column; }
+.s-wire { grid-area: wr; } .s-stack { grid-area: st; }
+.s-erd h2 span { background: var(--g-yellow); } .s-erd h2 { color: var(--g-yellow-ink); }
+.s-stack h2 span { background: var(--g-green); } .s-stack h2 { color: var(--g-green-ink); }
+.wire { margin-bottom: 1.4mm; } .wire b { display: block; margin-bottom: 0.4mm; }
+.wire pre { font: 6.6pt/1.3 var(--mono); background: var(--g-soft); border-left: 0.6mm solid var(--g-blue); padding: 0.9mm 1.4mm; white-space: pre-wrap; word-break: break-word; }
+.stk td:first-child, .stk td:nth-child(2) { font-weight: 600; }
+.stk code { font-size: 6.6pt; }
 """
 
 
@@ -150,18 +201,19 @@ def merge_fr(page_html: str) -> str:
     return page_html.replace(m.group(0), f'<section class="s-fr fr-nfr">{inner}</section>')
 
 
-CROP = """() => {   // the view's canvas has the 1080p slot's margins: print only what is drawn, so the labels come out larger
-  const svg = document.querySelector('figure svg'); if (!svg) return;
-  const b = svg.getBBox(), pad = 8;
-  svg.setAttribute('viewBox', `${b.x - pad} ${b.y - pad} ${b.width + 2 * pad} ${b.height + 2 * pad}`);
+CROP = """() => {   // a canvas has the 1080p slot's margins: print only what is drawn, so the labels come out larger
+  for (const svg of document.querySelectorAll('figure svg')) {
+    const b = svg.getBBox(), pad = 8;
+    svg.setAttribute('viewBox', `${b.x - pad} ${b.y - pad} ${b.width + 2 * pad} ${b.height + 2 * pad}`);
+  }
 }"""
 
 
 MEASURE = """() => {
-  const out = {overflow: [], small: [], diagram_min_pt: null, page_ok: true};
+  const out = {overflow: [], small: [], diagrams: {}, page_ok: true};
   const px2pt = v => v * 72 / 96;
-  const sheet = document.querySelector('.sheet');
-  if (sheet.scrollHeight > sheet.clientHeight + 1) out.page_ok = false;
+  for (const sheet of document.querySelectorAll('.sheet'))
+    if (sheet.scrollHeight > sheet.clientHeight + 1) out.page_ok = false;
   for (const s of document.querySelectorAll('main > section, .fr-part, .nfr-part, .s-scale')) {
     if (s.scrollHeight > s.clientHeight + 1 || s.scrollWidth > s.clientWidth + 1)
       out.overflow.push((s.querySelector('h2') || s).textContent.trim().slice(0, 60) + ` (${s.scrollHeight}px of ${s.clientHeight}px)`);
@@ -172,13 +224,13 @@ MEASURE = """() => {
     const pt = px2pt(parseFloat(getComputedStyle(el).fontSize));
     if (pt < %(MIN_TEXT)s - 0.01) out.small.push(`${el.textContent.trim().slice(0, 30)}: ${pt.toFixed(1)} pt`);
   }
-  const svg = document.querySelector('figure svg');
-  if (svg) {
+  for (const sec of document.querySelectorAll('section')) {
+    const svg = sec.querySelector('figure svg'); if (!svg) continue;
     const vb = svg.viewBox.baseVal, r = svg.getBoundingClientRect();
     const k = Math.min(r.width / vb.width, r.height / vb.height);
     let min = 1e9;
     for (const t of svg.querySelectorAll('text')) { const fs = parseFloat(t.getAttribute('font-size') || getComputedStyle(t).fontSize); if (fs) min = Math.min(min, fs); }
-    out.diagram_min_pt = +(px2pt(min * k)).toFixed(2);
+    out.diagrams[sec.querySelector('h2').textContent.trim().slice(1, 50)] = +(px2pt(min * k)).toFixed(2);
   }
   return out;
 }""".replace("%(MIN_TEXT)s", str(MIN_TEXT_PT))
@@ -193,6 +245,7 @@ def render(sol: pathlib.Path, d: dict, check_only: bool):
     tmp = sol / f".{stem}.built.html"
     tmp.write_text(page_html, encoding="utf-8")
     pdf, png = sol / f"{stem}.pdf", sol / "video" / "publish" / "recap-sheet.png"
+    png_back = png.with_name("recap-sheet-back.png")
     try:
         with sync_playwright() as p:
             b = p.chromium.launch()
@@ -205,22 +258,24 @@ def render(sol: pathlib.Path, d: dict, check_only: bool):
             if not check_only:
                 pg.pdf(path=str(pdf), width="297mm", height="210mm", print_background=True, prefer_css_page_size=True)
                 png.parent.mkdir(parents=True, exist_ok=True)
-                pg.screenshot(path=str(png), full_page=False)
+                for el, out in zip(pg.query_selector_all(".sheet"), (png, png_back)):
+                    el.screenshot(path=str(out))
             b.close()
     finally:
         tmp.unlink(missing_ok=True)
     errs = []
     if not m["page_ok"]:
-        errs.append("the sheet runs past one A4 page: cut rows (each section keeps what you would say first)")
+        errs.append("a side runs past its A4 page: cut rows (each section keeps what you would say first)")
     errs += [f"section does not fit its box: {s} — shorten its rows or drop the least important one" for s in m["overflow"]]
     if m["small"]:
         errs.append(f"text under {MIN_TEXT_PT} pt: {m['small'][:4]}")
-    if m["diagram_min_pt"] is not None and m["diagram_min_pt"] < MIN_DIAGRAM_PT:
-        errs.append(f"the container view prints its smallest label at {m['diagram_min_pt']} pt (< {MIN_DIAGRAM_PT}): the view "
-                    "needs fewer columns, or the sheet a taller design row")
-    info = {"diagram_min_pt": m["diagram_min_pt"]}
+    for name, pt in m["diagrams"].items():
+        if pt < MIN_DIAGRAM_PT:
+            errs.append(f"'{name}' prints its smallest label at {pt} pt (< {MIN_DIAGRAM_PT}): the view needs fewer columns, "
+                        "or its section more room")
+    info = {"diagram_min_pt": min(m["diagrams"].values(), default=None), "diagrams_pt": m["diagrams"]}
     if not check_only:
-        info.update(pdf=rel(pdf), png=rel(png))
+        info.update(pdf=rel(pdf), png=[rel(png), rel(png_back)])
     return errs, info
 
 

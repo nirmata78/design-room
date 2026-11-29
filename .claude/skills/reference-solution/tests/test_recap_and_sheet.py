@@ -95,10 +95,12 @@ def test_sheet_data_is_validated(tmp_path):
     shutil.copytree(SD25 / "video" / "svg", tmp_path / "video" / "svg")
     d = json.loads((SD25 / "sheet.json").read_text())
     d["fr"] = d["fr"][:2]; d["challenges"][0] = ["only two", "fields"]; del d["v1"]
+    d["back"]["contracts"] = d["back"]["contracts"][:1]; del d["back"]["erd"]
     (tmp_path / "sheet.json").write_text(json.dumps(d))
     _, errs = sheet.load(tmp_path)
     text = "\n".join(errs)
     assert "'v1' is missing" in text and "'fr' has 2 rows" in text and "challenges[0] must be 4" in text
+    assert "'back.erd' is missing" in text and "'back.contracts' has 1" in text
 
 
 @pytest.mark.skipif(not (SD25 / "sheet.json").exists(), reason="SD-25 is the worked example")
