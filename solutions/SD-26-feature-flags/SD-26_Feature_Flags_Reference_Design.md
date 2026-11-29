@@ -72,7 +72,7 @@ And the rule I keep all round: this is a production-change system, and its failu
 
 Retention: every change and approval kept 7 years; ruleset versions 90 days.
 
-The interviewer gives me the scale, and I write it down first. Five thousand flags, and about four hundred changes a day: twelve thousand a month,. Ten thousand service instances in three regions. A hundred million mobile installs, thirty million active every day. And the peaks: two hundred million flag checks a second inside the services at the daily peak, and fifty thousand phones a second fetching flags when a marketing push lands. Every change and approval is kept for seven years. Every number later starts from one of these.
+The interviewer gives me the scale, and I write it down first. Five thousand flags, and about four hundred changes a day: twelve thousand a month. Ten thousand service instances in three regions. A hundred million mobile installs, thirty million active every day. And the peaks: two hundred million flag checks a second inside the services at the daily peak, and fifty thousand phones a second fetching flags when a marketing push lands. Every change and approval is kept for seven years.
 
 Can a flag check make a network call?
 
@@ -1217,7 +1217,7 @@ Where is the line? Polling a three-hundred-kilobyte ruleset every thirty seconds
 
 *The final design, the trade-offs, and what comes next*
 
-The recap. One picture with the mechanisms on it, the stack against its rivals, and the mistakes that cost most.
+The recap. The final picture with the mechanisms on it, the inside of the SDK and the flag service, the stack against its rivals, and the mistakes that cost most.
 
 #### V5Where each mechanism ended up
 
@@ -1226,6 +1226,22 @@ The recap. One picture with the mechanisms on it, the stack against its rivals, 
 ![The final design with its mechanisms](video/svg/recap.svg)
 
 Version five, the final design: the same picture as version one, with five boxes more. The mechanisms go on it one at a time. The SDK evaluates locally, with a stable hash. The relays stream versioned deltas. The flag store keeps every version and the audit, in one transaction. The snapshot store holds signed snapshots, so a service always starts. The flag service rolls every change out in steps, guarded. The edge cache serves one client ruleset per app and version. And monitoring gives the guard its SLOs, per variant.
+
+#### Where every flag is evaluated
+
+<sub>Recap · inside the SDK</sub>
+
+![C4 component view of the SDK, with the mechanism each component carries](video/svg/recap-sdk.svg)
+
+One level down, inside the SDK, where every flag is evaluated. The same components, each with what it ended up doing. The evaluator buckets users with a stable hash, so a refresh never flips a variant. The ruleset cache swaps a whole version at once, never edits one in place. The delta client streams versioned deltas, and polls when the stream is gone. The bootstrapper starts from what it has: a snapshot, the disk, or the defaults. The LKG file survives a control-plane outage. And the counters export the version each instance runs, and how old it is.
+
+#### Where every change is made safe
+
+<sub>Recap · inside the flag service</sub>
+
+![C4 component view of the flag service, with the mechanism each component carries](video/svg/recap-admin.svg)
+
+And inside the flag service, where a change is made safe. Approvals are asked by a flag's risk, not for everything. The audit row commits in the same transaction as the version. The rollout scheduler ramps one, ten, fifty, a hundred percent. And the guard compares SLOs per variant, and reverts on a breach.
 
 #### The stack, against its rivals
 

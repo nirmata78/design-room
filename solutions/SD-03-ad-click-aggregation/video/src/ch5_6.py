@@ -20,7 +20,7 @@ key("Alternate · the crossover", "One cluster ingests on the order of <em>1–2
 
 # ───────────────────────── 6 · recap ─────────────────────────
 chapter(6, "Recap", 5, "The final design, the trade-offs, and what comes next", [
- "C: The recap. One picture with the mechanisms on it, the stack against its rivals, and the mistakes that cost most."])
+ "C: The recap. The final picture with the mechanisms on it, the inside of the two jobs, the stack against its rivals, and the mistakes that cost most."])
 
 stage("Recap · the final container view", "Where each mechanism ended up", "recap", [
  "C: Version three, the final design: the same picture as version one, with three boxes more. The collector keeps the ID the SDK minted; it never makes one up. The mechanisms go back on the rest, one at a time.", P,
@@ -29,6 +29,24 @@ stage("Recap · the final container view", "Where each mechanism ended up", "rec
  "C: The billing job runs the same code at the close, over a pinned snapshot, with the reconciler inside it.", P,
  "C: The billing tables hold versions, so a correction is a new row and an adjustment, never an edit.", P,
  "C: And the reporting API always says provisional or final."], vtag="V3", cap="The final design with its mechanisms")
+
+stage("Recap · inside the live aggregator", "Where the live numbers are made", "recap-stream", [
+ "C: One level down, inside the live aggregator. The same components, each with the mechanism it ended up carrying.", P,
+ "C: The time assigner counts by event time, with watermarks.", P,
+ "C: The deduplicator drops a repeated event ID.", P,
+ "C: The combiner sums in two stages, so one hot ad never sits on one thread.", P,
+ "C: The window counter fires early, then final.", P,
+ "C: The store sink replaces a minute by version, never increments it.", P,
+ "C: And the checkpoints keep state and offsets together, so a restart counts nothing twice."],
+ cap="C4 component view of the live aggregator, with the mechanism each component carries")
+
+stage("Recap · inside the billing job", "Where the bill is made", "recap-billing", [
+ "C: And inside the billing job, which makes the bill.", P,
+ "C: The hour closer waits out the late data before an hour is billed.", P,
+ "C: The writer commits a correction as a new version.", P,
+ "C: The adjuster bills the difference, never edits an invoice.", P,
+ "C: And the reconciler compares live against final, every hour."],
+ cap="C4 component view of the billing job, with the mechanism each component carries")
 
 S(plain("Recap · the trade-offs", "The stack, against its rivals", table(["Container", "Choice", "Rejected", "The deciding reason"], ST.summary(), "bt xs mx") +
   grade("Naming a product is not the signal. Naming the property that rules out its rival is.")), ST.summary_say() + [P,

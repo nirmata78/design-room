@@ -120,19 +120,6 @@
         "api->pol"
       ]
     },
-    "v1-fix": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "quota",
-        "peer",
-        "dlog",
-        "dstore"
-      ],
-      "fix": [
-        "store"
-      ]
-    },
     "v1-break": {
       "from": "containers",
       "slot": "stage",
@@ -195,29 +182,6 @@
         "peer"
       ]
     },
-    "pol-break": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "dlog",
-        "dstore"
-      ],
-      "breaks": [
-        "pol"
-      ]
-    },
-    "pol-fix": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "dlog",
-        "dstore"
-      ],
-      "fix": [
-        "pol",
-        "pdb"
-      ]
-    },
     "v4": {
       "from": "containers",
       "slot": "stage",
@@ -236,6 +200,19 @@
         "peer": "budgets, 2 s",
         "pol": "staged versions",
         "dstore": "false-limit SLI"
+      }
+    },
+    "recap-api": {
+      "from": "comp-api",
+      "slot": "stage",
+      "badges": {
+        "handler": "429 + Retry-After",
+        "pcache": "starts without it",
+        "bucket": "decides in 2 µs",
+        "exact": "one atomic step",
+        "sync": "lease by demand",
+        "fallb": "static stability",
+        "dsamp": "why was I limited?"
       }
     },
     "share-fix": {

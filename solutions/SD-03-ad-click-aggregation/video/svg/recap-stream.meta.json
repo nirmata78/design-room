@@ -1,5 +1,5 @@
 {
-  "key": "pol-break",
+  "key": "recap-stream",
   "slot": "stage",
   "viewbox": [
     0.0,
@@ -14,30 +14,30 @@
   "legibility_ok": true,
   "forbidden_fonts_found": [],
   "node_keys": [
-    "e:cli",
-    "e:team",
-    "e:be",
-    "e:peer",
-    "e:api",
-    "e:store",
-    "e:quota",
-    "e:pol",
-    "e:pdb"
+    "e:log",
+    "e:src",
+    "e:time",
+    "e:dedup",
+    "e:comb",
+    "e:win",
+    "e:sink",
+    "e:ckpt",
+    "e:live"
   ],
   "edge_keys": [
-    "l:cli-api",
-    "l:api-be",
-    "l:api-store",
-    "l:api-pol",
-    "l:pol-pdb",
-    "l:team-pol",
-    "l:api-quota",
-    "l:quota-peer"
+    "l:src-log",
+    "l:src-time",
+    "l:time-dedup",
+    "l:dedup-comb",
+    "l:comb-win",
+    "l:win-sink",
+    "l:sink-live",
+    "l:dedup-ckpt"
   ],
   "unknown_aliases": [],
-  "canon": "c4:containers",
+  "canon": "c4:comp-stream",
   "full": false,
-  "source": "containers",
+  "source": "comp-stream",
   "overflow": [],
   "renderer": "native"
 }

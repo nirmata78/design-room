@@ -44,9 +44,9 @@ Target **40–60 minutes** (the upper end is soft: clarity wins over the clock �
 | 1 | **Prompt, clarifying Q&A and C4 context** | 4–6 | Cold-open hook; the *what this question grades* table (weak against strong signal); the thesis; **the scale line** (§3.1); 4–6 clarifying questions asked aloud and answered by the interviewer; numbered FRs; quantified NFRs; the **properties** (safety and liveness, each with a slug, §4.3); IN/OUT scope; the **C4 system context (L1)** with synchronous `[HTTPS]` and asynchronous `[Event]`/`[Batch]` boundaries drawn distinctly; "the core is N things" |
 | 2 | **Back-of-the-envelope** | 4–5 | Every number as arithmetic **from the scale line**, with a label (illustrative, initial target, measured) and **the constraint it forces**: what it rules out and what it requires; the latency or freshness budget as one bar |
 | 3 | **API contracts and the data model** | 4–5 | Wire formats (`code()`/`wire()`) for each FR endpoint or event, with idempotency keys, headers and status codes, each tagged with the FR it serves; the physical ERD built table by table (`erdsvg`); a state machine where the core entity has a lifecycle (`statesvg`) |
-| 4 | **The design, driven by challenges** | 22–32 | **V1 is the C4 container view** (L2, c4-structurizr), the simplest design that satisfies the happy path, technologies on the boxes; its happy path walked once as a numbered flow; then **5–6 interviewer challenges** (§5), each a sub-chapter 4.1 … 4.6 that breaks the design and fixes it with a C4 delta (V2, V3, V4 …) or a C4 component zoom (L3), introducing the mechanism and the technology card **at that moment** |
+| 4 | **The design, driven by challenges** | 22–32 | **V1 is the C4 container view** (L2, c4-structurizr), the simplest design that satisfies the happy path and is already correct on one key (the obvious algorithm choice is made in V1, not spent on a challenge), technologies on the boxes; its happy path walked once as a numbered flow; then **4–6 interviewer challenges** (§5), each a sub-chapter 4.1 … 4.6 that breaks the design and fixes it with a C4 delta (V2, V3, V4 …) or a C4 component zoom (L3), introducing the mechanism and the technology card **at that moment** |
 | 5 | **When you don't need all this** | 2–3 | The simpler design at 10–100× lower scale, marked ALTERNATE (§3.2); what it gives up; **the crossover number** from chapter 2 |
-| 6 | **Recap, trade-offs and follow-ups** | 3–4 | The final container view with mechanism badges; the stack against its rivals (from `stack.json`); the common mistakes; the follow-up questions an interviewer asks next (`followups()`); the thesis again |
+| 6 | **Recap, trade-offs and follow-ups** | 3–4 | The final container view with mechanism badges; **then each component view a challenge opened, with a badge on every component a fix touched** (`recap-<comp>` in `views.json`); the stack against its rivals (from `stack.json`); the common mistakes; the follow-up questions an interviewer asks next (`followups()`); the thesis again |
 
 **What no longer exists**, on purpose: a theory chapter before the design; a C4 container walk after V3; a 5.1 technology tour; a
 drill interlude; a bridge chapter with a challenge map; a build-cost chapter. Their content moves into chapter 4 at the moment a
@@ -58,6 +58,8 @@ The first numbers the viewer hears, said once in chapter 1 and shown on one slid
 retention period, and the peak with its cause (SD-03: 25 T impressions and 250 B clicks a month, 6 months kept, 30 M events a second
 in the evening with one ad at 2 M/s). **Every later number is arithmetic that starts from one of these**, and the narration says
 which one. A number in chapter 2 or a challenge that does not trace back to the scale line is a defect.
+Show the rule, never announce it: the estimate tables carry a *From* column; the scale slide's note line states the design
+consequence ("size for the peak, not the average: 3 M/s, and one key at 100 k/s"), not a promise about the rest of the video.
 
 ### 3.2 · The alternate path: "when you don't need all this"
 
@@ -201,6 +203,12 @@ containers or components in scope; neighbours that talk adjacent); the master co
 Non-C4 pictures (sequences, ERDs, state machines, budget bars, figures) come from `video/diagrams.py` with the kit's `seqsvg`,
 `erdsvg`, `statesvg` and `figsvg`. **No PlantUML anywhere.**
 
+**ERDs** (`erdsvg.ERD`, gated in the diagrams stage since 2026-11-29): place a lower row with `y=d.below("a", "b")`, never a
+guessed number (tables at least 32 px apart); anchor a relation at the columns it joins (`src="l:@tier_id", dst="r:@tier_id"`,
+`via="elbow"`), never at a fraction of the box; no relation line crosses a table; captions wrap inside their table; call
+`d.legend()` so the header colours (durable · the table the design hinges on · in memory · log or external) are named on the
+picture. The gate names the table and the fix.
+
 ### 7.5 Fit and readability at 1080p (measured, not eyeballed)
 
 - **Minimum text on the frame**: 22 px for slide text, **18 px for diagram labels**. Two gates measure it: c4-structurizr's at
@@ -268,6 +276,8 @@ solutions/SD-NN-<slug>/
 ├── SD-NN_<Title>_Reference_Design.md   generated, tracked
 ├── stack.json                          tracked: technologies, rejected rivals, challenge rejections
 ├── workspace.dsl                       tracked: the one Structurizr workspace
+├── sheet.json                          tracked: the one-page recap sheet's data (§11.1)
+├── SD-NN_<Title>_Recap_Sheet.pdf       generated, local only (gitignored): the landscape A4 page to print
 ├── views.json                          tracked: every derived view
 └── video/
     ├── OUTLINE.md  README.md            tracked
@@ -275,12 +285,26 @@ solutions/SD-NN-<slug>/
     ├── diagrams.py                      tracked: sequences, ERDs, state machines, figures
     ├── svg/                             tracked: every SVG with its .steps.json and .meta.json (shared by video and Markdown)
     ├── src/                             tracked: gen.py and the chapter files
-    ├── publish/                         tracked: meta.json, youtube.md, youtube-title.txt, youtube-description.txt, deck.json, thumbnail.png, linkedin.md
+    ├── publish/                         tracked: meta.json, youtube.md, youtube-title.txt, youtube-description.txt, deck.json, thumbnail.png, linkedin.md, recap-sheet.png (the sheet's preview)
     └── <slug>-reference.mp4 · .srt · .vtt   local only (gitignored)
 ```
 
 No PDF, no booklet sources, no `diagrams/` copies of the video's SVGs, no slides HTML, frames, scripts or layout reports after the
 build (`ref_solution.py clean`; `--keep-intermediates` keeps them for debugging), no `.v*-retrofit-*` snapshots (git keeps history).
+
+### 11.1 · The recap sheet: one A4 sheet per question, printed on both sides
+
+A landscape A4 sheet, front and back, to re-read the evening before an interview (`kit/sheet.py`, stage `sheet`, part of `author`). Seven named
+sections in reading order: **1 Scale · 2 Functional requirements** (with what is out on purpose) **· 3 Non-functional
+requirements · 4 Estimates** (number, arithmetic, what it forces) **· 5 API** (call, what it returns, the FR it serves) **· 6 Final
+design** (the recap container view, badges included, cropped to what is drawn) **· 7 How V1 became Vn** (V1 in one line, then one
+row per challenge: the push, what breaks, the fix with its mechanism in bold, the version). The back adds **8 Inside the most
+important container** (its badged `recap-<comp>` component view) **· 9 Data model** (the ERD) **· 10 Key contracts** (2–4 wire
+formats, events, scripts or decision orders, verbatim and short) **· 11 The stack and the rival each beat** (from `stack.json`).
+The data is `sheet.json` (`back`: `component`, `component_title`, `erd`, `contracts`): short forms of
+chapters 1–4 in the solution's own words and numbers, never new claims. The gate refuses a missing field, a section with too many
+rows, a section that overflows its box, a side that runs past its page, text under 6.5 pt or diagram labels under 5 pt as printed. Worked example:
+`solutions/SD-25-rate-limiter/sheet.json`.
 
 ## 12 · Acceptance checklist
 
@@ -293,11 +317,13 @@ A reference solution is not done until every line holds.
 - [ ] Chapter 2: every number has arithmetic, a label and the constraint it forces
 - [ ] Chapter 3: wire formats tagged by FR; the physical model built table by table; the lifecycle as a state machine where one exists
 - [ ] V1 is the C4 container view with technologies; its happy path is one numbered flow
-- [ ] 5–6 challenges, every beat of §5; each fix one level down with a Rejected line; the last is observability; each ends with "if asked, I'd say"
+- [ ] 4–6 challenges (fewer, deeper ones when the video would run past 60 min: SD-25 went from 6 to 4), every beat of §5; each fix one level down with a Rejected line; the last is observability; each ends with "if asked, I'd say"
 - [ ] Versions V2, V3 … are deltas of one master layout (0 px shift); each container a challenge enters is shown as its whole component view once, and its zooms dim that same picture; no ad-hoc sketches, no PlantUML
 - [ ] Mechanisms, options and technology cards appear inside the challenge that needs them; no separate theory chapter or technology tour
 - [ ] The alternate path is shown, marked ALTERNATE, with what it gives up and the crossover number
-- [ ] The recap shows the final view with mechanism badges, the stack table from `stack.json`, the mistakes and the follow-ups
+- [ ] The recap shows the final view with mechanism badges, every component view the design opened (badged), the stack table from `stack.json`, the mistakes and the follow-ups
+- [ ] The ERD passes the diagrams-stage gate (rows by `below()`, relations on their columns, a legend)
+- [ ] `sheet.json` (front and back) is written and `ref_solution.py sheet` exits ok; the printed sheet reads as the whole design
 - [ ] `ref_solution.py diagrams` exits ok (c4-structurizr gate, no unknown alias); `deck` reports **0 failures** and no redraw warning
 - [ ] `ref_solution.py markdown` exits ok; the Markdown is generated, not edited, and renders on GitHub
 - [ ] `ref_solution.py author` exits ok (this adds `meta-check`: the publish data and the pronunciation keys)

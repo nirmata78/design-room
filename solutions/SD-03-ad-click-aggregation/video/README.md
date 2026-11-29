@@ -5,7 +5,7 @@ interviewer challenges, every C4 picture from `../workspace.dsl` + `../views.jso
 sources as the video. Re-rendered the same day with c4-structurizr's native renderer (c4model.com look, Google palette, a
 grid per view), full component views in the video, `zoom()` slides and the frame-and-card theme.
 
-**Length:** 56:36 · 114 logical slides, 350 frames · 6,717 spoken words (candidate 82 %) · 1080p, sidecar captions.
+**Length:** 57:57 · 116 logical slides, 363 frames · 6,717 spoken words (candidate 82 %) · 1080p, sidecar captions.
 **Files (local, gitignored):** `ad-click-aggregation-reference.mp4`, `.srt` (upload to YouTube), `.vtt`.
 **Written design:** [`../SD-03_Ad_Click_Aggregation_Reference_Design.md`](../SD-03_Ad_Click_Aggregation_Reference_Design.md) (generated). **Publish kit:** `publish/`.
 
@@ -14,17 +14,17 @@ grid per view), full component views in the video, `zoom()` slides and the frame
 | Time | Chapter |
 |---|---|
 | 0:00 | 1 Prompt, questions and context |
-| 8:17 | 2 Estimates |
-| 11:48 | 3 API and data model |
-| 15:15 | 4 Design, driven by challenges (V1) |
-| 17:43 | 4.1 Challenge 1: An hour is too late → V2 |
-| 22:52 | 4.2 Challenge 2: The same click, three times |
-| 29:18 | 4.3 Challenge 3: Yesterday's events at 6 a.m. |
-| 37:10 | 4.4 Challenge 4: One ad at 2 million a second |
-| 42:19 | 4.5 Challenge 5: Fraud after the invoice → V3 |
-| 47:10 | 4.6 Challenge 6: “Your numbers are 3 % high” |
-| 50:58 | 5 When you don't need all this |
-| 52:29 | 6 Recap |
+| 8:29 | 2 Estimates |
+| 12:00 | 3 API and data model |
+| 15:27 | 4 Design, driven by challenges (V1) |
+| 17:56 | 4.1 Challenge 1: An hour is too late → V2 |
+| 23:04 | 4.2 Challenge 2: The same click, three times |
+| 29:30 | 4.3 Challenge 3: Yesterday's events at 6 a.m. |
+| 37:22 | 4.4 Challenge 4: One ad at 2 million a second |
+| 42:31 | 4.5 Challenge 5: Fraud after the invoice → V3 |
+| 47:22 | 4.6 Challenge 6: “Your numbers are 3 % high” |
+| 51:11 | 5 When you don't need all this |
+| 52:41 | 6 Recap |
 
 ## Challenges
 

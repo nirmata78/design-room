@@ -3,7 +3,7 @@
     "type": "function",
     "function": {
       "name": "ref_solution_init_or_validate_outline",
-      "description": "Create video/OUTLINE.md from the template if missing, else check it states the scale line and the challenge list. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py outline <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
+      "description": "Create video/OUTLINE.md from the template if missing, else check it states the scale line and the challenge list. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py outline <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -22,7 +22,7 @@
     "type": "function",
     "function": {
       "name": "ref_solution_author_gate",
-      "description": "Phase 1 gate, run when the sources are written: outline, diagrams, deck (1080p layout gate), markdown and meta-check (publish/meta.json limits and pronunciation keys) in about 1-2 s, with no TTS and no ffmpeg. An authoring run ends when this is ok. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py author <solution>. Returns one JSON object with one entry per stage: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
+      "description": "Phase 1 gate, run when the sources are written: outline, diagrams, deck (1080p layout gate, recap shows every component view the design opened), markdown, sheet (the one-page A4 recap sheet from sheet.json) and meta-check (publish/meta.json limits and pronunciation keys) in about 3 s, with no TTS and no ffmpeg. An authoring run ends when this is ok. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py author <solution>. Returns one JSON object with one entry per stage: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -41,7 +41,7 @@
     "type": "function",
     "function": {
       "name": "ref_solution_render_diagrams",
-      "description": "Render video/svg/: every C4 view (context, containers, components, version deltas V1..Vn, flows, challenge break/fix zooms, recap badges) from workspace.dsl + views.json through c4-structurizr, plus sequences, ERDs, state machines and figures from video/diagrams.py. Fails on the 1080p legibility gate or an unknown alias. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py diagrams <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
+      "description": "Render video/svg/: every C4 view (context, containers, components, version deltas V1..Vn, flows, challenge break/fix zooms, recap badges) from workspace.dsl + views.json through c4-structurizr, plus sequences, ERDs, state machines and figures from video/diagrams.py. Fails on the 1080p legibility gate or an unknown alias. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py diagrams <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -60,7 +60,7 @@
     "type": "function",
     "function": {
       "name": "ref_solution_build_deck_and_markdown",
-      "description": "Generate the slides and narration from video/src/*.py, run the 1080p layout gate, then generate SD-NN_<Title>_Reference_Design.md from the same source and lint it for GitHub. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py deck, then markdown <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
+      "description": "Generate the slides and narration from video/src/*.py, run the 1080p layout gate, then generate SD-NN_<Title>_Reference_Design.md from the same source and lint it for GitHub. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py deck, then markdown <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -83,8 +83,27 @@
   {
     "type": "function",
     "function": {
+      "name": "ref_solution_recap_sheet",
+      "description": "Render the one-page landscape A4 recap sheet (scale, FRs, NFRs, estimates, API, the final C4 container view, how V1 became Vn) from <solution>/sheet.json and the recap view, to <solution>/SD-NN_<Title>_Recap_Sheet.pdf and video/publish/recap-sheet.png. Fails when a field is missing, a section does not fit its box, the page overflows, or text prints too small. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py sheet <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, the errors and an actionable remedy.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "solution": {
+            "type": "string",
+            "description": "Bank ID (\"SD-03\") or path to solutions/SD-NN-<slug>/."
+          }
+        },
+        "required": [
+          "solution"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "ref_solution_render_video",
-      "description": "Phase 2 (rendering): call only when the user asks for the video. Render 1920x1080 frames by Playwright element screenshots and the narrated MP4 with sidecar .srt/.vtt captions (Kokoro TTS), with the layout gate in the same Chromium pass, frames, sentences, audio lines, the master and per-slide video segments cached by content (a re-cut re-renders only what changed), then delete every intermediate (frames, slides HTML, scripts, layout reports). Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py video <solution>. Returns one JSON object (with per-step \"timings\"): status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
+      "description": "Phase 2 (rendering): call only when the user asks for the video. Render 1920x1080 frames by Playwright element screenshots and the narrated MP4 with sidecar .srt/.vtt captions (Kokoro TTS), with the layout gate in the same Chromium pass, frames, sentences, audio lines, the master and per-slide video segments cached by content (a re-cut re-renders only what changed), then delete every intermediate (frames, slides HTML, scripts, layout reports). Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py video <solution>. Returns one JSON object (with per-step \"timings\"): status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -122,7 +141,7 @@
     "type": "function",
     "function": {
       "name": "ref_solution_publish_kit",
-      "description": "Phase 2 (rendering): call only when the user asks for the video. Generate video/publish/* (YouTube description with chapters, thumbnail, LinkedIn post) from video/publish/meta.json, then update solutions/VIDEOS.md and Question-Bank.md by hand as SKILL.md says. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py publish <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
+      "description": "Phase 2 (rendering): call only when the user asks for the video. Generate video/publish/* (YouTube description with chapters, thumbnail, LinkedIn post) from video/publish/meta.json, then update solutions/VIDEOS.md and Question-Bank.md by hand as SKILL.md says. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py publish <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
       "parameters": {
         "type": "object",
         "properties": {

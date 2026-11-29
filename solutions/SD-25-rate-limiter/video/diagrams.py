@@ -60,22 +60,24 @@ seq("seq-regions",
      ("n", "eu", "ap", "re-split: eu 270, us 680, ap 50", "green")], size=25, row=56, width=1700)
 
 # ── the physical data model ──
-e = er.ERD(1600, 760, size=26)
-e.entity("ti", 30, 40, 470, "tier  (PostgreSQL)", [("tier_id", "text", "PK"), ("rate_per_min", "int", ""), ("burst", "int", ""),
+e = er.ERD(1600, 820, size=25)
+# three columns, stacked with below(): durable config | the policy and the shared budget | exact keys and the log
+e.entity("ti", 30, 30, 470, "tier  (PostgreSQL)", [("tier_id", "text", "PK"), ("rate_per_min", "int", ""), ("burst", "int", ""),
          ("windows", "jsonb", "")], caption="about 20 tiers; most policies inherit one")
-e.entity("po", 570, 40, 470, "policy  (PostgreSQL)", [("customer_id", "bigint", "PK"), ("endpoint", "text", "PK"), ("version", "int", "PK"),
+e.entity("po", 565, 30, 470, "policy  (PostgreSQL)", [("customer_id", "bigint", "PK"), ("endpoint", "text", "PK"), ("version", "int", "PK"),
          ("tier_id", "text", "FK"), ("scope · mode", "enum", ""), ("on_failure", "open | closed", ""),
-         ("state", "text", "")], kind="focus", caption="a change is a new version; owner and expiry")
-e.entity("de", 1110, 40, 460, "decision  (ClickHouse)", [("decision_id", "uuid", "PK"), ("ts", "ts", ""), ("customer, endpoint", "key", "IX"),
-         ("allowed", "bool", ""), ("policy_v", "int", ""), ("lease, tokens", "int", ""), ("sync_age_ms", "int", "")],
-         kind="ext", caption="every 429, 1 % of allows; 30 days")
-e.entity("lb", 30, 460, 470, "local bucket  (memory)", [("key", "customer:endpoint", "PK"), ("tokens", "float", ""), ("refilled_at", "monotonic", ""),
-         ("lease, lease_until", "int, ts", "")], kind="redis", caption="one per active key, per server")
-e.entity("gb", 570, 460, 470, "global bucket  (quota svc)", [("key", "customer:endpoint", "PK"), ("tokens", "float", ""), ("asked", "per server", ""),
-         ("policy_v", "int", "")], kind="redis", caption="memory, mirrored to a standby")
-e.entity("xb", 1110, 460, 460, "exact bucket  (Redis hash)", [("rl:{customer}:endpoint", "key", "PK"), ("tokens", "float", ""), ("ts", "ms", "")],
+         ("state", "text", "")], kind="focus", caption="every change is a new version")
+e.entity("xb", 1100, 30, 470, "exact bucket  (Redis hash)", [("rl:{customer}:endpoint", "key", "PK"), ("tokens", "float", ""), ("ts", "ms", "")],
          kind="redis", caption="exact-mode keys only; TTL 2 × refill")
-e.rel("po", "ti", "N", "1", src="l:0.35", dst="r:0.35", label="")
+e.entity("lb", 30, e.below("ti"), 470, "local bucket  (memory)", [("key", "customer:endpoint", "PK"), ("tokens", "float", ""),
+         ("refilled_at", "monotonic", ""), ("lease, lease_until", "int, ts", "")], kind="redis", caption="one per active key, per server")
+e.entity("gb", 565, e.below("po"), 470, "global bucket  (quota svc)", [("key", "customer:endpoint", "PK"), ("tokens", "float", ""),
+         ("asked", "per server", ""), ("policy_v", "int", "")], kind="redis", caption="memory, mirrored to a standby")
+e.entity("de", 1100, e.below("xb"), 470, "decision  (ClickHouse)", [("decision_id", "uuid", "PK"), ("ts", "ts", ""),
+         ("customer, endpoint", "key", "IX"), ("allowed", "bool", ""), ("policy_v", "int", ""), ("lease, tokens", "int", ""),
+         ("sync_age_ms", "int", "")], kind="ext", caption="every 429, 1 % of allows; 30 days")
+e.rel("po", "ti", "N", "1", src="l:@tier_id", dst="r:@tier_id", via="elbow")
+e.legend()
 e.save(OUT / "erd-physical.svg", order=["ti", "po", "lb", "gb", "xb", "de"])
 
 # ── the lifecycle of one policy version (chapter 3, challenge 5) ──
@@ -117,31 +119,8 @@ def tension():
     (OUT / "tension.svg").write_text(svgdoc(1600, 490, "".join(p)))
 
 
-def boundary():
-    """The fixed window's boundary burst against a token bucket, on the same two seconds."""
-    p = [T(40, 48, "The same 2,000 requests, 11:59:59 and 12:00:00, limit 1,000 a minute", 28, INK, 800)]
-    rows = [("Fixed window, per minute", [("11:59:59", 1000, 0, "1,000 admitted: window 11:59 empty"), ("12:00:00", 1000, 0, "1,000 admitted: a new window")],
-             "2,000 in one second", RED),
-            ("Token bucket, 16.7/s, burst 200", [("11:59:59", 200, 800, "200 admitted, 800 get 429"), ("12:00:00", 17, 983, "17 admitted: one second of refill")],
-             "217: at most b + r × t", GREEN)]
-    y = 100
-    for title, bars, verdict, col in rows:
-        p.append(T(60, y + 34, title, 26, INK, 800))
-        p.append(T(1540, y + 34, verdict, 26, col, 800, "end"))
-        by = y + 60
-        for j, (t, ok, rej, note) in enumerate(bars):
-            yy = by + j * 70
-            p.append(T(60, yy + 38, t, 24, GREY, 700))
-            sc = 0.9
-            p.append(R(200, yy + 8, max(ok * sc, 6), 44, "#e8f0fe" if col == GREEN else "#fce8e6", BLUE if col == GREEN else RED, rx=6))
-            if rej: p.append(R(200 + ok * sc, yy + 8, rej * sc, 44, "#f1f3f4", GREY, rx=6, sw=1.6))
-            p.append(T(1130, yy + 38, note, 23, INK, 600))
-        y += 230
-    (OUT / "boundary.svg").write_text(svgdoc(1600, 580, "".join(p)))
-
-
 tension()
-boundary()
+
 budget_bar(OUT / "budget.svg", [("lookup + script", 0.1, "service"), ("Redis round trip at p99", 1.2, "data")],
            total=1, unit="ms", title="The exact path: one script per request, against a 1 ms p99 budget (illustrative)")
 print(sorted(p.name for p in OUT.glob("*.svg")))

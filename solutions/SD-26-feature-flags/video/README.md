@@ -5,7 +5,7 @@ end to end on the faster render (issue #7). The design is one C4 container view 
 challenges. Every C4 picture comes from `../workspace.dsl` + `../views.json`, and the written design is generated from the same
 sources as the video.
 
-**Length:** 73:01 · a title screen and 129 numbered slides, 447 frames · about 8,730 spoken words (candidate about 85 %) · 1080p,
+**Length:** 74:17 · a title screen and 131 numbered slides, 459 frames · about 8,730 spoken words (candidate about 85 %) · 1080p,
 sidecar captions. This is 13 minutes over the 40–60 minute target, which is a soft limit; the hard limit is 90. The PR #10
 review (2026-11-29) added about 11 minutes: SQL and the wire protocol, the bucketing math, the delta events and the
 two-tier reconnect. No slide was cut to save time.
@@ -17,17 +17,17 @@ two-tier reconnect. No slide was cut to save time.
 | Time | Chapter |
 |---|---|
 | 0:00 | 1 Prompt, questions and context |
-| 7:59 | 2 Estimates |
-| 12:29 | 3 API and data model |
-| 18:32 | 4 Design, driven by challenges (V1) |
-| 21:28 | 4.1 Challenge 1: New checkout, refresh, old checkout |
-| 31:23 | 4.2 Challenge 2: Turn it off, now → V2 |
-| 43:00 | 4.3 Challenge 3: The flag system is down, and you deploy → V3 |
-| 49:09 | 4.4 Challenge 4: A hundred million phones → V4 |
-| 55:50 | 4.5 Challenge 5: The change was the outage → V5 |
-| 1:01:58 | 4.6 Challenge 6: Stale for forty minutes, and green |
-| 1:07:03 | 5 When you don't need all this |
-| 1:08:39 | 6 Recap |
+| 7:55 | 2 Estimates |
+| 12:25 | 3 API and data model |
+| 18:29 | 4 Design, driven by challenges (V1) |
+| 21:25 | 4.1 Challenge 1: New checkout, refresh, old checkout |
+| 31:19 | 4.2 Challenge 2: Turn it off, now → V2 |
+| 42:57 | 4.3 Challenge 3: The flag system is down, and you deploy → V3 |
+| 49:05 | 4.4 Challenge 4: A hundred million phones → V4 |
+| 55:47 | 4.5 Challenge 5: The change was the outage → V5 |
+| 1:01:55 | 4.6 Challenge 6: Stale for forty minutes, and green |
+| 1:06:59 | 5 When you don't need all this |
+| 1:08:35 | 6 Recap |
 
 ## Challenges
 

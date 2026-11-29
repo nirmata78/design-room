@@ -14,9 +14,14 @@ Chen notation (conceptual model; the Lucid ERD tutorial's convention): see class
 
 kind: "table" (blue header), "focus" (red header), "redis" (dark header, for key-value structures), "ext" (grey).
 flag: "PK", "FK", "UK", "PK,FK", "IX" or "" — shown as a small badge before the column name.
-Anchors: "l", "r", "t", "b" with an optional fraction ("r:0.3").
+Anchors: "l", "r", "t", "b" with an optional fraction ("r:0.3"), or "l:@column" / "r:@column" to land on that column's row
+(a relation should start at the FK row and end at the key it references).
+Layout: place a second row with y=d.below("a", "b", "c"), never a guessed number. A caption wider than its table wraps.
+Gate (2026-11-29): save() refuses tables that overlap or sit closer than GAP px, a column name that runs into its type, a
+caption or table outside the canvas, and a relation anchored at a column that does not exist. The reference-solution
+diagrams stage turns it on (REF_DIAGRAM_GATE=1); ERD(check=True) turns it on anywhere.
 """
-import html, pathlib, sys
+import html, os, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from gtheme import ink
 
@@ -26,21 +31,40 @@ HEAD = {"table": "#4285f4", "focus": "#ea4335", "redis": "#202124", "ext": "#5f6
 BADGE = {"PK": ("#ea4335", "#fce8e6"), "FK": ("#4285f4", "#e8f0fe"), "UK": ("#34a853", "#e6f4ea"),
          "IX": ("#b06000", "#fef7e0")}
 EDGE = "#5f6368"
+GAP = 32                      # the least clear space between two tables, in canvas px
+LEGEND = {"table": "durable table", "focus": "the table the design hinges on", "redis": "in memory or key-value",
+          "ext": "log, analytics or external"}
 
 
 def esc(s): return html.escape(str(s))
 
 
 class ERD:
-    def __init__(self, w, h, size=19):
+    def __init__(self, w, h, size=19, check=None):
         self.w, self.h, self.size = w, h, size
         self.ents, self.parts = {}, []
         self.keys, self.rels, self.nnotes = [], [], 0     # reveal plan (2026-11-22): tables, relations, notes
+        self.fields, self.kinds, self.problems, self.boxes, self.paths = {}, set(), [], [], []
+        self.check = os.environ.get("REF_DIAGRAM_GATE") == "1" if check is None else check
+
+    def below(self, *eids, gap=48):
+        """The y of a row placed under the tables eids (their lowest bottom edge + gap): rows never touch."""
+        return max(self.ents[k][1] + self.ents[k][3] for k in eids) + gap
+
+    def _wrap(self, text, width, px, factor=0.47):
+        cpl = max(int(width / (px * factor)), 8); lines, cur = [], ""
+        for wd in text.split():
+            if cur and len(cur) + len(wd) + 1 > cpl: lines.append(cur); cur = wd
+            else: cur = (cur + " " + wd).strip()
+        return lines + [cur] if cur else lines
 
     def entity(self, eid, x, y, w, title, fields, kind="table", caption=""):
         s = self.size; rh = round(s * 1.75); hh = round(s * 2.1)
-        h = hh + rh * len(fields) + (round(s * 1.5) if caption else 0) + 6
-        self.ents[eid] = (x, y, w, h)
+        cap_lines = self._wrap(caption, w - 28, s * 0.86) if caption else []
+        h = hh + rh * len(fields) + (round(s * 1.5) + round(s * 1.15) * (len(cap_lines) - 1) if caption else 0) + 6
+        self.ents[eid] = (x, y, w, h); self.fields[eid] = [f[0] for f in fields]; self.kinds.add(kind)
+        if len(title) * s * 1.05 * 0.6 > w - 28:
+            self.problems.append(f"table {eid!r}: the title {title!r} is wider than the table ({w} px): widen it or shorten the title")
         p = [f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>',
              f'<path d="M{x},{y + 8} a8,8 0 0 1 8,-8 h{w - 16} a8,8 0 0 1 8,8 v{hh - 8} h-{w} z" fill="{HEAD[kind]}"/>',
              f'<text x="{x + 14}" y="{y + hh * 0.68}" font-family="{MONO}" font-size="{s * 1.05:.1f}" font-weight="700" fill="#fff">{esc(title)}</text>']
@@ -56,20 +80,36 @@ class ERD:
                 p.append(f'<text x="{tx + bw / 2:.1f}" y="{cy + rh * 0.66:.1f}" text-anchor="middle" font-family="{FONT}" font-size="{s * 0.84:.1f}" font-weight="700" fill="{ink(fg)}">{esc(f)}</text>')
                 tx += bw + 5
             bold = ' font-weight="700"' if "PK" in flag else ""
+            name_x = max(tx, x + 14 + s * 1.9 + 5) + 4
+            if name_x + len(name) * s * 0.86 * 0.6 + 18 > x + w - 14 - len(typ) * s * 0.84 * 0.6:
+                self.problems.append(f"table {eid!r}: column {name!r} runs into its type {typ!r}: widen the table "
+                                     f"(w={w}) or shorten the name or the type")
             p.append(f'<text x="{max(tx, x + 14 + s * 1.9 + 5) + 4:.1f}" y="{cy + rh * 0.68:.1f}" font-family="{MONO}" font-size="{s * 0.86:.1f}" fill="#202124"{bold}>{esc(name)}</text>')
             p.append(f'<text x="{x + w - 14}" y="{cy + rh * 0.68:.1f}" text-anchor="end" font-family="{MONO}" font-size="{s * 0.84:.1f}" fill="#5f6368">{esc(typ)}</text>')
             cy += rh
-        if caption:
-            p.append(f'<text x="{x + 14}" y="{cy + s * 1.05:.1f}" font-family="{FONT}" font-size="{s * 0.86:.1f}" font-style="italic" fill="#5f6368">{esc(caption)}</text>')
+        for i, ln in enumerate(cap_lines):
+            p.append(f'<text x="{x + 14}" y="{cy + s * 1.05 + i * round(s * 1.15):.1f}" font-family="{FONT}" font-size="{s * 0.86:.1f}" font-style="italic" fill="#5f6368">{esc(ln)}</text>')
         self.parts.append(f'<g data-k="t:{eid}">' + "\n".join(p) + "</g>"); self.keys.append(eid)
 
     def anchor(self, eid, side):
         x, y, w, h = self.ents[eid]
-        sd, _, fr = side.partition(":"); f = float(fr) if fr else 0.5
+        sd, _, fr = side.partition(":")
+        if fr.startswith("@"):
+            col = fr[1:]
+            if col not in self.fields[eid]:
+                self.problems.append(f"relation anchor {eid}:{side}: table {eid!r} has no column {col!r} ({self.fields[eid]})")
+                return (x, y + h / 2) if sd == "l" else (x + w, y + h / 2)
+            s = self.size; row = y + round(s * 2.1) + round(s * 1.75) * (self.fields[eid].index(col) + 0.5)
+            return {"l": (x, row), "r": (x + w, row)}[sd]
+        f = float(fr) if fr else 0.5
         return {"l": (x, y + h * f), "r": (x + w, y + h * f), "t": (x + w * f, y), "b": (x + w * f, y + h)}[sd]
 
     def rel(self, a, b, card_a="1", card_b="N", src="r", dst="l", via=(), label="", at=None, dashed=False):
-        pts = [self.anchor(a, src), *via, self.anchor(b, dst)]
+        p0, p1 = self.anchor(a, src), self.anchor(b, dst)
+        if via == "elbow":          # one vertical run halfway between the two tables: rows meet at right angles
+            mx = (p0[0] + p1[0]) / 2; via = [(mx, p0[1]), (mx, p1[1])] if abs(p0[1] - p1[1]) > 1 else []
+        pts = [p0, *via, p1]
+        self.paths.append((a, b, pts))
         d = "M" + " L".join(f"{px:.1f},{py:.1f}" for px, py in pts)
         dash = ' stroke-dasharray="7 5"' if dashed else ""
         p = [f'<path d="{d}" fill="none" stroke="{EDGE}" stroke-width="1.8"{dash}/>']
@@ -86,6 +126,49 @@ class ERD:
             p.append(f'<rect x="{mx - tw / 2:.1f}" y="{my - s * 0.8:.1f}" width="{tw:.1f}" height="{s * 1.45:.1f}" rx="4" fill="#ffffff"/>')
             p.append(f'<text x="{mx:.1f}" y="{my + s * 0.3:.1f}" text-anchor="middle" font-family="{MONO}" font-size="{s * 0.82:.1f}" fill="#202124">{esc(label)}</text>')
         self.parts.append(f'<g data-k="r:{len(self.rels)}">' + "\n".join(p) + "</g>"); self.rels.append((a, b))
+
+    def legend(self, x=None, y=None, size=None):
+        """One line naming what each header colour used on this canvas means (bottom left unless placed)."""
+        s = size or self.size * 0.86; x = 30 if x is None else x
+        y = (max(e[1] + e[3] for e in self.ents.values()) + s * 1.6) if y is None else y
+        p, cx = [], x
+        for k in ("table", "focus", "redis", "ext"):
+            if k not in self.kinds: continue
+            p.append(f'<rect x="{cx}" y="{y - s * 0.85:.1f}" width="{s * 1.6:.1f}" height="{s:.1f}" rx="3" fill="{HEAD[k]}"/>')
+            p.append(f'<text x="{cx + s * 2.1:.1f}" y="{y:.1f}" font-family="{FONT}" font-size="{s:.1f}" fill="#5f6368">{esc(LEGEND[k])}</text>')
+            cx += s * 2.1 + len(LEGEND[k]) * s * 0.48 + s * 2
+        self.boxes.append(("legend", x, y - s, cx - x, s * 1.3))
+        self.parts.append('<g data-k="legend">' + "\n".join(p) + "</g>")
+
+    def gate(self):
+        """Every readability problem on this canvas (empty when it passes); see the module docstring."""
+        out = list(self.problems)
+        items = list(self.ents.items())
+        for i, (a, (ax, ay, aw, ah)) in enumerate(items):
+            if ax < 0 or ay < 0 or ax + aw > self.w or ay + ah > self.h:
+                out.append(f"table {a!r} ({ax},{ay},{aw}x{ah}) leaves the {self.w}x{self.h} canvas: raise the canvas height or move it")
+            for b, (bx, by, bw, bh) in items[i + 1:]:
+                dx = max(bx - (ax + aw), ax - (bx + bw)); dy = max(by - (ay + ah), ay - (by + bh))
+                if dx < GAP and dy < GAP:
+                    out.append(f"tables {a!r} and {b!r} are {max(dx, dy):.0f} px apart (at least {GAP}): place the lower row at "
+                               f"y=d.below(...) or move one")
+        for a, b, pts in self.paths:          # a relation line may touch a table's edge, never cross its body
+            for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+                for t in (i / 40 for i in range(1, 40)):
+                    px, py = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+                    hit = next((k for k, (ex, ey, ew, eh) in self.ents.items()
+                                if ex + 3 < px < ex + ew - 3 and ey + 3 < py < ey + eh - 3), None)
+                    if hit:
+                        out.append(f"the relation {a} → {b} crosses table {hit!r}: anchor it at a column (r:@col / l:@col), "
+                                   f"route it with via='elbow' or explicit via points")
+                        break
+                else:
+                    continue
+                break
+        for k, x, y, w, h in self.boxes:
+            if x + w > self.w or y + h > self.h:
+                out.append(f"the {k} runs off the {self.w}x{self.h} canvas: raise the canvas height")
+        return out
 
     def note(self, x, y, w, text, size=None, colour="#b06000", bg="#fef7e0", mono=False):
         s = size or self.size * 0.95
@@ -113,10 +196,15 @@ class ERD:
     def units(self, order=None):
         """Reveal plan: one table per step (declaration order, or `order`: ids or tuples of ids drawn together), each
         relation with the step that draws its second table, notes last. The model builds up as it is narrated."""
-        return _plan(order or self.keys, self.keys, [(f"r:{i}", a, b) for i, (a, b) in enumerate(self.rels)],
+        plan = _plan(order or self.keys, self.keys, [(f"r:{i}", a, b) for i, (a, b) in enumerate(self.rels)],
                      lambda k: f"t:{k}", self.nnotes)
+        if any(b[0] == "legend" for b in self.boxes):
+            plan[0] = ["legend"] + plan[0]              # the key is on screen with the first table
+        return plan
 
     def save(self, path, order=None, canon=None):
+        if self.check and (bad := self.gate()):
+            raise SystemExit(f"ERD gate failed for {pathlib.Path(path).name}:\n  " + "\n  ".join(bad))
         body = "\n".join(self.parts)
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{self.w}" '
                f'height="{self.h}">\n<rect width="100%" height="100%" fill="#ffffff"/>\n{body}\n</svg>\n')
@@ -148,7 +236,7 @@ class Chen:
 
     def __init__(self, w, h, size=22):
         self.w, self.h, self.size = w, h, size
-        self.shapes, self.lines, self.top = {}, [], []
+        self.shapes, self.lines, self.top, self.paths = {}, [], [], []
         self.owner, self.order0, self.links, self.nnotes, self._k = {}, [], [], 0, None   # reveal plan (2026-11-22)
 
     # ── shapes ───────────────────────────────────────────────────────────────────────────────────
@@ -228,6 +316,7 @@ class Chen:
         p0 = self._anchor(a, src) if src else self._clip(a, *first)
         p1 = self._anchor(b, dst) if dst else self._clip(b, *last)
         pts = [p0, *via, p1]
+        self.paths.append((a, b, pts))
         d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts)
         attr_line = kb[0] == "oval" or ka[0] == "oval"
         sw, col = (1.5, "#5f6368") if attr_line else (2.2, "#3c4043")

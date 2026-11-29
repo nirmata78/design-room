@@ -208,6 +208,28 @@
         "api": "provisional | final"
       }
     },
+    "recap-stream": {
+      "from": "comp-stream",
+      "slot": "stage",
+      "badges": {
+        "time": "event time",
+        "dedup": "dedup by ID",
+        "comb": "two-stage sums",
+        "win": "early + final",
+        "sink": "replace by version",
+        "ckpt": "exactly-once state"
+      }
+    },
+    "recap-billing": {
+      "from": "comp-billing",
+      "slot": "stage",
+      "badges": {
+        "close": "late-data window",
+        "write": "a new version",
+        "adj": "delta, not edit",
+        "recon": "live vs final"
+      }
+    },
     "dd-break": {
       "from": "comp-stream",
       "slot": "stage",

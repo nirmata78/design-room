@@ -1,6 +1,6 @@
 # SD-25 · Rate limiter (distributed) — reference-solution outline (six-chapter, C4-first format)
 
-Target level: staff (manager layer as one recap follow-up) · Target length: 45–55 min · Word budget: 5,800–6,800 · 6 challenges.
+Target level: staff (manager layer as one recap follow-up) · Target length: 45–55 min · Word budget: 5,800–6,800 · 4 challenges (trimmed 2026-11-29 from 6: V1 starts at the token bucket; the scheduled burst is a follow-up).
 Re-cut on 2026-11-28 from the older solution (`git show HEAD:solutions/SD-25-rate-limiter.md`) and the L6 EM mock video.
 The slides and narration are `src/*.py`; the C4 views are `../workspace.dsl` + `../views.json`; the technologies `../stack.json`.
 
@@ -81,12 +81,11 @@ Flow `flow-v1`. Tech cards: limiter library (in process), limit store (Redis).
 
 | # | Challenge | Break | Mechanism | Fix (view) | Rejected | Version | Push → second fix |
 |:-:|---|---|---|---|---|---|---|
-| 1 | 1,000 at 11:59:59, 1,000 at 12:00:00 | trace + `boundary` figure | M1 token bucket, lazy refill; options matrix (5 algorithms) | `v1-fix` (store), pseudocode | sliding-window log | zoom | two servers, the last token → one script per key, the store's clock; rejected GET-compare-SET |
-| 2 | Take the round trip off the hot path (crux) | `v1-break` (store) | M2 leased tokens sized by demand; options A–E; `seq-share` | `v2`, `comp-api` whole, `share-fix`; tech: quota service | static split | **V2** | 40 % on four servers, one customer at 100 k/s → shares follow demand, hot key free, cold start N × c |
-| 3 | The quota service is down | `down-break` | M3 static stability, bounded fallback; `seq-down` | `down-fix`, pseudocode | fail closed everywhere | zoom | policy service down + 50 restarts → `lkg-fix`: last-known-good on disk, start conservative |
-| 4 | One quota, three regions | `v2-break` (quota) | M4 regional budgets rebalanced every 2 s; `seq-regions` | `v3` | one global counter | **V3** | the Atlantic partitions → each keeps its last budget; stricter, not looser; exact global = 70–150 ms |
-| 5 | 10× burst for 30 s every hour (curveball) | `pol-break` | M5 scheduled, versioned, staged policy; `state-policy` | `pol-fix`, pseudocode; tech: policy service | hand-edited exceptions | zoom | 200 more, and a typo sets every limit to zero → validate, shadow, canary, rollback |
-| 6 | "You limited us while we were under" | trace | false-limit SLI, decision record, explain | `v4`, `obs-fix`, cards, symptom pairs; tech: decision store | sampling the 429s | **V4** | the decision log drops records → counters reconcile the log; a canary customer |
+| V1 | (no challenge) V1 already runs a token bucket in one atomic script | — | the 5-algorithm options table, pseudocode (one thread per key, the store's clock, GET-compare-SET rejected) | `v1` | sliding-window log | **V1** | — |
+| 1 | Take the round trip off the hot path (crux) | `v1-break` (store) | M2 leased tokens sized by demand; options A–E; `seq-share` | `v2`, `comp-api` whole, `share-fix`; tech: quota service | static split | **V2** | 40 % on four servers, one customer at 100 k/s → shares follow demand, hot key free, cold start N × c |
+| 2 | The quota service is down | `down-break` | M3 static stability, bounded fallback; `seq-down` | `down-fix`, pseudocode | fail closed everywhere | zoom | policy service down + 50 restarts → `lkg-fix`: last-known-good on disk, start conservative |
+| 3 | One quota, three regions | `v2-break` (quota) | M4 regional budgets rebalanced every 2 s; `seq-regions` | `v3` | one global counter | **V3** | the Atlantic partitions → each keeps its last budget; stricter, not looser; exact global = 70–150 ms |
+| 4 | "You limited us while we were under" | trace | false-limit SLI, decision record, explain | `v4`, `obs-fix`, cards, symptom pairs; tech: decision store | sampling the 429s | **V4** | the decision log drops records → counters reconcile the log; a canary customer |
 
 ## 5 · When you don't need all this
 

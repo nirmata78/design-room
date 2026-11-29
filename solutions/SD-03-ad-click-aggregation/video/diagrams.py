@@ -78,24 +78,25 @@ seq("seq-correct",
      ("m", "job", "inv", "adjustment lines on the next invoice", dict(hl=True))])
 
 # ── the physical data model ──
-e = er.ERD(1600, 820, size=25)
-e.entity("ev", 30, 40, 470, "events  (Iceberg)", [("event_id", "uuid", "PK"), ("type", "imp | click", ""), ("impression_id", "uuid", "IX"),
+e = er.ERD(1600, 825, size=25)
+e.entity("ev", 30, 30, 470, "events  (Iceberg)", [("event_id", "uuid", "PK"), ("type", "imp | click", ""), ("impression_id", "uuid", "IX"),
          ("ad_id", "bigint", ""), ("event_time", "ts", ""), ("server_ts", "ts", ""), ("clamped", "bool", "")],
          kind="focus", caption="partitioned by event hour; 0.6 PB a month")
-e.entity("bh", 570, 40, 470, "billing_hour  (Iceberg)", [("campaign_id", "bigint", "PK"), ("ad_id", "bigint", "PK"), ("hour", "ts", "PK"),
+e.entity("bh", 570, 30, 470, "billing_hour  (Iceberg)", [("campaign_id", "bigint", "PK"), ("ad_id", "bigint", "PK"), ("hour", "ts", "PK"),
          ("version", "int", "PK"), ("clicks", "bigint", ""), ("cost_micros", "bigint", ""), ("manifest_id", "uuid", "FK")],
-         caption="a correction adds a version; none is edited")
-e.entity("mf", 1110, 40, 460, "manifest", [("manifest_id", "uuid", "PK"), ("events_snapshot", "bigint", ""), ("rate_card_v", "int", ""),
+         caption="a correction is a new version")
+e.entity("mf", 1110, 30, 460, "manifest", [("manifest_id", "uuid", "PK"), ("events_snapshot", "bigint", ""), ("rate_card_v", "int", ""),
          ("invalid_snapshot", "bigint", ""), ("image_digest", "text", "")], kind="ext", caption="what one run read")
-e.entity("lm", 30, 470, 470, "live_minute  (ClickHouse)", [("campaign_id, ad_id", "bigint", "PK"), ("minute", "ts", "PK"), ("shard", "uint8", "PK"),
+e.entity("lm", 30, e.below("ev", "bh", "mf", gap=32), 470, "live_minute  (ClickHouse)", [("campaign_id, ad_id", "bigint", "PK"), ("minute", "ts", "PK"), ("shard", "uint8", "PK"),
          ("impressions, clicks", "uint64", ""), ("version", "uint64", "")], kind="redis", caption="ReplacingMergeTree by version")
-e.entity("iv", 570, 470, 470, "invalidation", [("event_id", "uuid", "PK"), ("hour", "ts", "IX"), ("reason", "text", ""), ("detected_at", "ts", "")],
+e.entity("iv", 570, e.below("ev", "bh", "mf", gap=32), 470, "invalidation", [("event_id", "uuid", "PK"), ("hour", "ts", "IX"), ("reason", "text", ""), ("detected_at", "ts", "")],
          caption="append-only")
-e.entity("aj", 1110, 470, 460, "adjustment", [("campaign_id", "bigint", "PK"), ("hour", "ts", "PK"), ("to_version", "int", "PK"), ("delta_micros", "bigint", "")],
+e.entity("aj", 1110, e.below("ev", "bh", "mf", gap=32), 460, "adjustment", [("campaign_id", "bigint", "PK"), ("hour", "ts", "PK"), ("to_version", "int", "PK"), ("delta_micros", "bigint", "")],
          caption="what invoicing applies")
-e.rel("bh", "mf", "N", "1", src="r:0.8", dst="l:0.5", label="")
-e.rel("iv", "ev", "N", "1", src="l:0.25", dst="b:0.87", via=[(439, 530)], label="")
+e.rel("bh", "mf", "N", "1", src="r:@manifest_id", dst="l:@manifest_id", via="elbow")
+e.rel("iv", "ev", "N", "1", src="l:@event_id", dst="r:@event_id", via="elbow")
 e.rel("aj", "bh", "N", "1", src="t:0.3", dst="b:0.6", label="")
+e.legend()
 e.save(OUT / "erd-physical.svg", order=["ev", "bh", "mf", "lm", "iv", "aj"])
 
 

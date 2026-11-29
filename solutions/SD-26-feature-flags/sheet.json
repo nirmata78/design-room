@@ -1,0 +1,202 @@
+{
+  "_doc": "The one-page recap sheet (kit/sheet.py, ref_solution.py sheet SD-26): what to re-read the evening before. Short forms of chapters 1-4; the picture is video/svg/recap.svg. <b>, <i>, <code>, <br> allowed.",
+  "id": "SD-26",
+  "title": "Feature flags & config delivery",
+  "level": "Staff L6/L7",
+  "thesis": "A flag system is a production-change system whose failure mode is a company-wide outage: evaluate in process, deliver on a path that cannot break the caller, treat every change like a deploy, with a kill faster than all of it.",
+  "scale": [
+    [
+      "5,000 · 12 k",
+      "flags · changes a month"
+    ],
+    [
+      "10,000 · 3",
+      "service instances · regions"
+    ],
+    [
+      "100 M · 30 M",
+      "mobile installs · daily active"
+    ],
+    [
+      "7 years",
+      "every change and approval kept"
+    ],
+    [
+      "200 M/s · 50 k/s",
+      "checks at peak · phone fetches in a push"
+    ]
+  ],
+  "fr": [
+    [
+      "FR1 Evaluate",
+      "flag(key, user, default) in process: rules, segments, percentages"
+    ],
+    [
+      "FR2 Deliver",
+      "every change to every server and phone, within its class's SLO"
+    ],
+    [
+      "FR3 Change",
+      "edit, approve, roll out by percentage, schedule, kill"
+    ],
+    [
+      "FR4 Audit, explain",
+      "who changed what and why; which version an instance runs; why a user got a variant"
+    ]
+  ],
+  "out": "experiment statistics, secrets, code deploys, the exposure analytics pipeline.",
+  "nfr": [
+    [
+      "~1 µs",
+      "per check, no network, at 200 M/s"
+    ],
+    [
+      "≤ 5 s",
+      "a kill switch on 99 % of servers"
+    ],
+    [
+      "≤ 10 s",
+      "any change on servers; ≤ 5 min on phones in use"
+    ],
+    [
+      "0",
+      "starts blocked by a flag-system outage"
+    ],
+    [
+      "audited",
+      "every change; high-risk ones approved by a second person"
+    ]
+  ],
+  "estimates": [
+    [
+      "200 M/s",
+      "10,000 instances × 20,000 checks/s",
+      "no call per check: evaluate in process"
+    ],
+    [
+      "2 % of a core",
+      "20,000/s × ~1 µs per instance",
+      "cheap if the ruleset is immutable, lock-free"
+    ],
+    [
+      "300 KB",
+      "~300 flags per service × ~1 KB (5 MB in all)",
+      "ship a ruleset per service"
+    ],
+    [
+      "600 MB/s",
+      "full poll every 5 s: 10,000 × 300 KB ÷ 5 s",
+      "polling fast enough for a kill is waste"
+    ],
+    [
+      "4 GB/day",
+      "pushed delta: ~1 KB × 10,000 × 400 changes",
+      "13,000× less; a kill in ~2 s"
+    ],
+    [
+      "50,000/s",
+      "phones: 10 % of 30 M in one minute after a push",
+      "one cacheable object per app version, at the edge"
+    ],
+    [
+      "10,000 / bucket",
+      "100 M users ÷ 10,000 buckets",
+      "0.01 % steps; a stable hash"
+    ]
+  ],
+  "api": [
+    [
+      "flag(key, user, default)",
+      "the variant, in process, ~1 µs",
+      "FR1"
+    ],
+    [
+      "GET /v1/stream?env=&service=",
+      "Last-Event-ID: 812 → SSE events id 813…, versioned patches",
+      "FR2"
+    ],
+    [
+      "PUT /v1/flags/{key}/envs/{env}",
+      "If-Match version; rules, rollout plan, reason → 202, a proposal",
+      "FR3"
+    ],
+    [
+      "POST /v1/flags/{key}/kill",
+      "env, reason, incident → 200, the new version, already live",
+      "FR3"
+    ],
+    [
+      "GET /v1/snapshots/{env}/{service}/latest",
+      "a signed ruleset and its version",
+      "FR2"
+    ],
+    [
+      "GET /v1/explain?flag=&user=",
+      "the variant and the rule that chose it",
+      "FR4"
+    ]
+  ],
+  "view": "recap",
+  "v1": "Product services call an in-process SDK that polls the flag service every 30 s; flags live in PostgreSQL.",
+  "challenges": [
+    [
+      "new checkout, refresh, old checkout",
+      "a random draw per request flips users",
+      "<b>deterministic bucketing</b>: hash(salt + user) mod 10,000; a ramp only adds buckets",
+      "V1"
+    ],
+    [
+      "turn it off, now",
+      "a 30 s poll: six times the kill budget",
+      "<b>versioned delta stream</b> via a relay tier; apply n after n − 1",
+      "V2"
+    ],
+    [
+      "the flag system is down, and you deploy",
+      "starts wait on the control plane",
+      "<b>static stability</b>: signed snapshot, then disk, then defaults; 200 ms cap",
+      "V3"
+    ],
+    [
+      "a hundred million phones",
+      "50 k fetches/s; user lists can't ship",
+      "<b>client rulesets</b> per app version behind a CDN; silent push to refresh",
+      "V4"
+    ],
+    [
+      "the change was the outage",
+      "one edit, every region, at once",
+      "<b>guarded, staged rollout</b>: approval by risk, 1 → 100 %, SLO guard reverts",
+      "V5"
+    ],
+    [
+      "stale for forty minutes, and green",
+      "the flag service's health says nothing",
+      "<b>per-instance version + age</b>, source and defaults served, by zone",
+      "V5"
+    ]
+  ],
+  "back": {
+    "component": "recap-sdk",
+    "component_title": "flag SDK",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Evaluation (FR1): in process, deterministic",
+        "variant = flag(\"new-checkout\", user, default=false)\nbucket  = hash(flag.salt + user.key) mod 10,000\non if bucket < rule.rollout_bp   # 10 % = 1,000"
+      ],
+      [
+        "Delivery (FR2): a versioned delta stream",
+        "GET /v1/stream?env=prod&service=checkout\nLast-Event-ID: 812\n→ id: 813  event: patch\n  data: {\"flag\": \"new-checkout\", \"v\": 15, \"state\": \"killed\"}\napply 813 only after 812; on a gap, reconnect and resume"
+      ],
+      [
+        "Change and kill (FR3)",
+        "PUT  /v1/flags/{key}/envs/{env}  If-Match: v14 → 202, a proposal\nPOST /v1/flags/{key}/kill  {env, reason, incident}\n  → 200, the new version, already live"
+      ],
+      [
+        "Start-up, never blocked (static stability)",
+        "stream (≤ 200 ms) → signed snapshot → last-known-good file\n  → compiled defaults; serve, keep trying in the background"
+      ]
+    ]
+  }
+}

@@ -69,9 +69,9 @@ And the rule I'll keep for the whole round: the bill is the product. The dashboa
 - ****6 months**** — of raw events kept: ~150 trillion
 - ****30 M/s**** — evening peak; one ad at 2 M/s
 
-Every number later in this video starts from one of these three, and I'll say which.
+Size for the peak, not the average: 30 M/s, and one ad at 2 M/s.
 
-The interviewer gives me the scale, and I write it down first. Twenty-five trillion impressions and two hundred and fifty billion clicks a month. A one percent click-through rate. Raw events are kept six months, about a hundred and fifty trillion of them. And the peak: thirty million events a second in the evening, three times the average. Inside it, one prime-time ad during a sports break takes two million impressions a second on its own. Every number I use later starts from one of these three, and I'll say which.
+The interviewer gives me the scale, and I write it down first. Twenty-five trillion impressions and two hundred and fifty billion clicks a month. A one percent click-through rate. Raw events are kept six months, about a hundred and fifty trillion of them. And the peak: thirty million events a second in the evening, three times the average. Inside it, one prime-time ad during a sports break takes two million impressions a second on its own. So I size for the evening peak, not the average: thirty million a second, and one ad at two million.
 
 How fresh does the dashboard have to be, and the bill?
 
@@ -964,7 +964,7 @@ Where is the line? From chapter two, our average is ten million events a second.
 
 *The final design, the trade-offs, and what comes next*
 
-The recap. One picture with the mechanisms on it, the stack against its rivals, and the mistakes that cost most.
+The recap. The final picture with the mechanisms on it, the inside of the two jobs, the stack against its rivals, and the mistakes that cost most.
 
 #### V3Where each mechanism ended up
 
@@ -973,6 +973,22 @@ The recap. One picture with the mechanisms on it, the stack against its rivals, 
 ![The final design with its mechanisms](video/svg/recap.svg)
 
 Version three, the final design: the same picture as version one, with three boxes more. The collector keeps the ID the SDK minted; it never makes one up. The mechanisms go back on the rest, one at a time. The live aggregator runs dedup, event time and two-stage sums. The live store replaces by version. It never increments. The billing job runs the same code at the close, over a pinned snapshot, with the reconciler inside it. The billing tables hold versions, so a correction is a new row and an adjustment, never an edit. And the reporting API always says provisional or final.
+
+#### Where the live numbers are made
+
+<sub>Recap · inside the live aggregator</sub>
+
+![C4 component view of the live aggregator, with the mechanism each component carries](video/svg/recap-stream.svg)
+
+One level down, inside the live aggregator. The same components, each with the mechanism it ended up carrying. The time assigner counts by event time, with watermarks. The deduplicator drops a repeated event ID. The combiner sums in two stages, so one hot ad never sits on one thread. The window counter fires early, then final. The store sink replaces a minute by version, never increments it. And the checkpoints keep state and offsets together, so a restart counts nothing twice.
+
+#### Where the bill is made
+
+<sub>Recap · inside the billing job</sub>
+
+![C4 component view of the billing job, with the mechanism each component carries](video/svg/recap-billing.svg)
+
+And inside the billing job, which makes the bill. The hour closer waits out the late data before an hour is billed. The writer commits a correction as a new version. The adjuster bills the difference, never edits an invoice. And the reconciler compares live against final, every hour.
 
 #### The stack, against its rivals
 

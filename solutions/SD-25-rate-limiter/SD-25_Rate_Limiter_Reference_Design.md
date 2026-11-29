@@ -70,9 +70,9 @@ And the rule I keep all round: the limiter sits on every request, so its own ava
 - ****2 M · 30 days**** — limit keys · decisions kept
 - ****3 M/s**** — at the top of the hour; one customer at 100 k/s
 
-Every number later in this video starts from one of these, and I'll say which.
+Size for the peak, not the average: 3 M/s, and one key at 100 k/s.
 
-The interviewer gives me the scale, and I write it down first. A million requests a second on average. That's two point six trillion a month. Spread over five hundred API servers in three regions. Two million limit keys: a hundred thousand customers, times about twenty endpoints each. And thirty days of decisions kept, so support can answer questions about last week. And the peak: three million a second at the top of every hour, when customers' batch jobs start. Inside it, one customer alone sends a hundred thousand a second. Every number I use later starts from one of these, and I'll say which.
+The interviewer gives me the scale, and I write it down first. A million requests a second on average. That's two point six trillion a month. Spread over five hundred API servers in three regions. Two million limit keys: a hundred thousand customers, times about twenty endpoints each. And thirty days of decisions kept, so support can answer questions about last week. And the peak: three million a second at the top of every hour, when customers' batch jobs start. Inside it, one customer alone sends a hundred thousand a second. So I size for the peak, not the average: three million a second, and one key at a hundred thousand.
 
 What exactly is a limit keyed by?
 
@@ -187,7 +187,7 @@ Numbers next. Each starts from the scale line, and each ends in a constraint on 
 | Per server | peak, fleet | 3 M/s ÷ 500 = **6,000/s**; × 2 µs = 1.2 % of a core | in process is cheap; a sharded map, no global lock |
 | Central store | peak | 3 M scripts/s ÷ ~100 k per shard ≈ **30 primaries** | feasible, but a dependency on every request |
 
-Traffic, from the average. A million a second over two point six million seconds is two point six trillion a month, and three times the average at the top of the hour: three million a second. Every one of them needs a decision, so the decision has to be cheap: in memory, in microseconds. Per server, three million over five hundred is six thousand a second. At about two microseconds a decision, that's just over one percent of a core. Doing it in process is cheap, as long as the map is sharded and there's no global lock. And if instead every request ran a script in a central store: three million scripts a second, at roughly a hundred thousand per shard, is about thirty primaries. Feasible. But it puts a network hop and a dependency on every API call. Keep that number; challenge two prices it.
+Traffic, from the average. A million a second over two point six million seconds is two point six trillion a month, and three times the average at the top of the hour: three million a second. Every one of them needs a decision, so the decision has to be cheap: in memory, in microseconds. Per server, three million over five hundred is six thousand a second. At about two microseconds a decision, that's just over one percent of a core. Doing it in process is cheap, as long as the map is sharded and there's no global lock. And if instead every request ran a script in a central store: three million scripts a second, at roughly a hundred thousand per shard, is about thirty primaries. Feasible. But it puts a network hop and a dependency on every API call. Keep that number; challenge one prices it.
 
 #### Two per server per minute, and one round trip
 
@@ -247,7 +247,7 @@ Retry-After: 7
  "decision_id": "d-7f3c…", "policy": "42:/search@v19"}
 ```
 
-The decision itself is a function call inside the API server: allow, for a customer, an endpoint and a cost, usually one. It returns allowed, what remains, when it resets, and a decision ID. FR1. What the client sees is FR2. Every response carries the limit, what remains and the seconds to reset, not only the rejections, so a well-behaved client slows down before it hits the wall. A rejection is a 429 with Retry-After: seven seconds. Clients are expected to back off with jitter, or the top of the hour becomes a retry storm. And the body carries a decision ID and the policy version. That ID is how support answers 'why was I limited' in challenge six.
+The decision itself is a function call inside the API server: allow, for a customer, an endpoint and a cost, usually one. It returns allowed, what remains, when it resets, and a decision ID. FR1. What the client sees is FR2. Every response carries the limit, what remains and the seconds to reset, not only the rejections, so a well-behaved client slows down before it hits the wall. A rejection is a 429 with Retry-After: seven seconds. Clients are expected to back off with jitter, or the top of the hour becomes a retry storm. And the body carries a decision ID and the policy version. That ID is how support answers 'why was I limited' in challenge four.
 
 #### Three more contracts, each tagged
 
@@ -275,21 +275,21 @@ The physical model, one piece at a time. Tiers, in PostgreSQL. About twenty: a r
 
 ![The lifecycle of one policy version: draft, shadow, canary, enforced, superseded or rolled back](video/svg/state-policy.svg)
 
-And the lifecycle of one policy version, because a limit change can take the API down as surely as a bad deploy. It starts as a draft, validated. In shadow, every server evaluates it beside the enforced version, and logs what it would have done, without doing it. In canary, one percent of servers enforce it for five minutes. Then it's enforced, everywhere. If the canaries' 429 rate doubles, or someone says so, it's rolled back to the previous version, from canary or from enforced. And an enforced version is eventually superseded by the next. Servers keep the last three, so a rollback is a pointer move. Challenge five lives on this diagram.
+And the lifecycle of one policy version, because a limit change can take the API down as surely as a bad deploy. It starts as a draft, validated. In shadow, every server evaluates it beside the enforced version, and logs what it would have done, without doing it. In canary, one percent of servers enforce it for five minutes. Then it's enforced, everywhere. If the canaries' 429 rate doubles, or someone says so, it's rolled back to the previous version, from canary or from enforced. And an enforced version is eventually superseded by the next. Servers keep the last three, so a rollback is a pointer move. Every limit change, a scheduled tier included, goes through this lifecycle.
 
 ## 4 · Design, driven by challenges
 
 *V1 is the C4 container view; every challenge changes it*
 
-The design. I start directly with the container view, version one: the simplest thing that is correct. Then the interviewer breaks it, six times, and each fix is a change to this one picture, or a zoom into one of its boxes.
+The design. I start directly with the container view, version one: the simplest thing that is correct. Then the interviewer breaks it, four times, and each fix is a change to this one picture, or a zoom into one of its boxes.
 
-#### V1The simplest exact limiter: one shared bucket per key
+#### V1The simplest exact limiter: one token bucket per key
 
 <sub>C4 level 2 · containers</sub>
 
 ![V1: the C4 container view, one shared bucket per key](video/svg/v1.svg)
 
-Version one, in the order a request travels. API clients call the API. The API server authenticates the request, and its limiter library makes the decision. By running a script against a shared limit store, Redis, which holds one bucket per customer and endpoint. Admitted requests go on to the backend services. The limits themselves come from a policy service, which every API server watches. Stored as versions in a policy store. And the account team edits them. One shared count per key: exact, and simple.
+Version one, in the order a request travels. API clients call the API. The API server authenticates the request, and its limiter library makes the decision. By running one atomic script against a shared limit store, Redis, which holds a token bucket per customer and endpoint. Admitted requests go on to the backend services. The limits themselves come from a policy service, which every API server watches. Stored as versions in a policy store. And the account team edits them. One shared count per key: exact, and simple.
 
 #### A request, and a limit change
 
@@ -331,39 +331,9 @@ Background: building-blocks course, part 8 §8.2 (conditional writes) and part 1
 
 A hash {tokens, ts} per key, with a TTL. The script reads the shard's clock with TIME, refills, takes and writes in one step. Why: A script runs to completion on the one thread that owns the key. Rejected: Memcached incr. No scripts. DynamoDB conditional writes. Exact, but about 5–10 ms and a paid write per request.
 
-### 4.1 · Challenge 1: 1,000 at 11:59:59, 1,000 at 12:00:00
-
-> [!IMPORTANT]
-> **Coach:** Challenge one is the algorithm. It is the detail that shows whether a candidate has actually thought about windows.
-
-> **Interviewer:** Your counter is per minute. A customer sends a thousand requests at 11:59:59 and a thousand more at 12:00:00. Is that within the limit?
-
-#### Two thousand requests in one second, on a limit of a thousand a minute
-
-<sub>Challenge 1 of 6 · the trace</sub>
-
-| When | What happens |
-|---|---|
-| 11:59:00 | customer 42, limit 1,000 a minute on `/search`: quiet, counter 0 |
-| 11:59:59.0 | 1,000 requests: window 11:59 counts 1,000; all admitted |
-| 12:00:00.0 | a new window: the counter starts at 0; 1,000 more admitted |
-| 12:00:01.0 | 2,000 requests in one second against a backend sized for about 17 a second |
-
-- **Not a corner case.** Batch jobs start on the minute and on the hour. The boundary is exactly where real traffic lands.
-
-The trace. Customer forty-two has a thousand a minute on search, and has been quiet. At eleven fifty-nine fifty-nine it sends a thousand requests. The counter for the eleven fifty-nine window reaches a thousand. All admitted. One second later a new window starts at zero, and a thousand more are admitted. Two thousand in one second, against a backend sized for about seventeen a second. Not a corner case: batch jobs start on the minute, exactly at the boundary.
-
-#### A window resets; a bucket remembers
-
-<sub>Challenge 1 of 6 · the break</sub>
-
-![The same 2,000 requests through a fixed window and through a token bucket](video/svg/boundary.svg)
-
-The same two thousand requests, through two algorithms. The fixed window admits a thousand on each side of the boundary: two thousand in one second. A token bucket with a rate of sixteen point seven a second and a burst of two hundred admits two hundred at eleven fifty-nine fifty-nine, and seventeen one second later. In any interval of t seconds it admits at most b plus r times t.
-
 #### Five algorithms, compared, one picked
 
-<sub>Challenge 1 of 6 · the options</sub>
+<sub>V1 · the algorithm</sub>
 
 | Algorithm | State per key | Bursts | Fails when |
 |---|---|---|---|
@@ -375,43 +345,14 @@ The same two thousand requests, through two algorithms. The fixed window admits 
 
 Rate and burst are two knobs, and customers asked for both.
 
-Five algorithms, compared. A, the fixed window: one counter, and twice the limit at the boundary. We just saw it. B, the sliding-window log: exact, and a timestamp per request, sixteen gigabytes in all. C, the sliding-window counter: a cheap compromise that assumes the last window was even. D, which I pick: the token bucket. Two numbers per key, a burst of up to b, then the rate r. E, the leaky bucket as a queue: it makes every burst wait. That's shaping, not quotas.
+Inside the limit store, which algorithm? Five, compared. A, the fixed window: one counter, and twice the limit at the boundary. A thousand at eleven fifty-nine fifty-nine and a thousand more one second later, and batch jobs start exactly on the minute. B, the sliding-window log: exact, and a timestamp per request, sixteen gigabytes in all. C, the sliding-window counter: a cheap compromise that assumes the last window was even. D, which I pick: the token bucket. Two numbers per key, a burst of up to b, then the rate r. E, the leaky bucket as a queue: it makes every burst wait. That's shaping, not quotas.
 
 > [!TIP]
-> **If asked, I'd say:** Rate and burst are two knobs, and customers burst legitimately. The token bucket gives me both.
-
-#### A token bucket, refilled lazily
-
-<sub>Mechanism · 1 of 5</sub>
-
-- **Protects.** `[S1-bounded-overshoot]` without blocking legitimate bursts
-- **How it works.** Two numbers per key: tokens and the last refill time. On each request, add r × elapsed, capped at b; take the cost if it is there.
-- **Rules out.** The boundary double: at most b + r × t in any t seconds.
-- **Costs.** A burst of b is always allowed; one clock per key must do the refill.
-
-The mechanism, just in time. It protects `[S1-bounded-overshoot]`, without blocking a legitimate burst. Two numbers per key: how many tokens, and when it was last refilled. Nothing runs in the background. On each request, add the rate times the time elapsed, capped at the burst, then take the cost if it's there. It rules out the boundary double. In any t seconds it admits at most b plus r times t. It costs a burst of b, always allowed, so b is a decision. And the refill needs one clock per key.
-
-#### A token bucket, in one script, on the key's shard
-
-<sub>Challenge 1 of 6 · the fix</sub>
-
-![V1: the limit store runs a token bucket](video/svg/v1-fix.svg)
-
-The fix, on the container view. The limit store, marked.
-
-#### A token bucket, in one script, on the key's shard
-
-<sub>Challenge 1 of 6 · the fix</sub>
-
-- **Mechanism.** The bucket is a hash `{tokens, ts}`. One script refills with the shard's clock, compares, takes and writes, and returns allowed, remaining and retry-after.
-- **Covers, and does not.** The boundary burst, and every race on one key. Not the round trip: every request still waits on the store.
-- **Rejected:** **A sliding-window log**: exact, but one timestamp per request: 1,000 per key × 2 M keys × 8 B = 16 GB, and a trim on every check.
-
-One level down: the bucket is a hash with tokens and a timestamp. One script refills it using the shard's own clock, compares, takes and writes, and returns allowed, what remains, and the retry-after. It covers the boundary burst, and any race on one key. It does not cover the round trip: every request still waits on the store. Rejected: the sliding-window log. Exact, but a timestamp per request: sixteen gigabytes, and a trim on every check.
+> **If asked, I'd say:** Rate and burst are two knobs, and customers burst legitimately. The token bucket gives me both, and in any t seconds it admits at most b plus r times t.
 
 #### Refill, compare, take: one step, one clock
 
-<sub>Challenge 1 of 6 · the script, as pseudocode</sub>
+<sub>V1 · the bucket script, as pseudocode</sub>
 
 ```text
 now = shard_time_ms()             # TIME, inside
@@ -426,37 +367,18 @@ PEXPIRE(key, 2 * b / r)
 return ok, floor(tokens), (cost - tokens) / r
 ```
 
-As pseudocode, the key lines marked. Line one: the time comes from the shard, inside the script, not from the caller. Line three: the lazy refill, capped at the burst. Line eight: the write happens in the same script as the read. Why it works: the script runs to completion on the thread that owns the key, so nothing happens between the read and the write. And idle keys expire.
+As pseudocode, the key lines marked. Line one: the time comes from the shard, inside the script, not from the caller. Line three: the lazy refill, capped at the burst. Line eight: the write happens in the same script as the read. Why it works: the script runs to completion on the thread that owns the key, so when two servers want the last token, exactly one gets it. The time is the store's, because five hundred servers have five hundred clocks. Get, compare, then set from the API server would admit both: a real production bug.
 
-> **Interviewer:** Two API servers check the same key at the same microsecond, with one token left.
-
-#### One step on one thread, and one clock per key
-
-<sub>Challenge 1 of 6 · one level deeper</sub>
-
-- **One script, one thread.** The shard runs scripts one at a time: one server gets the token, the other a 429.
-- **The store's clock.** 500 servers have 500 clocks. A server a second fast would mint a second of tokens per call.
-- **Honest limit.** One key is one shard's thread: about 100,000 a second. The hot customer is right at it.
-- **Rejected:** **GET, compare, then SET from the API server**: two servers both read one token and both admit; under load it leaks steadily — a real production bug.
-
-The shard runs scripts one at a time, so exactly one server gets the last token, and the other gets a 429. And the refill uses the store's clock. Five hundred servers have five hundred clocks. If the caller supplied the time, a server running a second fast would mint a second of tokens on every call. The honest limit: one key is one shard's thread, about a hundred thousand operations a second. The hot customer is right at it. Rejected: get, compare, then set, from the API server. Both servers read one token and both admit. A real production bug.
-
-> [!TIP]
-> **If asked, I'd say:** A token bucket per customer and endpoint, refilled lazily. Rate and burst are separate knobs, and the boundary can't double the limit. Check and take are one atomic script on the key's shard, timed by its clock.
+### 4.1 · Challenge 1: Take the round trip off the hot path
 
 > [!IMPORTANT]
-> **Coach:** That fix creates the next question: a round trip on every request, at three million a second.
-
-### 4.2 · Challenge 2: Take the round trip off the hot path
-
-> [!IMPORTANT]
-> **Coach:** Challenge two is the crux of this question. Most answers either keep the shared counter or divide the limit. The grade is for what comes between.
+> **Coach:** Challenge one is the crux of this question. Most answers either keep the shared counter or divide the limit. The grade is for what comes between.
 
 > **Interviewer:** At the top of the hour that's three million scripts a second, and every API call waits on Redis. You have one millisecond. Take the round trip off the hot path. What do you lose?
 
 #### The top of the hour, on V1
 
-<sub>Challenge 2 of 6 · the trace</sub>
+<sub>Challenge 1 of 4 · the trace</sub>
 
 | When | What happens |
 |---|---|
@@ -471,7 +393,7 @@ The trace. At noon the batch jobs start: three million requests a second, three 
 
 #### Every request waits on the limit store
 
-<sub>Challenge 2 of 6 · the break</sub>
+<sub>Challenge 1 of 4 · the break</sub>
 
 ![V1: the limit store is on the path of every request](video/svg/v1-break.svg)
 
@@ -479,7 +401,7 @@ Version one, with the problem marked. The limit store is on every request. That 
 
 #### Where the count lives: five answers, one picked
 
-<sub>Challenge 2 of 6 · the options</sub>
+<sub>Challenge 1 of 4 · the options</sub>
 
 | Approach | Added latency | Over-admission | Fails when |
 |---|---|---|---|
@@ -498,7 +420,7 @@ Five places the count can live. A, a central counter per request: version one. B
 
 #### Leased tokens, sized by demand
 
-<sub>Mechanism · 2 of 5</sub>
+<sub>Mechanism · 1 of 3</sub>
 
 - **Protects.** `[L2-decide-in-1ms]` and `[S2-never-the-outage]`, within `[S1-bounded-overshoot]`
 - **How it works.** Every 100 ms each server reports, per key, what it admitted and was asked. The quota service takes the admitted count out of the key's global bucket and leases the next interval's tokens in proportion to what each server was asked.
@@ -509,7 +431,7 @@ The mechanism: leased tokens, sized by demand. It protects `[L2-decide-in-1ms]` 
 
 #### V2A quota service, off the request path
 
-<sub>Challenge 2 of 6 · the C4 delta</sub>
+<sub>Challenge 1 of 4 · the C4 delta</sub>
 
 ![V2: the quota service added; V1's boxes do not move](video/svg/v2.svg)
 
@@ -522,6 +444,40 @@ Version two. Everything from version one stays exactly where it was. New: a quot
 ![V2 request path: the sync is beside it, not on it](video/svg/flow-v2.svg)
 
 The request path, numbered. One: a client calls the API, and the limiter takes a token from the local bucket. In memory, about two microseconds. Two: admitted, the request goes to the backend. Three: on its own clock, every hundred milliseconds, the server sends what it admitted and was asked, and gets its next lease. Nothing on the request path waits for three.
+
+#### Inside the API server: the limiter's seven components
+
+<sub>C4 level 3 · the API server</sub>
+
+![C4 component view: the limiter library inside the API server](video/svg/comp-api.svg)
+
+Before the fix, one level down: the API server's components. The limiter is a library inside it. A request handler authenticates, asks the limiter, and routes admitted requests to the backend. A policy cache holds the policies it watches, and keeps the last good copy on disk. Local buckets hold tokens and a lease per key, and an exact client runs the store's script for exact-mode keys, with a two-millisecond timeout. A share syncer batches the reports to the quota service, and a fallback watches how old the last sync is. And a decision recorder appends every 429, and a sample of allows, to a log. The next challenges each mark two or three of these boxes.
+
+#### Spend locally, lease by demand
+
+<sub>Challenge 1 of 4 · the fix</sub>
+
+![C4 component zoom: the local buckets and the share syncer](video/svg/share-fix.svg)
+
+The fix, in the API server, where the request handler takes its tokens. The local buckets. And the share syncer.
+
+#### Spend locally, lease by demand
+
+<sub>Challenge 1 of 4 · the fix</sub>
+
+- **Mechanism.** A bucket per key with rate = lease ÷ 100 ms. The sync carries (key, admitted, asked, policy version); lease = available × asked ÷ Σ asked, + 5 %.
+- **Covers, and does not.** Uneven balancing, hot keys, the store's latency. Not a shift faster than 100 ms: a burst of false 429s, measured in challenge four.
+- **Rejected:** **A static split: the limit ÷ 500 servers**: 2 per server per minute; a customer whose traffic lands on 3 servers is throttled at 0.6 % of its quota.
+
+One level down: each key has a local bucket whose rate is its lease divided by the interval. The sync carries, per key, admitted, asked and the policy version. The quota service's lease to a server is the tokens available times that server's asked, over the sum of everyone's asked, plus five percent headroom. It covers uneven load balancing, hot keys, and the store's latency. It doesn't cover a shift in demand faster than a hundred milliseconds. That shows up as a burst of false 429s, which challenge four measures. Rejected: a static split, the limit divided by five hundred. Two per server per minute; a customer on three servers is throttled at zero point six percent.
+
+#### The lease follows the traffic
+
+<sub>Mechanism 1 · as a sequence</sub>
+
+![One key, two servers, two intervals: the lease moves to where the demand is](video/svg/seq-share.svg)
+
+As a sequence: one key with a budget of a thousand per hundred milliseconds, and two servers. Server A admitted seven hundred and was asked seven hundred. Server B, three hundred. The quota service splits the next thousand by what was asked, plus five percent. A gets seven hundred and thirty-five. B gets three hundred and fifteen. Now the traffic moves to B. It's asked seven hundred, has three hundred and fifteen, and three hundred and eighty-five get a 429, although the customer is under its limit. That's the cost, and it lasts one interval. B reports it. A reports its drop. And B's next lease is eight hundred and fifteen. The share followed the demand. No server ever needed to know how the load balancer works.
 
 #### A quota service that leases tokens to where the traffic is
 
@@ -539,45 +495,11 @@ Background: building-blocks course, part 12 §12.3 (distributed enforcement, lea
 
 Shards own keys by consistent hashing. Every 100 ms a server sends per key admitted, asked and the policy version; the shard returns its next lease. Why: It sees every server's demand for a key, so it can split by demand, and it is off the request path. Rejected: Redis as the coordinator. Splitting by demand needs every server's demand per key. Gossip between API servers. No centre, but over-admission is about the rate times the interval, and 500 peers chatter quadratically.
 
-#### Inside the API server: the limiter's seven components
-
-<sub>C4 level 3 · the API server</sub>
-
-![C4 component view: the limiter library inside the API server](video/svg/comp-api.svg)
-
-Before the fix, one level down: the API server's components. The limiter is a library inside it. A request handler authenticates, asks the limiter, and routes admitted requests to the backend. A policy cache holds the policies it watches, and keeps the last good copy on disk. Local buckets hold tokens and a lease per key, and an exact client runs the store's script for exact-mode keys, with a two-millisecond timeout. A share syncer batches the reports to the quota service, and a fallback watches how old the last sync is. And a decision recorder appends every 429, and a sample of allows, to a log. The next challenges each mark two or three of these boxes.
-
-#### Spend locally, lease by demand
-
-<sub>Challenge 2 of 6 · the fix</sub>
-
-![C4 component zoom: the local buckets and the share syncer](video/svg/share-fix.svg)
-
-The fix, in the API server, where the request handler takes its tokens. The local buckets. And the share syncer.
-
-#### Spend locally, lease by demand
-
-<sub>Challenge 2 of 6 · the fix</sub>
-
-- **Mechanism.** A bucket per key with rate = lease ÷ 100 ms. The sync carries (key, admitted, asked, policy version); lease = available × asked ÷ Σ asked, + 5 %.
-- **Covers, and does not.** Uneven balancing, hot keys, the store's latency. Not a shift faster than 100 ms: a burst of false 429s, measured in challenge six.
-- **Rejected:** **A static split: the limit ÷ 500 servers**: 2 per server per minute; a customer whose traffic lands on 3 servers is throttled at 0.6 % of its quota.
-
-One level down: each key has a local bucket whose rate is its lease divided by the interval. The sync carries, per key, admitted, asked and the policy version. The quota service's lease to a server is the tokens available times that server's asked, over the sum of everyone's asked, plus five percent headroom. It covers uneven load balancing, hot keys, and the store's latency. It doesn't cover a shift in demand faster than a hundred milliseconds. That shows up as a burst of false 429s, which challenge six measures. Rejected: a static split, the limit divided by five hundred. Two per server per minute; a customer on three servers is throttled at zero point six percent.
-
-#### The lease follows the traffic
-
-<sub>Mechanism 2 · as a sequence</sub>
-
-![One key, two servers, two intervals: the lease moves to where the demand is](video/svg/seq-share.svg)
-
-As a sequence: one key with a budget of a thousand per hundred milliseconds, and two servers. Server A admitted seven hundred and was asked seven hundred. Server B, three hundred. The quota service splits the next thousand by what was asked, plus five percent. A gets seven hundred and thirty-five. B gets three hundred and fifteen. Now the traffic moves to B. It's asked seven hundred, has three hundred and fifteen, and three hundred and eighty-five get a 429, although the customer is under its limit. That's the cost, and it lasts one interval. B reports it. A reports its drop. And B's next lease is eight hundred and fifteen. The share followed the demand. No server ever needed to know how the load balancer works.
-
 > **Interviewer:** One customer is a tenth of all traffic, and a LB change puts forty percent of it on four servers. And a customer you've never seen sends its first request to every server at once.
 
 #### Shares follow demand; a cold start is bounded
 
-<sub>Challenge 2 of 6 · one level deeper</sub>
+<sub>Challenge 1 of 4 · one level deeper</sub>
 
 - **Uneven balancing.** Four servers asked for 40 %, so they get 40 % of the lease. Nothing assumes even balancing.
 - **The hot customer.** 100 k/s on one key is 500 × 10 = 5,000 updates/s for the quota service, aggregated locally.
@@ -592,16 +514,16 @@ Uneven balancing: the four servers asked for forty percent of the traffic, so th
 > [!IMPORTANT]
 > **Coach:** That fix creates the next question. Every server now depends on the quota service. What if it's gone?
 
-### 4.3 · Challenge 3: The quota service is down
+### 4.2 · Challenge 2: The quota service is down
 
 > [!IMPORTANT]
-> **Coach:** Challenge three is failure. The interviewer said fail open or closed is your call. This is where you defend it.
+> **Coach:** Challenge two is failure. The interviewer said fail open or closed is your call. This is where you defend it.
 
 > **Interviewer:** At 14:02 the quota shard that owns a tenth of your keys stops answering. What does the API do, for those customers, for the next minute?
 
 #### One shard gone, and two wrong defaults
 
-<sub>Challenge 3 of 6 · the trace</sub>
+<sub>Challenge 2 of 4 · the trace</sub>
 
 | When | What happens |
 |---|---|
@@ -616,7 +538,7 @@ The trace. At two minutes past two, quota shard three in us-east loses its prima
 
 #### Inside the API server: who notices the silence?
 
-<sub>Challenge 3 of 6 · the break</sub>
+<sub>Challenge 2 of 4 · the break</sub>
 
 ![C4 component zoom: the share syncer has lost the quota service](video/svg/down-break.svg)
 
@@ -624,7 +546,7 @@ The same component view. The local buckets, the share syncer and the fallback ar
 
 #### Inside the API server: who notices the silence?
 
-<sub>Challenge 3 of 6 · the break</sub>
+<sub>Challenge 2 of 4 · the break</sub>
 
 - **Naive answer.** “Fail open: the limiter must never take the API down.”
 - **Break.** Half right. With no lease and no bound, the one customer the limit exists for goes straight through.
@@ -633,7 +555,7 @@ Fail open: the limiter must never take the API down. It's half right. With no le
 
 #### Static stability, to a bounded floor
 
-<sub>Mechanism · 3 of 5</sub>
+<sub>Mechanism · 2 of 3</sub>
 
 - **Protects.** `[S2-never-the-outage]`, keeping `[S1-bounded-overshoot]` bounded
 - **How it works.** Keep spending the last lease for its lifetime, 10 s. Then fall back to a local floor: 3 × the regional limit ÷ the region's servers. Decided per limit: product limits fail open to the floor, security limits fail closed.
@@ -644,7 +566,7 @@ The mechanism: static stability, to a bounded floor. It protects `[S2-never-the-
 
 #### A lease, then a floor, then the standby
 
-<sub>Mechanism 3 · as a sequence</sub>
+<sub>Mechanism 2 · as a sequence</sub>
 
 ![The quota shard fails: the server keeps its lease, drops to the floor, and resumes on the standby](video/svg/seq-down.svg)
 
@@ -652,7 +574,7 @@ As a sequence. The server syncs. No answer in fifty milliseconds. It keeps spend
 
 #### A fallback that is decided, not defaulted
 
-<sub>Challenge 3 of 6 · the fix</sub>
+<sub>Challenge 2 of 4 · the fix</sub>
 
 ![C4 component zoom: the fallback beside the buckets and the syncer](video/svg/down-fix.svg)
 
@@ -660,17 +582,17 @@ The fix, in the API server. The fallback, marked.
 
 #### A fallback that is decided, not defaulted
 
-<sub>Challenge 3 of 6 · the fix</sub>
+<sub>Challenge 2 of 4 · the fix</sub>
 
 - **Mechanism.** The fallback watches the sync age: under 10 s the lease stands; then a floor of 3 × limit ÷ servers. `on_failure` in the policy picks open-to-floor or closed.
-- **Covers, and does not.** A dead shard, a slow one, a partition from it. Not a wrong policy: that is challenge five.
+- **Covers, and does not.** A dead shard, a slow one, a partition from it. Not a wrong policy: that is the staged rollout of chapter three.
 - **Rejected:** **Fail closed everywhere**: the limiter becomes the single point of failure of the whole API.
 
-One level down: the fallback watches the age of the last sync. Under ten seconds, the lease stands; then the floor. The policy's on-failure field picks open-to-the-floor or closed, chosen by the limit's owner, and tested in a game day. It covers a dead shard, a slow one, and a partition from it. It doesn't cover a wrong policy. That's challenge five. Rejected: fail closed everywhere. It makes the limiter the single point of failure of the whole API.
+One level down: the fallback watches the age of the last sync. Under ten seconds, the lease stands; then the floor. The policy's on-failure field picks open-to-the-floor or closed, chosen by the limit's owner, and tested in a game day. It covers a dead shard, a slow one, and a partition from it. It doesn't cover a wrong policy. That's the staged rollout from chapter three. Rejected: fail closed everywhere. It makes the limiter the single point of failure of the whole API.
 
 #### Exact, leased, floored, or closed: in that order
 
-<sub>Challenge 3 of 6 · the decision, as pseudocode</sub>
+<sub>Challenge 2 of 4 · the decision, as pseudocode</sub>
 
 ```text
 p = policy(key)                # last-known-good
@@ -691,7 +613,7 @@ The whole decision, as pseudocode, key lines marked. Line five: a valid lease is
 
 #### Never block startup on a dependency
 
-<sub>Challenge 3 of 6 · one level deeper</sub>
+<sub>Challenge 2 of 4 · one level deeper</sub>
 
 ![C4 component zoom: the policy cache and its last-known-good copy](video/svg/lkg-fix.svg)
 
@@ -699,7 +621,7 @@ The policy cache is the box in play. The policy cache, marked.
 
 #### Never block startup on a dependency
 
-<sub>Challenge 3 of 6 · one level deeper</sub>
+<sub>Challenge 2 of 4 · one level deeper</sub>
 
 - **Last-known-good on disk.** Every snapshot is written locally with its version; a restart loads it, then watches.
 - **Start conservative.** No leases after a restart: provisional tokens and the floor until the first sync, 100 ms.
@@ -713,16 +635,16 @@ Every policy snapshot is written to local disk with its version. A restarting se
 > [!IMPORTANT]
 > **Coach:** That fix keeps one region standing. The next question: one customer, one quota, three regions.
 
-### 4.4 · Challenge 4: One quota, three regions
+### 4.3 · Challenge 3: One quota, three regions
 
 > [!IMPORTANT]
-> **Coach:** Challenge four is geography. The honest answer has a number in it.
+> **Coach:** Challenge three is geography. The honest answer has a number in it.
 
 > **Interviewer:** A customer's contract says sixty thousand requests a minute, worldwide. Their traffic moves from Europe to the US during the day. How exact can you be?
 
 #### A global contract against two naive answers
 
-<sub>Challenge 4 of 6 · the trace</sub>
+<sub>Challenge 3 of 4 · the trace</sub>
 
 | When | What happens |
 |---|---|
@@ -737,7 +659,7 @@ The trace. Customer seven: a thousand a second worldwide. At eight in the mornin
 
 #### The quota service only knows its own region
 
-<sub>Challenge 4 of 6 · the break</sub>
+<sub>Challenge 3 of 4 · the break</sub>
 
 ![V2: each region's quota service sees only its own demand](video/svg/v2-break.svg)
 
@@ -745,7 +667,7 @@ Version two, with the problem marked. The quota service is regional. It splits t
 
 #### Regional budgets, re-split every 2 s
 
-<sub>Mechanism · 4 of 5</sub>
+<sub>Mechanism · 3 of 3</sub>
 
 - **Protects.** `[S1-bounded-overshoot]` globally, and `[S3-no-false-limits]`
 - **How it works.** Each region's quota service holds a budget: the global limit × its share of global demand. Every 2 s the regions exchange admitted and asked per global key and re-split. Servers still lease from their own region.
@@ -756,7 +678,7 @@ The mechanism: regional budgets, re-split every two seconds. The same idea one l
 
 #### V3The regions' quota services talk to each other
 
-<sub>Challenge 4 of 6 · the C4 delta</sub>
+<sub>Challenge 3 of 4 · the C4 delta</sub>
 
 ![V3: regional quota services exchange totals every 2 s](video/svg/v3.svg)
 
@@ -764,7 +686,7 @@ This one changes the container view, so it's version three. Version two, carried
 
 #### Three regions re-split one budget
 
-<sub>Mechanism 4 · as a sequence</sub>
+<sub>Mechanism 3 · as a sequence</sub>
 
 ![Three quota services exchange totals and re-split one global budget](video/svg/seq-regions.svg)
 
@@ -774,143 +696,31 @@ As a sequence, between the three regions' quota services. Every two seconds, Eur
 
 #### A partition makes it stricter, not looser
 
-<sub>Challenge 4 of 6 · one level deeper</sub>
+<sub>Challenge 3 of 4 · one level deeper</sub>
 
 - **Each region keeps its last budget.** The budgets still sum to the global limit, so nobody over-admits.
 - **A silent peer's budget is not taken.** Budgets are leased for 30 s and renewed; a region never spends one it cannot see renewed.
 - **Honest limit.** A region whose demand grows during the partition is held to its last budget: false 429s, measured.
 - **Rejected:** **One global counter in one region**: a 70–150 ms round trip per decision from the other two regions: a hundred times the budget.
 
-Each region keeps its last budget. They still add up to the global limit, so a partition makes the limit stricter, never looser. And no region takes a silent peer's share. Budgets are leased for thirty seconds and renewed; a peer that can't be heard keeps its budget until it expires on both sides, and then both fall to their contracted regional weight. The honest limit: a region whose demand grows during the partition is held to its last budget. Those are false 429s, and challenge six counts them. Rejected: one global counter in one region: a hundred times the budget for the other two. I'd write global within two seconds and five percent into the contract.
+Each region keeps its last budget. They still add up to the global limit, so a partition makes the limit stricter, never looser. And no region takes a silent peer's share. Budgets are leased for thirty seconds and renewed; a peer that can't be heard keeps its budget until it expires on both sides, and then both fall to their contracted regional weight. The honest limit: a region whose demand grows during the partition is held to its last budget. Those are false 429s, and challenge four counts them. Rejected: one global counter in one region: a hundred times the budget for the other two. I'd write global within two seconds and five percent into the contract.
 
 > [!TIP]
 > **If asked, I'd say:** Exact across regions costs a cross-region round trip per decision, so I don't promise it. Each region holds a budget proportional to its share of global demand, re-split every two seconds. A partition freezes the split: stricter, never looser.
 
 > [!IMPORTANT]
-> **Coach:** That fix makes the limits right in space. The next question changes them in time.
+> **Coach:** That fix makes the limits right in space. The last question: every part can now be right. How would you know when a customer was limited wrongly?
 
-### 4.5 · Challenge 5: 10× burst for 30 seconds, every hour
-
-> [!IMPORTANT]
-> **Coach:** Challenge five is the curveball. It tests whether the algorithm can express real policy, and whether the candidate pushes back on special cases.
-
-> **Interviewer:** A large customer's batch job runs at the top of every hour. They need ten times their rate for the first thirty seconds. Can your design express that?
-
-#### A batch job against a flat bucket
-
-<sub>Challenge 5 of 6 · the trace</sub>
-
-| When | What happens |
-|---|---|
-| tier | customer 9: 100/s, burst 200 |
-| 13:00:00 | the job fires: 1,000/s for 30 s, 30,000 requests |
-| 13:00:30 | 200 + 100 × 30 = 3,200 admitted; 26,800 get 429 |
-| 13:05 | their ticket: “your limiter breaks our nightly reconciliation, every hour” |
-
-- **And it is not one customer.** About 200 customers have hourly jobs: they are the 3 M/s peak in the scale line.
-
-The trace. Customer nine has a hundred a second with a burst of two hundred. At one o'clock their job fires: a thousand a second for thirty seconds. Thirty thousand requests. The bucket admits its burst plus thirty seconds of refill: three thousand two hundred. Twenty-six thousand eight hundred get a 429. And a ticket: your limiter breaks our job, every hour. It isn't one customer. About two hundred have hourly jobs. They're the three-million-a-second peak in the scale line.
-
-#### A policy is a rate and a burst, with no time in it
-
-<sub>Challenge 5 of 6 · the break</sub>
-
-![V3: the policy service has no notion of time](video/svg/pol-break.svg)
-
-Version three, with the problem marked. The policy service stores a rate and a burst. There's no way to say 'ten times, for thirty seconds, every hour', so the naive answer is a hand edit at one minute to one, and someone undoing it at one past.
-
-#### Scheduled, versioned, staged policy
-
-<sub>Mechanism · 5 of 5</sub>
-
-- **Protects.** `[L1-change-in-10s]` and `[S1-bounded-overshoot]`
-- **How it works.** A tier carries time windows: a cron, a duration and a multiplier. Every bucket computes its rate from the active window. A change is a new version that goes shadow → canary → enforced.
-- **Rules out.** Hand edits at 12:59; a code path per customer; a bad change everywhere at once.
-- **Costs.** A window check on every refill; minutes to roll out; the hour's peak must be paid for.
-
-The mechanism: scheduled, versioned, staged policy. It protects `[L1-change-in-10s]`, and `[S1-bounded-overshoot]` at the top of every hour. A tier carries time windows: a cron, a duration and a multiplier. Every bucket, local and global, computes its rate from the window active now. And a change is a new version that goes through shadow, canary and enforced. It rules out hand edits at one minute to the hour, a code path per customer, and a bad change reaching every server at once. It costs a window check on every refill, minutes to roll out, and the top of the hour's peak has to be paid for by someone.
-
-#### Bursts as a tier, not an exception
-
-<sub>Challenge 5 of 6 · the fix</sub>
-
-![V3: the policy service and its store carry scheduled tiers](video/svg/pol-fix.svg)
-
-The fix, on the container view. The policy service. And its store.
-
-#### Bursts as a tier, not an exception
-
-<sub>Challenge 5 of 6 · the fix</sub>
-
-- **Mechanism.** A tier “batch-hourly”: rate × 10 from :00:00 to :00:30, with an owner and an expiry. The quota service and every bucket evaluate the same version, so leases follow.
-- **Covers, and does not.** Any scheduled burst, sold and capacity-planned. Not the backend's own limit: 200 jobs at :00 is the 3 M/s peak.
-- **Rejected:** **Hand-edited per-customer exceptions**: no owner, no expiry, no staged rollout; two hundred of them and every top of the hour is a capacity incident.
-
-One level down: a tier called batch-hourly, ten times the rate for the first thirty seconds of the hour, with an owner and an expiry. Every bucket and the quota service evaluate the same version, so leases grow at one o'clock by themselves. It covers any scheduled burst, sold and capacity-planned. It doesn't make the backend absorb two hundred jobs at once: that's the three-million peak, and the tier is sold against it. Rejected: hand-edited per-customer exceptions. No owner, no expiry, no staged rollout. Two hundred of them, and every top of the hour is a capacity incident.
-
-#### The rate depends on the time; nothing else changes
-
-<sub>Challenge 5 of 6 · the schedule, as pseudocode</sub>
-
-```text
-def rate(p, t):
-    for w in p.tier.windows:     # cron, 30 s, x10
-        if w.active(t):
-            return p.rate * w.mult
-    return p.rate
-
-r = rate(p, now)
-tokens = min(cap(p, now),
-             tokens + (now - ts) * r)
-```
-
-As pseudocode, key lines marked. Line three: a window is active by the time now, from a cron and a duration. Line seven: the rate for this refill. Line eight: the same lazy refill as challenge one, with a rate and a cap that depend on the time. Why it works: the bucket was always a function of the policy and the time; a schedule makes the policy one too.
-
-> **Interviewer:** Two hundred more customers want the same. And one Friday an edit with a typo sets every limit in a tier to zero.
-
-#### A limit change is a deploy: validate, shadow, canary, roll back
-
-<sub>Challenge 5 of 6 · one level deeper</sub>
-
-- **Validate.** A cut of more than 50 %, or a change to over 1,000 customers, needs a second approver.
-- **Shadow.** Evaluated beside the enforced version and logged: “would have rejected 41 % of requests”.
-- **Canary.** 1 % of servers for 5 min; rolled back by itself if their 429 rate doubles.
-- **Roll back.** Servers keep the last 3 versions: back to the previous one everywhere in under 10 s.
-
-The typo is the more important half. A limit change is a deploy, and it goes through the lifecycle from chapter three. Validate: a cut of more than half, or a change touching more than a thousand customers, needs a second approver. Shadow: every server evaluates the new version beside the enforced one and logs the difference. 'This would have rejected forty-one percent of requests' is caught before anyone is rejected. Canary: one percent of servers for five minutes, rolled back by itself if their 429 rate doubles. And roll back: servers keep the last three versions, so going back is a pointer move, everywhere in under ten seconds. That's `[L1-change-in-10s]`, used in the other direction.
-
-#### Policies as versioned configuration, watched by every server
-
-<sub>Technology · policy service</sub>
-
-- **How it is built.** Each change is a new row `(customer, endpoint, version)` with an owner and an expiry, streamed to servers, which keep it on disk as last-known-good.
-
-| Option | Why it is chosen, or why not |
-|---|---|
-| **A Go service over PostgreSQL, pushed over a gRPC stream** | A limit change is a production change: versions, an audit trail and a staged rollout come from a relational store, and a stream gets it to 500 servers in seconds. |
-| etcd as the policy store | Watch is right, but millions of rows and the audit queries are not what it is for. |
-| A config file polled from object storage | Minutes to propagate, and no shadow or canary step. |
-
-Background: building-blocks course, part 4 §4.6 (configuration distribution) and part 13 §13.7 (static stability)
-
-Each change is a new row (customer, endpoint, version) with an owner and an expiry, streamed to servers, which keep it on disk as last-known-good. Why: A limit change is a production change. Rejected: etcd as the policy store. Watch is right, but millions of rows and the audit queries are not what it is for. A config file polled from object storage. Minutes to propagate, and no shadow or canary step.
-
-> [!TIP]
-> **If asked, I'd say:** Yes. A tier carries time windows, evaluated identically by every bucket and the quota service. I'd sell it as a tier with an owner and an expiry, against planned capacity, not as an exception. And every limit change is a deploy: validated, shadowed, canaried, and rolled back in seconds.
+### 4.4 · Challenge 4: “You limited us while we were under”
 
 > [!IMPORTANT]
-> **Coach:** That fix creates the last question. Every part can now be right. How would you know when a customer was limited wrongly?
-
-### 4.6 · Challenge 6: “You limited us while we were under”
-
-> [!IMPORTANT]
-> **Coach:** Challenge six is observability. In this question it is about a wrong decision, not a down server.
+> **Coach:** Challenge four, the last, is observability. In this question it is about a wrong decision, not a down server.
 
 > **Interviewer:** A top customer says you rejected them last Tuesday from two to twenty past, while they were under their limit. What do you look at, and how would you have known first?
 
 #### Twenty minutes of wrong 429s, all dashboards green
 
-<sub>Challenge 6 of 6 · the trace</sub>
+<sub>Challenge 4 of 4 · the trace</sub>
 
 | When | What happens |
 |---|---|
@@ -925,7 +735,7 @@ The trace. Tuesday at two minutes to two, a LB change moves sixty percent of cus
 
 #### V4Every decision that matters, recorded and queryable
 
-<sub>Challenge 6 of 6 · the C4 delta</sub>
+<sub>Challenge 4 of 4 · the C4 delta</sub>
 
 ![V4: the decision log and the decision store](video/svg/v4.svg)
 
@@ -933,7 +743,7 @@ This changes the container view: version four. Version three, carried, with two 
 
 #### Record the decision, with everything that made it
 
-<sub>Challenge 6 of 6 · the fix</sub>
+<sub>Challenge 4 of 4 · the fix</sub>
 
 ![C4 component zoom: the decision recorder](video/svg/obs-fix.svg)
 
@@ -941,7 +751,7 @@ The fix, inside the API server. The decision recorder.
 
 #### Record the decision, with everything that made it
 
-<sub>Challenge 6 of 6 · the fix</sub>
+<sub>Challenge 4 of 4 · the fix</sub>
 
 - **Mechanism.** Per 429: decision ID, key, server, policy version, mode, lease, local tokens, sync age, global admitted at the last sync. Fire-and-forget; drops are counted.
 - **Covers, and does not.** Any 429 explained from its ID, in minutes. Not the allows in full: a 1 % sample is enough for rates.
@@ -951,7 +761,7 @@ One level down: for every 429 it records the decision ID sent to the client, the
 
 #### Three signals about decisions, not machines
 
-<sub>Challenge 6 of 6 · the fix, one level down</sub>
+<sub>Challenge 4 of 4 · the fix, one level down</sub>
 
 - **False-limit rate.** 429s on keys whose global admitted rate that minute was under 95 % of the limit. SLO: under 0.1 % per customer per day.
 - **Latency and sync age.** Decision p99 under 1 ms; sync age p99 under 300 ms; share of servers on the floor.
@@ -962,7 +772,7 @@ One level down, three signals, about decisions rather than machines. The false-l
 
 #### Symptoms in pairs: what each one means
 
-<sub>Challenge 6 of 6 · reading the signals</sub>
+<sub>Challenge 4 of 4 · reading the signals</sub>
 
 | Symptom | Paired with | Means |
 |---|---|---|
@@ -970,9 +780,9 @@ One level down, three signals, about decisions rather than machines. The false-l
 | False limits up | sync age up | the quota service is slow |
 | 429s up | global admitted at the limit | a real overage: correct |
 | Over-admission above 5 % | many new keys | cold starts, or headroom too large |
-| Servers on the floor | sync errors to one shard | a quota shard is down: challenge three |
+| Servers on the floor | sync errors to one shard | a quota shard is down: challenge two |
 
-Read symptoms in pairs; a number alone is not a diagnosis. False limits up, sync age normal: demand moved faster than the interval. A balancer change. Our case. False limits up, sync age up: the quota service is slow. 429s up while the global count is at the limit: a real overage. The limiter is doing its job. Over-admission above five percent with many new keys: cold starts, or too much headroom. Servers on the floor, with sync errors to one shard: that shard is down, challenge three.
+Read symptoms in pairs; a number alone is not a diagnosis. False limits up, sync age normal: demand moved faster than the interval. A balancer change. Our case. False limits up, sync age up: the quota service is slow. 429s up while the global count is at the limit: a real overage. The limiter is doing its job. Over-admission above five percent with many new keys: cold starts, or too much headroom. Servers on the floor, with sync errors to one shard: that shard is down, challenge two.
 
 #### Every 429 kept, one allow in a hundred, queryable in seconds
 
@@ -994,7 +804,7 @@ The library appends without waiting; ClickHouse loads decision by day, ordered b
 
 #### Check the checker
 
-<sub>Challenge 6 of 6 · one level deeper</sub>
+<sub>Challenge 4 of 4 · one level deeper</sub>
 
 - **Counters reconcile the log.** Each server counts its 429s per minute as a metric; the log's count must match within 0.1 %, or it pages.
 - **A canary customer.** A synthetic key sends 90 % of its limit from every region; any 429 to it pages.
@@ -1016,13 +826,13 @@ Before the recap: a much smaller design is correct at a smaller scale, and I sho
 
 ![The alternate: every request runs one script on one Redis](video/svg/alt.svg)
 
-The alternate path: no quota service, no policy service, no decision store. One Redis, marked alternate. Each request runs challenge one's script on one primary, with a replica.
+The alternate path: no quota service, no policy service, no decision store. One Redis, marked alternate. Each request runs version one's script on one primary, with a replica.
 
 #### One Redis, one script, a config file
 
 <sub>Alternate path</sub>
 
-- **How it works.** Each request runs challenge one's token-bucket script on one Redis primary with a replica; limits come from a config file deployed with the API.
+- **How it works.** Each request runs version one's token-bucket script on one Redis primary with a replica; limits come from a config file deployed with the API.
 - **What it gives up.** A round trip on every request; Redis on the critical path, so it must fail open; a hot key on one thread; no global scope.
 
 Limits come from a config file deployed with the API. It's exact, and it's version one with the right algorithm. What it gives up, precisely: a round trip on every request. Redis on the critical path, so it must fail open, explicitly. A hot customer on one thread. And no global scope across regions.
@@ -1036,7 +846,7 @@ Where is the line? One shard runs about a hundred thousand scripts a second. We 
 
 *The final design, the trade-offs, and what comes next*
 
-The recap. One picture with the mechanisms on it, the stack against its rivals, and the mistakes that cost most.
+The recap. The final picture with the mechanisms on it, the inside of the API server, the stack against its rivals, and the mistakes that cost most.
 
 #### V4Where each mechanism ended up
 
@@ -1045,6 +855,14 @@ The recap. One picture with the mechanisms on it, the stack against its rivals, 
 ![The final design with its mechanisms](video/svg/recap.svg)
 
 Version four, the final design: the same picture as version one, with four boxes more. The mechanisms go on it one at a time. The API server decides in memory: a leased token bucket, and a floor when the lease is old. The limit store holds only the exact keys, one atomic script each. The quota service leases each key's budget by demand, every hundred milliseconds. The regions re-split global budgets every two seconds. The policy service ships every limit change as a staged version. And the decision store turns every 429 into an answer, and into a false-limit rate.
+
+#### Where every decision is made
+
+<sub>Recap · inside the API server</sub>
+
+![C4 component view of the API server, with the mechanism each component carries](video/svg/recap-api.svg)
+
+One level down, inside the API server, where every decision is made. The same seven components, each with what it ended up doing. The request handler answers every request with the limit headers, and a 429 with Retry-After. The policy cache keeps the last good policies on disk, so a server starts even when the policy service is down. The local buckets decide in memory, in about two microseconds, spending a lease. The exact client runs one atomic script, only for the few exact keys. The share syncer asks for leases in proportion to demand, every hundred milliseconds. The fallback spends the last lease when the sync goes quiet, then drops to a floor. Static stability. And the decision recorder gives every 429 a decision ID, so 'why was I limited?' has an answer.
 
 #### The stack, against its rivals
 
@@ -1088,14 +906,14 @@ The stack on one slide, as I would leave it on the whiteboard. Limiter library: 
 
 | Follow-up question | Where this video answers it |
 |---|---|
-| Billing wants the limiter's counts | no: metering reads the request logs, exactly |
+| 10× for 30 s at the top of every hour | a scheduled tier: versioned, shadowed, canaried |
 | An export costs 50 times a search | a cost per endpoint; take(cost), same bucket |
 | A slow backend needs concurrency limits | an in-flight count per key (part 12.4) |
 | All within quota, and the backend melts | shedding by criticality (part 12.5) |
 | Build or buy? | a gateway's limiter is V1; build leases for 1 ms |
 | What would you ship in week one? | local buckets, static share, shadow mode, 429s logged |
 
-The follow-up questions an interviewer asks next, and where I'd start. Billing wants the limiter's counts: no. Metering reads the request logs, exactly. The limiter is allowed to be five percent off. An export costs fifty times a search: a cost per endpoint in the policy, taken from the same bucket. A slow backend needs concurrency limits: an in-flight count per key, released on completion. A different limiter. Everyone is within quota and the backend still melts: that's load shedding by criticality, not quotas. Build or buy: a gateway's global rate-limit service is version one. I'd build the lease layer only for a one-millisecond budget or global scope. And week one, at the manager layer: in-process buckets with a conservative static share, in shadow mode, with every 429 logged. Leases in week four, global scope when a contract asks for it.
+The follow-up questions an interviewer asks next, and where I'd start. A customer needs ten times its rate for the first thirty seconds of every hour: a tier with a time window, evaluated by every bucket and the quota service, and rolled out like any limit change: shadow, canary, enforce. An export costs fifty times a search: a cost per endpoint in the policy, taken from the same bucket. A slow backend needs concurrency limits: an in-flight count per key, released on completion. A different limiter. Everyone is within quota and the backend still melts: that's load shedding by criticality, not quotas. Build or buy: a gateway's global rate-limit service is version one. I'd build the lease layer only for a one-millisecond budget or global scope. And week one, at the manager layer: in-process buckets with a conservative static share, in shadow mode, with every 429 logged. Leases in week four, global scope when a contract asks for it.
 
 > [!TIP]
 > **If asked, I'd say:** A rate limiter sits on every request, so its availability and latency matter more than its accuracy. Decide in memory, lease the budget to where the traffic lands, and know exactly how wrong you can be.

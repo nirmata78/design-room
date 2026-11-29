@@ -40,11 +40,11 @@ S(plain("Requirements · the scale line", "Four numbers every estimate starts fr
   '<div class="tile red"><b>200 M/s · 50 k/s</b><span>flag checks at peak · phone fetches in a push campaign</span></div></div>' +
   line("Retention: every change and approval kept 7 years; ruleset versions 90 days.", "a")), [
  "C: The interviewer gives me the scale, and I write it down first.", P,
- "C: Five thousand flags, and about four hundred changes a day: twelve thousand a month,.", P,
+ "C: Five thousand flags, and about four hundred changes a day: twelve thousand a month.", P,
  "C: Ten thousand service instances in three regions.", P,
  "C: A hundred million mobile installs, thirty million active every day.", P,
  "C: And the peaks: two hundred million flag checks a second inside the services at the daily peak, and fifty thousand phones a second fetching flags when a marketing push lands.", P,
- "C: Every change and approval is kept for seven years. Every number later starts from one of these."])
+ "C: Every change and approval is kept for seven years."])
 
 def clar(n, q, a, ask, ans, so):
     S(f'<div class="who">Clarifying question {n} of 5</div><div class="qq">{q}</div><div class="ans">{a}</div>',

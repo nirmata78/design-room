@@ -72,21 +72,22 @@ seq("seq-mobile",
      ("r", "c", "a", "200 v813: 18 KB; evaluated on the device", dict(hl=True))], width=1700)
 
 # ── the physical data model ──
-e = er.ERD(1600, 760, size=26)
+e = er.ERD(1600, 800, size=26)
 e.entity("fl", 30, 40, 470, "flag  (PostgreSQL)", [("flag_key", "text", "PK"), ("kind", "release | kill | config", ""), ("owner", "team", ""),
          ("expires_at", "date", ""), ("default", "variant", "")], caption="5,000 flags; an owner and an expiry each")
 e.entity("fv", 570, 40, 470, "flag_version  (PostgreSQL)", [("flag_key", "text", "PK"), ("env", "text", "PK"), ("version", "int", "PK"),
          ("rules", "jsonb", ""), ("salt", "text", ""), ("state", "text", "")], kind="focus", caption="immutable; a change is a new row")
 e.entity("ch", 1110, 40, 460, "change_log  (PostgreSQL)", [("env", "text", "PK"), ("env_version", "bigint", "PK"), ("flag_key, version", "ref", "FK"),
          ("actor, reason", "text", ""), ("approved_by", "text", "")], caption="the feed and the audit; kept 7 years")
-e.entity("sn", 30, 460, 470, "snapshot  (blob store)", [("env/service/v813", "path", "PK"), ("flags", "json", ""), ("signature", "bytes", "")],
+e.entity("sn", 30, e.below("fl", "fv", "ch"), 470, "snapshot  (blob store)", [("env/service/v813", "path", "PK"), ("flags", "json", ""), ("signature", "bytes", "")],
          kind="ext", caption="one object per version; replicated per region")
-e.entity("rs", 570, 460, 470, "ruleset  (SDK memory)", [("env_version", "bigint", ""), ("flags", "compiled", ""), ("loaded_from", "stream | disk", "")],
+e.entity("rs", 570, e.below("fl", "fv", "ch"), 470, "ruleset  (SDK memory)", [("env_version", "bigint", ""), ("flags", "compiled", ""), ("loaded_from", "stream | disk", "")],
          kind="redis", caption="swapped whole, never edited in place")
-e.entity("cr", 1110, 460, 460, "client ruleset  (CDN)", [("app/env/schema", "path", "PK"), ("ETag", "v813", ""), ("rules", "client-safe", "")],
+e.entity("cr", 1110, e.below("fl", "fv", "ch"), 460, "client ruleset  (CDN)", [("app/env/schema", "path", "PK"), ("ETag", "v813", ""), ("rules", "client-safe", "")],
          kind="redis", caption="no user lists; one object per version")
-e.rel("fv", "fl", "N", "1", src="l:0.35", dst="r:0.35", label="")
-e.rel("ch", "fv", "1", "1", src="l:0.35", dst="r:0.35", label="")
+e.rel("fv", "fl", "N", "1", src="l:@flag_key", dst="r:@flag_key", via="elbow")
+e.rel("ch", "fv", "1", "1", src="l:@flag_key, version", dst="r:@version", via="elbow")
+e.legend()
 e.save(OUT / "erd-physical.svg", order=["fl", "fv", "ch", "sn", "rs", "cr"])
 
 # ── the lifecycle of one flag (chapter 3, challenge 5, challenge 6) ──

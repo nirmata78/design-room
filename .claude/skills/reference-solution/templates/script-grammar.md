@@ -14,7 +14,8 @@ qs  prompt            I: <the prompt, verbatim>.
 dia hook              C: <one hour / one request / one record, three numbers>. The whole design is about <…>.
 plain graded          N: Five axes, one at a time.  [+] N: Requirements. Weak: … Strong: …  (×5)  [+] C: <the rule I keep all round>.
 key thesis            V: <thesis>.
-plain scale           C: The scale first.  [+] C: <volume>.  [+] C: <total>.  [+] C: <peak and cause>.  [+] C: Every number starts from these.
+plain scale           C: The scale first.  [+] C: <volume>.  [+] C: <total>.  [+] C: <peak and cause>.  [+] C: So I size for <the peak and its hottest key>.  (the note line states that
+                      design consequence; never a promise about the rest of the video such as "every number starts from these")
 qs clar ×4–6          C: <question>?  [+] I: <short, decisive answer>.  C: <what it moves in the design>.
 plain FRs · NFRs      one requirement per [+]
 plain properties      V: ps("S1"): <…>.  (one per [+]; liveness by C)
@@ -55,6 +56,8 @@ key crossover         C: <the arithmetic from chapter 2>.   V: Below <N>, I'd sh
 
 ## 6 Recap                                             chapter(6, …)
 stage recap           C: The final design.  [+] one mechanism badge per step.
+stage recap-<comp> ×n C: One level down, inside <container>.  [+] one component badge per step.  (every component view a
+                      challenge opened; ref_solution.py deck refuses a recap without them)
 plain stack           ST.summary_say()  + N: naming a product is not the signal …
 plain mistakes        N: one mistake and its instead per [+]
 followups             C: one follow-up and where to start per [+]

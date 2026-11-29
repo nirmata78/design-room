@@ -26,7 +26,7 @@ key("Alternate · the crossover", [
 
 # ───────────────────────── 6 · recap ─────────────────────────
 chapter(6, "Recap", 5, "The final design, the trade-offs, and what comes next", [
- "C: The recap. One picture with the mechanisms on it, the stack against its rivals, and the mistakes that cost most."])
+ "C: The recap. The final picture with the mechanisms on it, the inside of the SDK and the flag service, the stack against its rivals, and the mistakes that cost most."])
 
 stage("Recap · the final container view", "Where each mechanism ended up", "recap", [
  "C: Version five, the final design: the same picture as version one, with five boxes more. The mechanisms go on it one at a time.", P,
@@ -37,6 +37,24 @@ stage("Recap · the final container view", "Where each mechanism ended up", "rec
  "C: The flag service rolls every change out in steps, guarded.", P,
  "C: The edge cache serves one client ruleset per app and version.", P,
  "C: And monitoring gives the guard its SLOs, per variant."], vtag="V5", cap="The final design with its mechanisms")
+
+stage("Recap · inside the SDK", "Where every flag is evaluated", "recap-sdk", [
+ "C: One level down, inside the SDK, where every flag is evaluated. The same components, each with what it ended up doing.", P,
+ "C: The evaluator buckets users with a stable hash, so a refresh never flips a variant.", P,
+ "C: The ruleset cache swaps a whole version at once, never edits one in place.", P,
+ "C: The delta client streams versioned deltas, and polls when the stream is gone.", P,
+ "C: The bootstrapper starts from what it has: a snapshot, the disk, or the defaults.", P,
+ "C: The last-known-good file survives a control-plane outage.", P,
+ "C: And the counters export the version each instance runs, and how old it is."],
+ cap="C4 component view of the SDK, with the mechanism each component carries")
+
+stage("Recap · inside the flag service", "Where every change is made safe", "recap-admin", [
+ "C: And inside the flag service, where a change is made safe.", P,
+ "C: Approvals are asked by a flag's risk, not for everything.", P,
+ "C: The audit row commits in the same transaction as the version.", P,
+ "C: The rollout scheduler ramps one, ten, fifty, a hundred percent.", P,
+ "C: And the guard compares SLOs per variant, and reverts on a breach."],
+ cap="C4 component view of the flag service, with the mechanism each component carries")
 
 S(plain("Recap · the trade-offs", "The stack, against its rivals", table(["Container", "Choice", "Rejected", "The deciding reason"], ST.summary(), "bt xs mx") +
   grade("Naming a product is not the signal. Naming the property that rules out its rival is.")), ST.summary_say() + [P,
