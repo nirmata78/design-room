@@ -7,10 +7,10 @@ ST = stack.load(pathlib.Path(__file__).resolve().parents[2])
 chapter(5, "When you don't need all this", 4, "The simpler design, and the number where it stops being enough", [
  "C: Before the recap: a much smaller design is correct at a smaller scale, and I should say where the line is."])
 
-zoom("Alternate path", "One Redis, one script, a config file", "alt", strip(("fixb", "How it works", "Each request runs challenge one's token-bucket script on one Redis primary with a replica; limits come from a config file deployed with the API."),
+zoom("Alternate path", "One Redis, one script, a config file", "alt", strip(("fixb", "How it works", "Each request runs version one's token-bucket script on one Redis primary with a replica; limits come from a config file deployed with the API."),
                   ("case", "What it gives up", "A round trip on every request; Redis on the critical path, so it must fail open; a hot key on one thread; no global scope.")), [
  "C: The alternate path: no quota service, no policy service, no decision store.", P,
- "C: One Redis, marked alternate. Each request runs challenge one's script on one primary, with a replica.", P,
+ "C: One Redis, marked alternate. Each request runs version one's script on one primary, with a replica.", P,
  "C: Limits come from a config file deployed with the API. It's exact, and it's version one with the right algorithm.", P,
  "C: What it gives up, precisely: a round trip on every request. Redis on the critical path, so it must fail open, explicitly. A hot customer on one thread. And no global scope across regions."], cap="The alternate: every request runs one script on one Redis")
 
@@ -62,14 +62,14 @@ S(plain("Recap · the mistakes", "What costs most in this round", table(["Mistak
  "N: And no answer to 'why was I limited'. Instead, a decision ID on every 429, and a false-limit SLO."])
 
 followups([
-  ("Billing wants the limiter's counts", "no: metering reads the request logs, exactly"),
+  ("10× for 30 s at the top of every hour", "a scheduled tier: versioned, shadowed, canaried"),
   ("An export costs 50 times a search", "a cost per endpoint; take(cost), same bucket"),
   ("A slow backend needs concurrency limits", "an in-flight count per key (part 12.4)"),
   ("All within quota, and the backend melts", "shedding by criticality (part 12.5)"),
   ("Build or buy?", "a gateway's limiter is V1; build leases for 1 ms"),
   ("What would you ship in week one?", "local buckets, static share, shadow mode, 429s logged")], [
  "C: The follow-up questions an interviewer asks next, and where I'd start.", P,
- "C: Billing wants the limiter's counts: no. Metering reads the request logs, exactly. The limiter is allowed to be five percent off.", P,
+ "C: A customer needs ten times its rate for the first thirty seconds of every hour: a tier with a time window, evaluated by every bucket and the quota service, and rolled out like any limit change: shadow, canary, enforce.", P,
  "C: An export costs fifty times a search: a cost per endpoint in the policy, taken from the same bucket.", P,
  "C: A slow backend needs concurrency limits: an in-flight count per key, released on completion. A different limiter.", P,
  "C: Everyone is within quota and the backend still melts: that's load shedding by criticality, not quotas.", P,

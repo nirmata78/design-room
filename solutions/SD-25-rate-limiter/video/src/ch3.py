@@ -10,7 +10,7 @@ S(plain("API · the decision (FR1) and the client contract (FR2)", "What the cli
   code('GET /v1/search?q=…            (customer 42)\n\n429 Too Many Requests\nRateLimit-Limit: 1000\nRateLimit-Remaining: 0\nRateLimit-Reset: 7\nRetry-After: 7\n{"error": "rate_limited",\n "decision_id": "d-7f3c…", "policy": "42:/search@v19"}', "http", hl=(3, 7, 9))), [
  "C: The decision itself is a function call inside the API server: allow, for a customer, an endpoint and a cost, usually one. It returns allowed, what remains, when it resets, and a decision ID. FR1.",
  "C: What the client sees is FR2. Every response carries the limit, what remains and the seconds to reset, not only the rejections, so a well-behaved client slows down before it hits the wall. A rejection is a 429 with Retry-After: seven seconds. Clients are expected to back off with jitter, or the top of the hour becomes a retry storm.",
- "C: And the body carries a decision ID and the policy version. That ID is how support answers 'why was I limited' in challenge six."])
+ "C: And the body carries a decision ID and the policy version. That ID is how support answers 'why was I limited' in challenge four."])
 
 S(plain("API · configuration, sync and explain", "Three more contracts, each tagged", table(["Contract", "Serves", "Key fields", "What it returns"], [
   ["<code>PUT /v1/policies/{customer}/{endpoint}</code>", "FR3", "<code>If-Match</code> version; tier, burst, schedule, scope, mode, on_failure", "<code>202</code>: the new version, in <code>shadow</code>"],
@@ -38,4 +38,4 @@ S(dia("Data · the life of one policy version", "A limit change is a production 
  "C: In canary, one percent of servers enforce it for five minutes.", "[+2]",
  "C: Then it's enforced, everywhere.", "[+3]",
  "C: If the canaries' 429 rate doubles, or someone says so, it's rolled back to the previous version, from canary or from enforced.", "[+2]",
- "C: And an enforced version is eventually superseded by the next. Servers keep the last three, so a rollback is a pointer move. Challenge five lives on this diagram."])
+ "C: And an enforced version is eventually superseded by the next. Servers keep the last three, so a rollback is a pointer move. Every limit change, a scheduled tier included, goes through this lifecycle."])

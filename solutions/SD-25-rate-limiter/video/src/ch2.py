@@ -12,7 +12,7 @@ S(plain("Estimates · traffic and the fleet", "Three million decisions a second,
  "C: Traffic, from the average.", P,
  "C: A million a second over two point six million seconds is two point six trillion a month, and three times the average at the top of the hour: three million a second. Every one of them needs a decision, so the decision has to be cheap: in memory, in microseconds.", P,
  "C: Per server, three million over five hundred is six thousand a second. At about two microseconds a decision, that's just over one percent of a core. Doing it in process is cheap, as long as the map is sharded and there's no global lock.", P,
- "C: And if instead every request ran a script in a central store: three million scripts a second, at roughly a hundred thousand per shard, is about thirty primaries. Feasible. But it puts a network hop and a dependency on every API call. Keep that number; challenge two prices it."])
+ "C: And if instead every request ran a script in a central store: three million scripts a second, at roughly a hundred thousand per shard, is about thirty primaries. Feasible. But it puts a network hop and a dependency on every API call. Keep that number; challenge one prices it."])
 
 S(plain("Estimates · the two numbers that decide the design", "Two per server per minute, and one round trip", table(["Number", "From", "Arithmetic", "Forces"], [
   ["Static split", "limit, fleet", "1,000/min ÷ 500 = <b>2 per server per minute</b>; on 3 servers: 6/min = <b>0.6 %</b> of the quota", "rules out dividing the limit; the share must follow demand"],

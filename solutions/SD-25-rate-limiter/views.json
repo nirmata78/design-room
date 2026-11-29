@@ -120,19 +120,6 @@
         "api->pol"
       ]
     },
-    "v1-fix": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "quota",
-        "peer",
-        "dlog",
-        "dstore"
-      ],
-      "fix": [
-        "store"
-      ]
-    },
     "v1-break": {
       "from": "containers",
       "slot": "stage",
@@ -193,29 +180,6 @@
       ],
       "new": [
         "peer"
-      ]
-    },
-    "pol-break": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "dlog",
-        "dstore"
-      ],
-      "breaks": [
-        "pol"
-      ]
-    },
-    "pol-fix": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "dlog",
-        "dstore"
-      ],
-      "fix": [
-        "pol",
-        "pdb"
       ]
     },
     "v4": {

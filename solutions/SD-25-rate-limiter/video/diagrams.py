@@ -119,31 +119,8 @@ def tension():
     (OUT / "tension.svg").write_text(svgdoc(1600, 490, "".join(p)))
 
 
-def boundary():
-    """The fixed window's boundary burst against a token bucket, on the same two seconds."""
-    p = [T(40, 48, "The same 2,000 requests, 11:59:59 and 12:00:00, limit 1,000 a minute", 28, INK, 800)]
-    rows = [("Fixed window, per minute", [("11:59:59", 1000, 0, "1,000 admitted: window 11:59 empty"), ("12:00:00", 1000, 0, "1,000 admitted: a new window")],
-             "2,000 in one second", RED),
-            ("Token bucket, 16.7/s, burst 200", [("11:59:59", 200, 800, "200 admitted, 800 get 429"), ("12:00:00", 17, 983, "17 admitted: one second of refill")],
-             "217: at most b + r × t", GREEN)]
-    y = 100
-    for title, bars, verdict, col in rows:
-        p.append(T(60, y + 34, title, 26, INK, 800))
-        p.append(T(1540, y + 34, verdict, 26, col, 800, "end"))
-        by = y + 60
-        for j, (t, ok, rej, note) in enumerate(bars):
-            yy = by + j * 70
-            p.append(T(60, yy + 38, t, 24, GREY, 700))
-            sc = 0.9
-            p.append(R(200, yy + 8, max(ok * sc, 6), 44, "#e8f0fe" if col == GREEN else "#fce8e6", BLUE if col == GREEN else RED, rx=6))
-            if rej: p.append(R(200 + ok * sc, yy + 8, rej * sc, 44, "#f1f3f4", GREY, rx=6, sw=1.6))
-            p.append(T(1130, yy + 38, note, 23, INK, 600))
-        y += 230
-    (OUT / "boundary.svg").write_text(svgdoc(1600, 580, "".join(p)))
-
-
 tension()
-boundary()
+
 budget_bar(OUT / "budget.svg", [("lookup + script", 0.1, "service"), ("Redis round trip at p99", 1.2, "data")],
            total=1, unit="ms", title="The exact path: one script per request, against a 1 ms p99 budget (illustrative)")
 print(sorted(p.name for p in OUT.glob("*.svg")))
