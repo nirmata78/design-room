@@ -1,0 +1,23 @@
+[
+  [
+    "p:badge:handler"
+  ],
+  [
+    "p:badge:pcache"
+  ],
+  [
+    "p:badge:bucket"
+  ],
+  [
+    "p:badge:exact"
+  ],
+  [
+    "p:badge:sync"
+  ],
+  [
+    "p:badge:fallb"
+  ],
+  [
+    "p:badge:dsamp"
+  ]
+]

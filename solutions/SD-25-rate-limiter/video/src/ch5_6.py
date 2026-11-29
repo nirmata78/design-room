@@ -20,7 +20,7 @@ key("Alternate · the crossover", "One shard runs about <em>100,000 scripts a se
 
 # ───────────────────────── 6 · recap ─────────────────────────
 chapter(6, "Recap", 5, "The final design, the trade-offs, and what comes next", [
- "C: The recap. One picture with the mechanisms on it, the stack against its rivals, and the mistakes that cost most."])
+ "C: The recap. The final picture with the mechanisms on it, the inside of the API server, the stack against its rivals, and the mistakes that cost most."])
 
 stage("Recap · the final container view", "Where each mechanism ended up", "recap", [
  "C: Version four, the final design: the same picture as version one, with four boxes more. The mechanisms go on it one at a time.", P,
@@ -30,6 +30,17 @@ stage("Recap · the final container view", "Where each mechanism ended up", "rec
  "C: The regions re-split global budgets every two seconds.", P,
  "C: The policy service ships every limit change as a staged version.", P,
  "C: And the decision store turns every 429 into an answer, and into a false-limit rate."], vtag="V4", cap="The final design with its mechanisms")
+
+stage("Recap · inside the API server", "Where every decision is made", "recap-api", [
+ "C: One level down, inside the API server, where every decision is made. The same seven components, each with what it ended up doing.", P,
+ "C: The request handler answers every request with the limit headers, and a 429 with Retry-After.", P,
+ "C: The policy cache keeps the last good policies on disk, so a server starts even when the policy service is down.", P,
+ "C: The local buckets decide in memory, in about two microseconds, spending a lease.", P,
+ "C: The exact client runs one atomic script, only for the few exact keys.", P,
+ "C: The share syncer asks for leases in proportion to demand, every hundred milliseconds.", P,
+ "C: The fallback spends the last lease when the sync goes quiet, then drops to a floor. Static stability.", P,
+ "C: And the decision recorder gives every 429 a decision ID, so 'why was I limited?' has an answer."],
+ cap="C4 component view of the API server, with the mechanism each component carries")
 
 S(plain("Recap · the trade-offs", "The stack, against its rivals", table(["Container", "Choice", "Rejected", "The deciding reason"], ST.summary(), "bt xs mx") +
   grade("Naming a product is not the signal. Naming the property that rules out its rival is.")), ST.summary_say() + [P,

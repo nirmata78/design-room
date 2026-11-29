@@ -303,6 +303,28 @@
         "mon": "SLOs per variant"
       }
     },
+    "recap-sdk": {
+      "from": "comp-sdk",
+      "slot": "stage",
+      "badges": {
+        "eval": "stable hash",
+        "cache": "swapped whole",
+        "stream": "versioned deltas",
+        "boot": "start from what you have",
+        "lkg": "survives outages",
+        "stats": "version + age"
+      }
+    },
+    "recap-admin": {
+      "from": "comp-admin",
+      "slot": "stage",
+      "badges": {
+        "appr": "by risk",
+        "audit": "same transaction",
+        "roll": "1 → 10 → 50 → 100 %",
+        "guard": "SLOs per variant"
+      }
+    },
     "sticky-break": {
       "from": "comp-sdk",
       "slot": "stage",

@@ -60,22 +60,24 @@ seq("seq-regions",
      ("n", "eu", "ap", "re-split: eu 270, us 680, ap 50", "green")], size=25, row=56, width=1700)
 
 # ── the physical data model ──
-e = er.ERD(1600, 760, size=26)
-e.entity("ti", 30, 40, 470, "tier  (PostgreSQL)", [("tier_id", "text", "PK"), ("rate_per_min", "int", ""), ("burst", "int", ""),
+e = er.ERD(1600, 820, size=25)
+# three columns, stacked with below(): durable config | the policy and the shared budget | exact keys and the log
+e.entity("ti", 30, 30, 470, "tier  (PostgreSQL)", [("tier_id", "text", "PK"), ("rate_per_min", "int", ""), ("burst", "int", ""),
          ("windows", "jsonb", "")], caption="about 20 tiers; most policies inherit one")
-e.entity("po", 570, 40, 470, "policy  (PostgreSQL)", [("customer_id", "bigint", "PK"), ("endpoint", "text", "PK"), ("version", "int", "PK"),
+e.entity("po", 565, 30, 470, "policy  (PostgreSQL)", [("customer_id", "bigint", "PK"), ("endpoint", "text", "PK"), ("version", "int", "PK"),
          ("tier_id", "text", "FK"), ("scope · mode", "enum", ""), ("on_failure", "open | closed", ""),
-         ("state", "text", "")], kind="focus", caption="a change is a new version; owner and expiry")
-e.entity("de", 1110, 40, 460, "decision  (ClickHouse)", [("decision_id", "uuid", "PK"), ("ts", "ts", ""), ("customer, endpoint", "key", "IX"),
-         ("allowed", "bool", ""), ("policy_v", "int", ""), ("lease, tokens", "int", ""), ("sync_age_ms", "int", "")],
-         kind="ext", caption="every 429, 1 % of allows; 30 days")
-e.entity("lb", 30, 460, 470, "local bucket  (memory)", [("key", "customer:endpoint", "PK"), ("tokens", "float", ""), ("refilled_at", "monotonic", ""),
-         ("lease, lease_until", "int, ts", "")], kind="redis", caption="one per active key, per server")
-e.entity("gb", 570, 460, 470, "global bucket  (quota svc)", [("key", "customer:endpoint", "PK"), ("tokens", "float", ""), ("asked", "per server", ""),
-         ("policy_v", "int", "")], kind="redis", caption="memory, mirrored to a standby")
-e.entity("xb", 1110, 460, 460, "exact bucket  (Redis hash)", [("rl:{customer}:endpoint", "key", "PK"), ("tokens", "float", ""), ("ts", "ms", "")],
+         ("state", "text", "")], kind="focus", caption="every change is a new version")
+e.entity("xb", 1100, 30, 470, "exact bucket  (Redis hash)", [("rl:{customer}:endpoint", "key", "PK"), ("tokens", "float", ""), ("ts", "ms", "")],
          kind="redis", caption="exact-mode keys only; TTL 2 × refill")
-e.rel("po", "ti", "N", "1", src="l:0.35", dst="r:0.35", label="")
+e.entity("lb", 30, e.below("ti"), 470, "local bucket  (memory)", [("key", "customer:endpoint", "PK"), ("tokens", "float", ""),
+         ("refilled_at", "monotonic", ""), ("lease, lease_until", "int, ts", "")], kind="redis", caption="one per active key, per server")
+e.entity("gb", 565, e.below("po"), 470, "global bucket  (quota svc)", [("key", "customer:endpoint", "PK"), ("tokens", "float", ""),
+         ("asked", "per server", ""), ("policy_v", "int", "")], kind="redis", caption="memory, mirrored to a standby")
+e.entity("de", 1100, e.below("xb"), 470, "decision  (ClickHouse)", [("decision_id", "uuid", "PK"), ("ts", "ts", ""),
+         ("customer, endpoint", "key", "IX"), ("allowed", "bool", ""), ("policy_v", "int", ""), ("lease, tokens", "int", ""),
+         ("sync_age_ms", "int", "")], kind="ext", caption="every 429, 1 % of allows; 30 days")
+e.rel("po", "ti", "N", "1", src="l:@tier_id", dst="r:@tier_id", via="elbow")
+e.legend()
 e.save(OUT / "erd-physical.svg", order=["ti", "po", "lb", "gb", "xb", "de"])
 
 # ── the lifecycle of one policy version (chapter 3, challenge 5) ──

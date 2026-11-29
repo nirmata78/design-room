@@ -1,152 +1,160 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 820" width="1600" height="820">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 825" width="1600" height="825">
 <rect width="100%" height="100%" fill="#ffffff"/>
-<g data-k="t:ev"><rect x="30" y="40" width="470" height="404" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
-<path d="M30,48 a8,8 0 0 1 8,-8 h454 a8,8 0 0 1 8,8 v44 h-470 z" fill="#ea4335"/>
-<text x="44" y="75.36" font-family="'Roboto Mono', monospace" font-size="26.2" font-weight="700" fill="#fff">events  (Iceberg)</text>
-<rect x="44" y="100.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="67.8" y="121.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="100.5" y="121.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">event_id</text>
-<text x="486" y="121.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uuid</text>
-<rect x="31" y="136" width="468" height="44" fill="#f8f9fa"/>
-<text x="100.5" y="165.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">type</text>
-<text x="486" y="165.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">imp | click</text>
-<rect x="44" y="188.8" width="47.5" height="26.4" rx="3" fill="#fef7e0" stroke="#b06000" stroke-width="0.8"/>
-<text x="67.8" y="209.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#b06000">IX</text>
-<text x="100.5" y="209.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">impression_id</text>
-<text x="486" y="209.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uuid</text>
-<rect x="31" y="224" width="468" height="44" fill="#f8f9fa"/>
-<text x="100.5" y="253.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">ad_id</text>
-<text x="486" y="253.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
-<text x="100.5" y="297.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">event_time</text>
-<text x="486" y="297.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
-<rect x="31" y="312" width="468" height="44" fill="#f8f9fa"/>
-<text x="100.5" y="341.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">server_ts</text>
-<text x="486" y="341.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
-<text x="100.5" y="385.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">clamped</text>
-<text x="486" y="385.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bool</text>
-<text x="44" y="426.2" font-family="Inter, Roboto, sans-serif" font-size="21.5" font-style="italic" fill="#5f6368">partitioned by event hour; 0.6 PB a month</text></g>
-<g data-k="t:bh"><rect x="570" y="40" width="470" height="404" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
-<path d="M570,48 a8,8 0 0 1 8,-8 h454 a8,8 0 0 1 8,8 v44 h-470 z" fill="#4285f4"/>
-<text x="584" y="75.36" font-family="'Roboto Mono', monospace" font-size="26.2" font-weight="700" fill="#fff">billing_hour  (Iceberg)</text>
-<rect x="584" y="100.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="607.8" y="121.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="640.5" y="121.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">campaign_id</text>
-<text x="1026" y="121.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
-<rect x="571" y="136" width="468" height="44" fill="#f8f9fa"/>
-<rect x="584" y="144.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="607.8" y="165.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="640.5" y="165.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">ad_id</text>
-<text x="1026" y="165.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
-<rect x="584" y="188.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="607.8" y="209.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="640.5" y="209.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">hour</text>
-<text x="1026" y="209.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
-<rect x="571" y="224" width="468" height="44" fill="#f8f9fa"/>
-<rect x="584" y="232.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="607.8" y="253.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="640.5" y="253.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">version</text>
-<text x="1026" y="253.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">int</text>
-<text x="640.5" y="297.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">clicks</text>
-<text x="1026" y="297.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
-<rect x="571" y="312" width="468" height="44" fill="#f8f9fa"/>
-<text x="640.5" y="341.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">cost_micros</text>
-<text x="1026" y="341.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
-<rect x="584" y="364.8" width="47.5" height="26.4" rx="3" fill="#e8f0fe" stroke="#4285f4" stroke-width="0.8"/>
-<text x="607.8" y="385.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#1967D2">FK</text>
-<text x="640.5" y="385.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">manifest_id</text>
-<text x="1026" y="385.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uuid</text>
-<text x="584" y="426.2" font-family="Inter, Roboto, sans-serif" font-size="21.5" font-style="italic" fill="#5f6368">a correction adds a version; none is edited</text></g>
-<g data-k="t:mf"><rect x="1110" y="40" width="460" height="316" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
-<path d="M1110,48 a8,8 0 0 1 8,-8 h444 a8,8 0 0 1 8,8 v44 h-460 z" fill="#5f6368"/>
-<text x="1124" y="75.36" font-family="'Roboto Mono', monospace" font-size="26.2" font-weight="700" fill="#fff">manifest</text>
-<rect x="1124" y="100.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="1147.8" y="121.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="1180.5" y="121.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">manifest_id</text>
-<text x="1556" y="121.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uuid</text>
-<rect x="1111" y="136" width="458" height="44" fill="#f8f9fa"/>
-<text x="1180.5" y="165.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">events_snapshot</text>
-<text x="1556" y="165.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
-<text x="1180.5" y="209.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">rate_card_v</text>
-<text x="1556" y="209.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">int</text>
-<rect x="1111" y="224" width="458" height="44" fill="#f8f9fa"/>
-<text x="1180.5" y="253.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">invalid_snapshot</text>
-<text x="1556" y="253.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
-<text x="1180.5" y="297.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">image_digest</text>
-<text x="1556" y="297.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">text</text>
-<text x="1124" y="338.2" font-family="Inter, Roboto, sans-serif" font-size="21.5" font-style="italic" fill="#5f6368">what one run read</text></g>
-<g data-k="t:lm"><rect x="30" y="470" width="470" height="316" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
-<path d="M30,478 a8,8 0 0 1 8,-8 h454 a8,8 0 0 1 8,8 v44 h-470 z" fill="#202124"/>
-<text x="44" y="505.36" font-family="'Roboto Mono', monospace" font-size="26.2" font-weight="700" fill="#fff">live_minute  (ClickHouse)</text>
-<rect x="44" y="530.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="67.8" y="551.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="100.5" y="551.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">campaign_id, ad_id</text>
-<text x="486" y="551.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
-<rect x="31" y="566" width="468" height="44" fill="#f8f9fa"/>
-<rect x="44" y="574.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="67.8" y="595.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="100.5" y="595.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">minute</text>
-<text x="486" y="595.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
-<rect x="44" y="618.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="67.8" y="639.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="100.5" y="639.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">shard</text>
-<text x="486" y="639.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uint8</text>
-<rect x="31" y="654" width="468" height="44" fill="#f8f9fa"/>
-<text x="100.5" y="683.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">impressions, clicks</text>
-<text x="486" y="683.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uint64</text>
-<text x="100.5" y="727.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">version</text>
-<text x="486" y="727.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uint64</text>
-<text x="44" y="768.2" font-family="Inter, Roboto, sans-serif" font-size="21.5" font-style="italic" fill="#5f6368">ReplacingMergeTree by version</text></g>
-<g data-k="t:iv"><rect x="570" y="470" width="470" height="272" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
-<path d="M570,478 a8,8 0 0 1 8,-8 h454 a8,8 0 0 1 8,8 v44 h-470 z" fill="#4285f4"/>
-<text x="584" y="505.36" font-family="'Roboto Mono', monospace" font-size="26.2" font-weight="700" fill="#fff">invalidation</text>
-<rect x="584" y="530.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="607.8" y="551.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="640.5" y="551.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">event_id</text>
-<text x="1026" y="551.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uuid</text>
-<rect x="571" y="566" width="468" height="44" fill="#f8f9fa"/>
-<rect x="584" y="574.8" width="47.5" height="26.4" rx="3" fill="#fef7e0" stroke="#b06000" stroke-width="0.8"/>
-<text x="607.8" y="595.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#b06000">IX</text>
-<text x="640.5" y="595.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">hour</text>
-<text x="1026" y="595.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
-<text x="640.5" y="639.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">reason</text>
-<text x="1026" y="639.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">text</text>
-<rect x="571" y="654" width="468" height="44" fill="#f8f9fa"/>
-<text x="640.5" y="683.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">detected_at</text>
-<text x="1026" y="683.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
-<text x="584" y="724.2" font-family="Inter, Roboto, sans-serif" font-size="21.5" font-style="italic" fill="#5f6368">append-only</text></g>
-<g data-k="t:aj"><rect x="1110" y="470" width="460" height="272" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
-<path d="M1110,478 a8,8 0 0 1 8,-8 h444 a8,8 0 0 1 8,8 v44 h-460 z" fill="#4285f4"/>
-<text x="1124" y="505.36" font-family="'Roboto Mono', monospace" font-size="26.2" font-weight="700" fill="#fff">adjustment</text>
-<rect x="1124" y="530.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="1147.8" y="551.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="1180.5" y="551.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">campaign_id</text>
-<text x="1556" y="551.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
-<rect x="1111" y="566" width="458" height="44" fill="#f8f9fa"/>
-<rect x="1124" y="574.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="1147.8" y="595.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="1180.5" y="595.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">hour</text>
-<text x="1556" y="595.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
-<rect x="1124" y="618.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="1147.8" y="639.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
-<text x="1180.5" y="639.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">to_version</text>
-<text x="1556" y="639.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">int</text>
-<rect x="1111" y="654" width="458" height="44" fill="#f8f9fa"/>
-<text x="1180.5" y="683.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">delta_micros</text>
-<text x="1556" y="683.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
-<text x="1124" y="724.2" font-family="Inter, Roboto, sans-serif" font-size="21.5" font-style="italic" fill="#5f6368">what invoicing applies</text></g>
-<g data-k="r:0"><path d="M1040.0,363.2 L1110.0,198.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
-<circle cx="1040.0" cy="363.2" r="4" fill="#5f6368"/>
-<text x="1058.2" y="362.3" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="22.5" font-weight="700" fill="#ea4335">N</text>
-<circle cx="1110.0" cy="198.0" r="4" fill="#5f6368"/>
-<text x="1091.8" y="216.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="22.5" font-weight="700" fill="#ea4335">1</text></g>
-<g data-k="r:1"><path d="M570.0,538.0 L439.0,530.0 L438.9,444.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
-<circle cx="570.0" cy="538.0" r="4" fill="#5f6368"/>
-<text x="554.8" y="532.8" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="22.5" font-weight="700" fill="#ea4335">N</text>
-<circle cx="438.9" cy="444.0" r="4" fill="#5f6368"/>
-<text x="425.9" y="468.8" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="22.5" font-weight="700" fill="#ea4335">1</text></g>
-<g data-k="r:2"><path d="M1248.0,470.0 L852.0,444.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
-<circle cx="1248.0" cy="470.0" r="4" fill="#5f6368"/>
-<text x="1232.9" y="464.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="22.5" font-weight="700" fill="#ea4335">N</text>
-<circle cx="852.0" cy="444.0" r="4" fill="#5f6368"/>
-<text x="867.1" y="466.8" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="22.5" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="t:ev"><rect x="30" y="30" width="470" height="404" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M30,38 a8,8 0 0 1 8,-8 h454 a8,8 0 0 1 8,8 v44 h-470 z" fill="#ea4335"/>
+<text x="44" y="65.36" font-family="'Roboto Mono', monospace" font-size="26.2" font-weight="700" fill="#fff">events  (Iceberg)</text>
+<rect x="44" y="90.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="67.8" y="111.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="100.5" y="111.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">event_id</text>
+<text x="486" y="111.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uuid</text>
+<rect x="31" y="126" width="468" height="44" fill="#f8f9fa"/>
+<text x="100.5" y="155.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">type</text>
+<text x="486" y="155.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">imp | click</text>
+<rect x="44" y="178.8" width="47.5" height="26.4" rx="3" fill="#fef7e0" stroke="#b06000" stroke-width="0.8"/>
+<text x="67.8" y="199.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#b06000">IX</text>
+<text x="100.5" y="199.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">impression_id</text>
+<text x="486" y="199.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uuid</text>
+<rect x="31" y="214" width="468" height="44" fill="#f8f9fa"/>
+<text x="100.5" y="243.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">ad_id</text>
+<text x="486" y="243.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
+<text x="100.5" y="287.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">event_time</text>
+<text x="486" y="287.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
+<rect x="31" y="302" width="468" height="44" fill="#f8f9fa"/>
+<text x="100.5" y="331.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">server_ts</text>
+<text x="486" y="331.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
+<text x="100.5" y="375.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">clamped</text>
+<text x="486" y="375.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bool</text>
+<text x="44" y="416.2" font-family="Inter, Roboto, sans-serif" font-size="21.5" font-style="italic" fill="#5f6368">partitioned by event hour; 0.6 PB a month</text></g>
+<g data-k="t:bh"><rect x="570" y="30" width="470" height="404" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M570,38 a8,8 0 0 1 8,-8 h454 a8,8 0 0 1 8,8 v44 h-470 z" fill="#4285f4"/>
+<text x="584" y="65.36" font-family="'Roboto Mono', monospace" font-size="26.2" font-weight="700" fill="#fff">billing_hour  (Iceberg)</text>
+<rect x="584" y="90.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="607.8" y="111.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="640.5" y="111.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">campaign_id</text>
+<text x="1026" y="111.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
+<rect x="571" y="126" width="468" height="44" fill="#f8f9fa"/>
+<rect x="584" y="134.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="607.8" y="155.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="640.5" y="155.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">ad_id</text>
+<text x="1026" y="155.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
+<rect x="584" y="178.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="607.8" y="199.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="640.5" y="199.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">hour</text>
+<text x="1026" y="199.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
+<rect x="571" y="214" width="468" height="44" fill="#f8f9fa"/>
+<rect x="584" y="222.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="607.8" y="243.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="640.5" y="243.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">version</text>
+<text x="1026" y="243.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">int</text>
+<text x="640.5" y="287.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">clicks</text>
+<text x="1026" y="287.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
+<rect x="571" y="302" width="468" height="44" fill="#f8f9fa"/>
+<text x="640.5" y="331.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">cost_micros</text>
+<text x="1026" y="331.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
+<rect x="584" y="354.8" width="47.5" height="26.4" rx="3" fill="#e8f0fe" stroke="#4285f4" stroke-width="0.8"/>
+<text x="607.8" y="375.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#1967D2">FK</text>
+<text x="640.5" y="375.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">manifest_id</text>
+<text x="1026" y="375.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uuid</text>
+<text x="584" y="416.2" font-family="Inter, Roboto, sans-serif" font-size="21.5" font-style="italic" fill="#5f6368">a correction is a new version</text></g>
+<g data-k="t:mf"><rect x="1110" y="30" width="460" height="316" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M1110,38 a8,8 0 0 1 8,-8 h444 a8,8 0 0 1 8,8 v44 h-460 z" fill="#5f6368"/>
+<text x="1124" y="65.36" font-family="'Roboto Mono', monospace" font-size="26.2" font-weight="700" fill="#fff">manifest</text>
+<rect x="1124" y="90.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="1147.8" y="111.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="1180.5" y="111.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">manifest_id</text>
+<text x="1556" y="111.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uuid</text>
+<rect x="1111" y="126" width="458" height="44" fill="#f8f9fa"/>
+<text x="1180.5" y="155.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">events_snapshot</text>
+<text x="1556" y="155.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
+<text x="1180.5" y="199.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">rate_card_v</text>
+<text x="1556" y="199.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">int</text>
+<rect x="1111" y="214" width="458" height="44" fill="#f8f9fa"/>
+<text x="1180.5" y="243.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">invalid_snapshot</text>
+<text x="1556" y="243.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
+<text x="1180.5" y="287.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">image_digest</text>
+<text x="1556" y="287.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">text</text>
+<text x="1124" y="328.2" font-family="Inter, Roboto, sans-serif" font-size="21.5" font-style="italic" fill="#5f6368">what one run read</text></g>
+<g data-k="t:lm"><rect x="30" y="466" width="470" height="316" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M30,474 a8,8 0 0 1 8,-8 h454 a8,8 0 0 1 8,8 v44 h-470 z" fill="#202124"/>
+<text x="44" y="501.36" font-family="'Roboto Mono', monospace" font-size="26.2" font-weight="700" fill="#fff">live_minute  (ClickHouse)</text>
+<rect x="44" y="526.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="67.8" y="547.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="100.5" y="547.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">campaign_id, ad_id</text>
+<text x="486" y="547.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
+<rect x="31" y="562" width="468" height="44" fill="#f8f9fa"/>
+<rect x="44" y="570.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="67.8" y="591.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="100.5" y="591.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">minute</text>
+<text x="486" y="591.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
+<rect x="44" y="614.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="67.8" y="635.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="100.5" y="635.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">shard</text>
+<text x="486" y="635.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uint8</text>
+<rect x="31" y="650" width="468" height="44" fill="#f8f9fa"/>
+<text x="100.5" y="679.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">impressions, clicks</text>
+<text x="486" y="679.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uint64</text>
+<text x="100.5" y="723.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">version</text>
+<text x="486" y="723.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uint64</text>
+<text x="44" y="764.2" font-family="Inter, Roboto, sans-serif" font-size="21.5" font-style="italic" fill="#5f6368">ReplacingMergeTree by version</text></g>
+<g data-k="t:iv"><rect x="570" y="466" width="470" height="272" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M570,474 a8,8 0 0 1 8,-8 h454 a8,8 0 0 1 8,8 v44 h-470 z" fill="#4285f4"/>
+<text x="584" y="501.36" font-family="'Roboto Mono', monospace" font-size="26.2" font-weight="700" fill="#fff">invalidation</text>
+<rect x="584" y="526.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="607.8" y="547.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="640.5" y="547.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">event_id</text>
+<text x="1026" y="547.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">uuid</text>
+<rect x="571" y="562" width="468" height="44" fill="#f8f9fa"/>
+<rect x="584" y="570.8" width="47.5" height="26.4" rx="3" fill="#fef7e0" stroke="#b06000" stroke-width="0.8"/>
+<text x="607.8" y="591.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#b06000">IX</text>
+<text x="640.5" y="591.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">hour</text>
+<text x="1026" y="591.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
+<text x="640.5" y="635.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">reason</text>
+<text x="1026" y="635.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">text</text>
+<rect x="571" y="650" width="468" height="44" fill="#f8f9fa"/>
+<text x="640.5" y="679.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">detected_at</text>
+<text x="1026" y="679.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
+<text x="584" y="720.2" font-family="Inter, Roboto, sans-serif" font-size="21.5" font-style="italic" fill="#5f6368">append-only</text></g>
+<g data-k="t:aj"><rect x="1110" y="466" width="460" height="272" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M1110,474 a8,8 0 0 1 8,-8 h444 a8,8 0 0 1 8,8 v44 h-460 z" fill="#4285f4"/>
+<text x="1124" y="501.36" font-family="'Roboto Mono', monospace" font-size="26.2" font-weight="700" fill="#fff">adjustment</text>
+<rect x="1124" y="526.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="1147.8" y="547.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="1180.5" y="547.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">campaign_id</text>
+<text x="1556" y="547.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
+<rect x="1111" y="562" width="458" height="44" fill="#f8f9fa"/>
+<rect x="1124" y="570.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="1147.8" y="591.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="1180.5" y="591.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">hour</text>
+<text x="1556" y="591.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">ts</text>
+<rect x="1124" y="614.8" width="47.5" height="26.4" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="1147.8" y="635.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.0" font-weight="700" fill="#C5221F">PK</text>
+<text x="1180.5" y="635.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124" font-weight="700">to_version</text>
+<text x="1556" y="635.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">int</text>
+<rect x="1111" y="650" width="458" height="44" fill="#f8f9fa"/>
+<text x="1180.5" y="679.9" font-family="'Roboto Mono', monospace" font-size="21.5" fill="#202124">delta_micros</text>
+<text x="1556" y="679.9" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.0" fill="#5f6368">bigint</text>
+<text x="1124" y="720.2" font-family="Inter, Roboto, sans-serif" font-size="21.5" font-style="italic" fill="#5f6368">what invoicing applies</text></g>
+<g data-k="r:0"><path d="M1040.0,368.0 L1075.0,368.0 L1075.0,104.0 L1110.0,104.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="1040.0" cy="368.0" r="4" fill="#5f6368"/>
+<text x="1056.0" y="389.8" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="22.5" font-weight="700" fill="#ea4335">N</text>
+<circle cx="1110.0" cy="104.0" r="4" fill="#5f6368"/>
+<text x="1094.0" y="99.8" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="22.5" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="r:1"><path d="M570.0,540.0 L535.0,540.0 L535.0,104.0 L500.0,104.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="570.0" cy="540.0" r="4" fill="#5f6368"/>
+<text x="554.0" y="535.8" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="22.5" font-weight="700" fill="#ea4335">N</text>
+<circle cx="500.0" cy="104.0" r="4" fill="#5f6368"/>
+<text x="516.0" y="125.8" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="22.5" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="r:2"><path d="M1248.0,466.0 L852.0,434.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="1248.0" cy="466.0" r="4" fill="#5f6368"/>
+<text x="1233.1" y="460.5" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="22.5" font-weight="700" fill="#ea4335">N</text>
+<circle cx="852.0" cy="434.0" r="4" fill="#5f6368"/>
+<text x="866.9" y="457.0" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="22.5" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="legend"><rect x="30" y="798.1" width="34.4" height="21.5" rx="3" fill="#4285f4"/>
+<text x="75.2" y="816.4" font-family="Inter, Roboto, sans-serif" font-size="21.5" fill="#5f6368">durable table</text>
+<rect x="252.31" y="798.1" width="34.4" height="21.5" rx="3" fill="#ea4335"/>
+<text x="297.5" y="816.4" font-family="Inter, Roboto, sans-serif" font-size="21.5" fill="#5f6368">the table the design hinges on</text>
+<rect x="650.06" y="798.1" width="34.4" height="21.5" rx="3" fill="#202124"/>
+<text x="695.2" y="816.4" font-family="Inter, Roboto, sans-serif" font-size="21.5" fill="#5f6368">in memory or key-value</text>
+<rect x="965.25" y="798.1" width="34.4" height="21.5" rx="3" fill="#5f6368"/>
+<text x="1010.4" y="816.4" font-family="Inter, Roboto, sans-serif" font-size="21.5" fill="#5f6368">log, analytics or external</text></g>
 </svg>

@@ -38,13 +38,13 @@ S(plain("Requirements · the scale line", "Four numbers every estimate starts fr
   '<div class="tile"><b>500 · 3</b><span>API servers · regions</span></div>'
   '<div class="tile"><b>2 M · 30 days</b><span>limit keys · decisions kept</span></div>'
   '<div class="tile red"><b>3 M/s</b><span>at the top of the hour; one customer at 100 k/s</span></div></div>' +
-  line("Every number later in this video starts from one of these, and I'll say which.", "a")), [
+  line("Size for the peak, not the average: 3 M/s, and one key at 100 k/s.", "a")), [
  "C: The interviewer gives me the scale, and I write it down first.", P,
  "C: A million requests a second on average. That's two point six trillion a month.", P,
  "C: Spread over five hundred API servers in three regions.", P,
  "C: Two million limit keys: a hundred thousand customers, times about twenty endpoints each. And thirty days of decisions kept, so support can answer questions about last week.", P,
  "C: And the peak: three million a second at the top of every hour, when customers' batch jobs start. Inside it, one customer alone sends a hundred thousand a second.", P,
- "C: Every number I use later starts from one of these, and I'll say which."])
+ "C: So I size for the peak, not the average: three million a second, and one key at a hundred thousand."])
 
 def clar(n, q, a, ask, ans, so):
     S(f'<div class="who">Clarifying question {n} of 5</div><div class="qq">{q}</div><div class="ans">{a}</div>',

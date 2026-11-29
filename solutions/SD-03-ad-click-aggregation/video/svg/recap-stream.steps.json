@@ -1,0 +1,20 @@
+[
+  [
+    "p:badge:time"
+  ],
+  [
+    "p:badge:dedup"
+  ],
+  [
+    "p:badge:comb"
+  ],
+  [
+    "p:badge:win"
+  ],
+  [
+    "p:badge:sink"
+  ],
+  [
+    "p:badge:ckpt"
+  ]
+]

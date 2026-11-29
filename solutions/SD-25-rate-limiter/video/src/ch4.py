@@ -162,7 +162,6 @@ stage("Flow · FR1 on V2", "A request decided without leaving the server", "flow
  "C: Three: on its own clock, every hundred milliseconds, the server sends what it admitted and was asked, and gets its next lease. Nothing on the request path waits for three."],
  cap="V2 request path: the sync is beside it, not on it")
 
-S(tech(**ST.tech("quota")), ST.say("quota"))
 
 stage("C4 level 3 · the API server", "Inside the API server: the limiter's seven components", "comp-api", [
  "C: Before the fix, one level down: the API server's components. The limiter is a library inside it.", P,
@@ -188,6 +187,8 @@ S(dia("Mechanism 2 · as a sequence", "The lease follows the traffic", "seq-shar
  "C: Now the traffic moves to B. It's asked seven hundred, has three hundred and fifteen, and three hundred and eighty-five get a 429, although the customer is under its limit. That's the cost, and it lasts one interval.", P,
  "C: B reports it.", P, "C: A reports its drop.", P,
  "C: And B's next lease is eight hundred and fifteen. The share followed the demand. No server ever needed to know how the load balancer works."])
+
+S(tech(**ST.tech("quota")), ST.say("quota"))
 
 push("One customer is a tenth of all traffic, and a load-balancer change puts forty percent of it on four servers. And a customer you've never seen sends its first request to every server at once.")
 S(plain("Challenge 2 of 6 · one level deeper", "Shares follow demand; a cold start is bounded", cards(

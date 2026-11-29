@@ -37,12 +37,12 @@ S(plain("Requirements · the scale line", "Three numbers every estimate starts f
   '<div class="tile blue"><b>25 T · 250 B</b><span>impressions · clicks a month</span></div>'
   '<div class="tile"><b>6 months</b><span>of raw events kept: ~150 trillion</span></div>'
   '<div class="tile red"><b>30 M/s</b><span>evening peak; one ad at 2 M/s</span></div></div>' +
-  line("Every number later in this video starts from one of these three, and I'll say which.", "a")), [
+  line("Size for the peak, not the average: 30 M/s, and one ad at 2 M/s.", "a")), [
  "C: The interviewer gives me the scale, and I write it down first.", P,
  "C: Twenty-five trillion impressions and two hundred and fifty billion clicks a month. A one percent click-through rate.", P,
  "C: Raw events are kept six months, about a hundred and fifty trillion of them.", P,
  "C: And the peak: thirty million events a second in the evening, three times the average. Inside it, one prime-time ad during a sports break takes two million impressions a second on its own.", P,
- "C: Every number I use later starts from one of these three, and I'll say which."])
+ "C: So I size for the evening peak, not the average: thirty million a second, and one ad at two million."])
 
 def clar(n, q, a, ask, ans, so):
     S(f'<div class="who">Clarifying question {n} of 4</div><div class="qq">{q}</div><div class="ans">{a}</div>',

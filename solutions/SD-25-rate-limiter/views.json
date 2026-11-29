@@ -238,6 +238,19 @@
         "dstore": "false-limit SLI"
       }
     },
+    "recap-api": {
+      "from": "comp-api",
+      "slot": "stage",
+      "badges": {
+        "handler": "429 + Retry-After",
+        "pcache": "starts without it",
+        "bucket": "decides in 2 µs",
+        "exact": "one atomic step",
+        "sync": "lease by demand",
+        "fallb": "static stability",
+        "dsamp": "why was I limited?"
+      }
+    },
     "share-fix": {
       "from": "comp-api",
       "slot": "stage",

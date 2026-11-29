@@ -70,9 +70,9 @@ And the rule I keep all round: the limiter sits on every request, so its own ava
 - ****2 M · 30 days**** — limit keys · decisions kept
 - ****3 M/s**** — at the top of the hour; one customer at 100 k/s
 
-Every number later in this video starts from one of these, and I'll say which.
+Size for the peak, not the average: 3 M/s, and one key at 100 k/s.
 
-The interviewer gives me the scale, and I write it down first. A million requests a second on average. That's two point six trillion a month. Spread over five hundred API servers in three regions. Two million limit keys: a hundred thousand customers, times about twenty endpoints each. And thirty days of decisions kept, so support can answer questions about last week. And the peak: three million a second at the top of every hour, when customers' batch jobs start. Inside it, one customer alone sends a hundred thousand a second. Every number I use later starts from one of these, and I'll say which.
+The interviewer gives me the scale, and I write it down first. A million requests a second on average. That's two point six trillion a month. Spread over five hundred API servers in three regions. Two million limit keys: a hundred thousand customers, times about twenty endpoints each. And thirty days of decisions kept, so support can answer questions about last week. And the peak: three million a second at the top of every hour, when customers' batch jobs start. Inside it, one customer alone sends a hundred thousand a second. So I size for the peak, not the average: three million a second, and one key at a hundred thousand.
 
 What exactly is a limit keyed by?
 
@@ -523,22 +523,6 @@ Version two. Everything from version one stays exactly where it was. New: a quot
 
 The request path, numbered. One: a client calls the API, and the limiter takes a token from the local bucket. In memory, about two microseconds. Two: admitted, the request goes to the backend. Three: on its own clock, every hundred milliseconds, the server sends what it admitted and was asked, and gets its next lease. Nothing on the request path waits for three.
 
-#### A quota service that leases tokens to where the traffic is
-
-<sub>Technology · quota service</sub>
-
-- **How it is built.** Shards own keys by consistent hashing. Every 100 ms a server sends per key admitted, asked and the policy version; the shard returns its next lease.
-
-| Option | Why it is chosen, or why not |
-|---|---|
-| **A Go service per region, 8 shards by key, state in memory** | It sees every server's demand for a key, so it can split by demand, and it is off the request path. |
-| Redis as the coordinator | Splitting by demand needs every server's demand per key; in a script that is a 500-field hash per hot key on one thread. |
-| Gossip between API servers | No centre, but over-admission is about the rate times the interval, and 500 peers chatter quadratically. |
-
-Background: building-blocks course, part 12 §12.3 (distributed enforcement, leased capacity) and part 6 §6.5 (hot keys)
-
-Shards own keys by consistent hashing. Every 100 ms a server sends per key admitted, asked and the policy version; the shard returns its next lease. Why: It sees every server's demand for a key, so it can split by demand, and it is off the request path. Rejected: Redis as the coordinator. Splitting by demand needs every server's demand per key. Gossip between API servers. No centre, but over-admission is about the rate times the interval, and 500 peers chatter quadratically.
-
 #### Inside the API server: the limiter's seven components
 
 <sub>C4 level 3 · the API server</sub>
@@ -572,6 +556,22 @@ One level down: each key has a local bucket whose rate is its lease divided by t
 ![One key, two servers, two intervals: the lease moves to where the demand is](video/svg/seq-share.svg)
 
 As a sequence: one key with a budget of a thousand per hundred milliseconds, and two servers. Server A admitted seven hundred and was asked seven hundred. Server B, three hundred. The quota service splits the next thousand by what was asked, plus five percent. A gets seven hundred and thirty-five. B gets three hundred and fifteen. Now the traffic moves to B. It's asked seven hundred, has three hundred and fifteen, and three hundred and eighty-five get a 429, although the customer is under its limit. That's the cost, and it lasts one interval. B reports it. A reports its drop. And B's next lease is eight hundred and fifteen. The share followed the demand. No server ever needed to know how the load balancer works.
+
+#### A quota service that leases tokens to where the traffic is
+
+<sub>Technology · quota service</sub>
+
+- **How it is built.** Shards own keys by consistent hashing. Every 100 ms a server sends per key admitted, asked and the policy version; the shard returns its next lease.
+
+| Option | Why it is chosen, or why not |
+|---|---|
+| **A Go service per region, 8 shards by key, state in memory** | It sees every server's demand for a key, so it can split by demand, and it is off the request path. |
+| Redis as the coordinator | Splitting by demand needs every server's demand per key; in a script that is a 500-field hash per hot key on one thread. |
+| Gossip between API servers | No centre, but over-admission is about the rate times the interval, and 500 peers chatter quadratically. |
+
+Background: building-blocks course, part 12 §12.3 (distributed enforcement, leased capacity) and part 6 §6.5 (hot keys)
+
+Shards own keys by consistent hashing. Every 100 ms a server sends per key admitted, asked and the policy version; the shard returns its next lease. Why: It sees every server's demand for a key, so it can split by demand, and it is off the request path. Rejected: Redis as the coordinator. Splitting by demand needs every server's demand per key. Gossip between API servers. No centre, but over-admission is about the rate times the interval, and 500 peers chatter quadratically.
 
 > **Interviewer:** One customer is a tenth of all traffic, and a LB change puts forty percent of it on four servers. And a customer you've never seen sends its first request to every server at once.
 
@@ -1036,7 +1036,7 @@ Where is the line? One shard runs about a hundred thousand scripts a second. We 
 
 *The final design, the trade-offs, and what comes next*
 
-The recap. One picture with the mechanisms on it, the stack against its rivals, and the mistakes that cost most.
+The recap. The final picture with the mechanisms on it, the inside of the API server, the stack against its rivals, and the mistakes that cost most.
 
 #### V4Where each mechanism ended up
 
@@ -1045,6 +1045,14 @@ The recap. One picture with the mechanisms on it, the stack against its rivals, 
 ![The final design with its mechanisms](video/svg/recap.svg)
 
 Version four, the final design: the same picture as version one, with four boxes more. The mechanisms go on it one at a time. The API server decides in memory: a leased token bucket, and a floor when the lease is old. The limit store holds only the exact keys, one atomic script each. The quota service leases each key's budget by demand, every hundred milliseconds. The regions re-split global budgets every two seconds. The policy service ships every limit change as a staged version. And the decision store turns every 429 into an answer, and into a false-limit rate.
+
+#### Where every decision is made
+
+<sub>Recap · inside the API server</sub>
+
+![C4 component view of the API server, with the mechanism each component carries](video/svg/recap-api.svg)
+
+One level down, inside the API server, where every decision is made. The same seven components, each with what it ended up doing. The request handler answers every request with the limit headers, and a 429 with Retry-After. The policy cache keeps the last good policies on disk, so a server starts even when the policy service is down. The local buckets decide in memory, in about two microseconds, spending a lease. The exact client runs one atomic script, only for the few exact keys. The share syncer asks for leases in proportion to demand, every hundred milliseconds. The fallback spends the last lease when the sync goes quiet, then drops to a floor. Static stability. And the decision recorder gives every 429 a decision ID, so 'why was I limited?' has an answer.
 
 #### The stack, against its rivals
 

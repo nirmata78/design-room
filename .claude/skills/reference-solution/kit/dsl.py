@@ -452,6 +452,31 @@ def report(svgdir):
     print(f"{len(bad)} of {len(SL)} slides need markers (or steps=False)")
     raise SystemExit(0)
 
+_FIG = re.compile(r"<!--SVG:([\w.-]+)-->")
+def lint_recap(svgdir):
+    """GUIDELINES §3, chapter 6 (2026-11-29): every component view the design opened (a figure drawn from it in chapter 4)
+    comes back in the recap as a badged view of it ("from": "comp-x" + "badges"), so the recap shows the whole design —
+    the final container view and the inside of every container a challenge entered — not the container view alone."""
+    dsl_file = svgdir.parents[1] / "workspace.dsl"
+    if not dsl_file.exists(): return
+    comps = set(re.findall(r'^\s*component\s+\S+\s+"([\w-]+)"', dsl_file.read_text(encoding="utf-8"), flags=re.M))
+    def src(name):
+        m = svgdir / f"{name}.meta.json"
+        return json.loads(m.read_text()).get("source") if m.exists() else None
+    def badged(name):
+        st = svgdir / f"{name}.steps.json"
+        return st.exists() and "p:badge:" in st.read_text()
+    chap = lambda s: str(s["chapter"][0]).split(".")[0] if s["chapter"] else ""
+    used = {src(f) for s in SL if chap(s) == "4" for f in _FIG.findall(s["html"])} & comps
+    recap = {src(f) for s in SL if chap(s) == "6" for f in _FIG.findall(s["html"]) if badged(f)}
+    missing = sorted(used - recap)
+    if missing:
+        raise SystemExit("recap: the design opened the component view(s) " + ", ".join(missing) + " but the recap does not show "
+                         "them. Add to views.json a view per component view, e.g. \"recap-" + missing[0].removeprefix("comp-") +
+                         "\": {\"from\": \"" + missing[0] + "\", \"slot\": \"stage\", \"badges\": {component: mechanism, …}} "
+                         "(badge the components the fixes touched), and in chapter 6, after the final container view, a "
+                         "stage(\"Recap · inside the <container>\", …) with one [+] line per badge.")
+
 def write(outdir):
     out = pathlib.Path(outdir); svgdir = pathlib.Path(META["svg"] or out / "svg")
     for s in SL: s["html"] = _TR.sub(timeline, s["html"])
@@ -459,6 +484,7 @@ def write(outdir):
         report(svgdir)
     auto_title_slide(out)
     lint_props()
+    lint_recap(svgdir)
     sl = list(SL)                                    # sl[0] is the title screen, slide 0
     sl[0]["chapter"] = next((s["chapter"] for s in sl[1:] if s["chapter"]), None)  # spoken inside chapter 1: it starts at 0:00
     plan = []
