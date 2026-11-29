@@ -57,20 +57,11 @@ def from_html(src, prefix, out, svg_dir, css_dir=None):
             # it), every <style>/<link> of the page, the scale and the width. Unchanged slides are copied from the cache;
             # the rest are shot, in parallel pages when there are many. FRAME_CACHE=off renders every frame.
             t0 = time.time()
-            head = pg.evaluate("[...document.querySelectorAll('style,link')].map(e => e.outerHTML).join('')")
-            htmls = pg.locator(".slide").evaluate_all("els => els.map(e => [e.getAttribute('data-frame'), e.outerHTML])")
-            n = len(htmls); w = max(2, len(str(n)))
-            salt = hashlib.sha1(f"frame-v1|{WIDTH}|{scale}|".encode() + head.encode()).hexdigest()
+            head = pg.evaluate(HEAD_JS)
+            htmls = pg.locator(".slide").evaluate_all(SLIDES_JS)
+            n = len(htmls)
             use_cache = _os.environ.get("FRAME_CACHE", "on") != "off"
-            todo, hits = [], 0
-            for i, (fr, h) in enumerate(htmls):
-                name = fr or f"{prefix}-{i + 1:0{w}d}"
-                key = hashlib.sha1((salt + h).encode()).hexdigest()
-                c = FRAME_CACHE / f"{key}.png"
-                if use_cache and c.exists():
-                    _link(c, out / f"{name}.png"); os.utime(c); hits += 1; _vlog(f"frame {name} cached")
-                else:
-                    todo.append((i, name, key))
+            todo, hits = frame_plan(head, htmls, prefix, scale, out, use_cache)
             workers = min(int(_os.environ.get("REF_FRAME_WORKERS", "4")), max(1, len(todo) // 40))
             if workers <= 1:
                 slides = pg.locator(".slide")
@@ -84,15 +75,39 @@ def from_html(src, prefix, out, svg_dir, css_dir=None):
                     for got in ex.map(_shoot, [built.as_uri()] * workers, parts, [str(out)] * workers, [scale] * workers):
                         _vlog(f"page rendered {got} frames")
             if use_cache:
-                FRAME_CACHE.mkdir(parents=True, exist_ok=True)
-                for i, name, key in todo:
-                    tmp = FRAME_CACHE / f".{key}.{os.getpid()}"; shutil.copyfile(out / f"{name}.png", tmp); tmp.replace(FRAME_CACHE / f"{key}.png")
+                frame_store(todo, out)
             print(f"[time] frames: {time.time() - t0:.1f} s · frames={n} · cached={hits} · rendered={len(todo)} · pages={max(1, workers)}",
                   file=sys.stderr, flush=True)
             b.close()
     return out
 
 FRAME_CACHE = pathlib.Path(_os.environ.get("SD_CACHE", pathlib.Path.home() / ".cache/sd-course")).expanduser() / "frames"
+
+
+HEAD_JS = "[...document.querySelectorAll('style,link')].map(e => e.outerHTML).join('')"
+SLIDES_JS = "els => els.map(e => [e.getAttribute('data-frame'), e.outerHTML])"
+
+
+def frame_plan(head, htmls, prefix, scale, out, use_cache):
+    """Link every cached frame into OUT; return ([(slide index, frame name, cache key) still to shoot], cache hits)."""
+    w = max(2, len(str(len(htmls))))
+    salt = hashlib.sha1(f"frame-v1|{WIDTH}|{scale}|".encode() + head.encode()).hexdigest()
+    todo, hits = [], 0
+    for i, (fr, h) in enumerate(htmls):
+        name = fr or f"{prefix}-{i + 1:0{w}d}"
+        key = hashlib.sha1((salt + h).encode()).hexdigest()
+        c = FRAME_CACHE / f"{key}.png"
+        if use_cache and c.exists():
+            _link(c, out / f"{name}.png"); os.utime(c); hits += 1; _vlog(f"frame {name} cached")
+        else:
+            todo.append((i, name, key))
+    return todo, hits
+
+
+def frame_store(shot, out):
+    FRAME_CACHE.mkdir(parents=True, exist_ok=True)
+    for _, name, key in shot:
+        tmp = FRAME_CACHE / f".{key}.{os.getpid()}"; shutil.copyfile(out / f"{name}.png", tmp); tmp.replace(FRAME_CACHE / f"{key}.png")
 
 
 def _vlog(msg):

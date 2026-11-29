@@ -3,6 +3,10 @@
 
     ref_solution.py <stage> <SD-NN | solution dir> [--keep-intermediates] [--no-video] [--encoder x264|videotoolbox]
                     [--verbose] [--log [FILE|off]]
+    ref_solution.py batch <SD-NN …> | --all-ready | --changed  [--jobs auto|N] [--keep-going] [--encoder …]
+
+Two phases (issue #13):  1 authoring — "author", seconds, no TTS or ffmpeg: all an AI agent runs
+                         2 rendering — "batch", from a terminal, no AI: many videos through shared, CPU-bounded pools
 
 Stages (each prints one JSON object on stdout and exits 0 on "ok"):
     doctor     what is installed (ref_runtime.sh doctor)
@@ -15,10 +19,15 @@ Stages (each prints one JSON object on stdout and exits 0 on "ok"):
                and cached); cleans intermediates. --encoder videotoolbox for a fast draft; the published master is x264.
     publish    video/publish/* from video/publish/meta.json (publish_kit.py)
     clean      removes every build intermediate (frames, slides HTML, scripts, layout reports, PDFs)
+    meta-check video/publish/meta.json against the platform limits and META["say"], before any MP4 exists (meta_check.py)
+    author     phase 1: outline → diagrams → deck → markdown → meta-check
+    batch      phase 2: gates → frames (one Chromium) → TTS (one pool) → masters + segments (one pool) → publish → QA →
+               clean, for many solutions, with one report (batch.py)
     all        diagrams → deck → markdown → video → publish → clean   (--no-video stops after markdown)
 
 Status values: ok · outline_created · solution_not_found · diagram_gate_failed · dsl_error · missing_reveal_markers ·
-layout_gate_failed · markdown_lint_failed · render_failed · publish_failed · missing_dependency.
+layout_gate_failed · markdown_lint_failed · meta_check_failed · render_failed · publish_failed · missing_dependency;
+batch adds batch_failed (see each solution's status), qa_failed and not_rendered.
 Every non-ok result carries a "remedy" an agent can act on, and "log" with the tail of the failing tool's output.
 Exit codes: 0 ok · 1 a stage failed · 2 usage or missing solution.
 
@@ -208,6 +217,24 @@ def st_markdown(sol, a):
     return out("ok", "markdown", path=str(mds[0].relative_to(REPO)), words=len(mds[0].read_text(encoding="utf-8").split()))
 
 
+def st_meta_check(sol, a):
+    if not (sol / "video/src/gen.py").exists():
+        return out("meta_check_failed", "meta-check", remedy="video/src/gen.py is missing: write the slide sources first.")
+    r = _gen(sol)                       # about 0.1 s: never check a script older than its sources
+    if r["status"] != "ok":
+        return {**r, "stage": "meta-check"}
+    stem = stem_of(sol)
+    rc, log = run([sys.executable, str(KIT / "meta_check.py"), str(sol), "--stem", stem])
+    try:
+        j = json.loads(log[log.index("{"):])
+    except (ValueError, json.JSONDecodeError):
+        return out("meta_check_failed", "meta-check", log=tail(log), remedy="meta_check.py raised: see log.")
+    if rc != 0:
+        return out("meta_check_failed", "meta-check", **j,
+                   remedy="Fix each entry of errors in video/publish/meta.json or in META['say'] (video/src/gen.py).")
+    return out("ok", "meta-check", **j)
+
+
 def st_video(sol, a):
     # one Chromium pass (issue #7): the layout gate runs inside the frame render, on the page the frames are shot from
     r = _gen(sol)
@@ -267,13 +294,28 @@ def st_clean(sol, a):
 
 
 STAGES = {"doctor": st_doctor, "outline": st_outline, "diagrams": st_diagrams, "deck": st_deck, "markdown": st_markdown,
-          "video": st_video, "publish": st_publish, "clean": st_clean}
+          "meta-check": st_meta_check, "video": st_video, "publish": st_publish, "clean": st_clean}
+AUTHOR = ["outline", "diagrams", "deck", "markdown", "meta-check"]
+
+
+def job_count(s: str) -> int:
+    if s.lower() == "auto":
+        return 0
+    n = int(s)
+    if n < 1:
+        raise argparse.ArgumentTypeError("--jobs is auto or a positive number")
+    return n
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("stage", choices=[*STAGES, "all"])
-    ap.add_argument("solution", nargs="?", default="")
+    ap.add_argument("stage", choices=[*STAGES, "author", "all", "batch"])
+    ap.add_argument("solutions", nargs="*", metavar="solution", help="SD-NN or a path; batch takes several")
+    ap.add_argument("--all-ready", action="store_true", help="batch: every six-chapter solution that has publish/meta.json")
+    ap.add_argument("--changed", action="store_true",
+                    help="batch: ready solutions changed since origin/main (all of them when the kit or the renderer changed)")
+    ap.add_argument("--jobs", type=job_count, default=0, metavar="auto|N", help="batch: segment encoders (auto: cores / 2)")
+    ap.add_argument("--keep-going", action="store_true", help="batch: drop a solution that fails a gate and render the rest")
     ap.add_argument("--keep-intermediates", action="store_true", help="keep frames, slides HTML and scripts after the video stage")
     ap.add_argument("--no-video", action="store_true", help="all: stop after the markdown stage")
     ap.add_argument("--encoder", choices=["x264", "videotoolbox"], default="x264",
@@ -282,16 +324,26 @@ def main() -> int:
     ap.add_argument("--log", nargs="?", const="auto", default=None,
                     help="write every tool's output with timestamps and step timings to a file (default for 'video' and 'all': "
                          "<solution>/video/logs/<stage>-<date-time>.log, kept by clean, gitignored); --log off disables it")
-    a = ap.parse_args()
+    a = ap.parse_intermixed_args()
+    if a.stage != "batch" and (len(a.solutions) > 1 or a.all_ready or a.changed or a.jobs or a.keep_going):
+        ap.error("several solutions, --all-ready, --changed, --jobs and --keep-going belong to the batch stage")
+    a.solution = a.solutions[0] if a.solutions else ""
     if a.verbose:
         os.environ["REF_VERBOSE"] = "1"
     if a.stage == "doctor":
         print(json.dumps(st_doctor(None, a), indent=2)); return 0
+    if a.stage == "batch":
+        sys.modules.setdefault("ref_solution", sys.modules[__name__])      # batch.py reuses these stage functions
+        import batch
+        res, rc = batch.run_batch(a)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return rc
     sol = find_solution(a.solution) if a.solution else None
     if not sol:
         print(json.dumps(out("solution_not_found", a.stage, remedy="Pass SD-NN or a path to solutions/SD-NN-<slug>/.")))
         return 2
-    seq = ["diagrams", "deck", "markdown"] + ([] if a.no_video else ["video", "publish"]) + ["clean"] if a.stage == "all" else [a.stage]
+    seq = {"all": ["diagrams", "deck", "markdown"] + ([] if a.no_video else ["video", "publish"]) + ["clean"],
+           "author": AUTHOR}.get(a.stage, [a.stage])
     if a.log != "off" and (a.log or ("video" in seq)):
         lp = pathlib.Path(a.log) if a.log and a.log != "auto" else sol / "video" / "logs" / f"{a.stage}-{time.strftime('%Y%m%d-%H%M%S')}.log"
         lp.parent.mkdir(parents=True, exist_ok=True)
@@ -318,7 +370,8 @@ def main() -> int:
     if LOG["fh"]:
         results[-1]["render_log"] = str(LOG["path"].relative_to(REPO)) if LOG["path"].is_relative_to(REPO) else str(LOG["path"])
         LOG["fh"].close()
-    final = results[-1] if len(results) == 1 else {"status": results[-1]["status"], "stage": "all", "solution": sol.name, "stages": results}
+    final = results[-1] if len(seq) == 1 else {"status": results[-1]["status"], "stage": a.stage, "solution": sol.name,
+                                               "seconds": round(sum(r["seconds"] for r in results), 1), "stages": results}
     print(json.dumps(final, indent=2))
     return 0 if final["status"] == "ok" else 1
 

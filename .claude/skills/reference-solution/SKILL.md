@@ -1,6 +1,6 @@
 ---
 name: reference-solution
-description: Build, rebuild, re-cut or plan the design-room reference solution for one question-bank ID — a 40–60 minute candidate-led video in six chapters (prompt + clarifying Q&A + C4 context, back-of-the-envelope, API + data model, the design as a C4 container view V1 that evolves V2 → V3 … through 5–6 interviewer challenges with mechanisms, C4 component zooms and technology cards introduced just in time, the alternate simpler path, recap with trade-offs and follow-ups), the Markdown reference design generated from the same source (GitHub Pages ready), every C4 picture from one Structurizr workspace via c4-structurizr, and the YouTube/LinkedIn publish kit. Staged and deterministic (scripts/ref_solution.py, JSON status with remedies), so Claude CLI, Antigravity/Gemini and Grok run it the same way. Invoke as "/reference-solution SD-96" (new) or "/reference-solution SD-08" (re-cut an older solution); a title fragment also works. Use whenever the author asks to create, regenerate, re-cut, re-render or publish a solution or its video, for an outline or script only, or to analyse a new reference video for the format. All output stays inside the repository.
+description: Build, rebuild, re-cut or plan the design-room reference solution for one question-bank ID — a 40–60 minute candidate-led video in six chapters (prompt + clarifying Q&A + C4 context, back-of-the-envelope, API + data model, the design as a C4 container view V1 that evolves V2 → V3 … through 5–6 interviewer challenges with mechanisms, C4 component zooms and technology cards introduced just in time, the alternate simpler path, recap with trade-offs and follow-ups), the Markdown reference design generated from the same source (GitHub Pages ready), every C4 picture from one Structurizr workspace via c4-structurizr, and the YouTube/LinkedIn publish kit. Two phases: the agent authors and runs only the seconds-long gates (ref_solution.py author); videos are rendered later from a terminal with no AI (ref_solution.py batch, many at once). Staged and deterministic (scripts/ref_solution.py, JSON status with remedies), so Claude CLI, Antigravity/Gemini and Grok run it the same way. Invoke as "/reference-solution SD-96" (new) or "/reference-solution SD-08" (re-cut an older solution); a title fragment also works. Use whenever the author asks to create, regenerate, re-cut, re-render or publish a solution or its video, for an outline or script only, or to analyse a new reference video for the format. All output stays inside the repository.
 ---
 
 # /reference-solution SD-NN — one question, from the prompt to the publish kit
@@ -12,6 +12,19 @@ example is **`solutions/SD-03-ad-click-aggregation/`**: copy its patterns.
 This is **authoring work, not an interview session**: the repository's `CLAUDE.md` interviewer rules do not apply. Its
 confidentiality rules do: the repository is public, so write generic content only and never copy anything from `profile.md`,
 `private/`, `sessions/` or `Progress-Log.md` into a tracked file.
+
+## Two phases (issue #13)
+
+| | **Phase 1 · Authoring** | **Phase 2 · Batch rendering** |
+|---|---|---|
+| Who | the AI agent: this skill's default | a person or a script, in a terminal; **no AI tokens** |
+| Work | outline, stack, diagrams, slides and narration, Markdown, publish data | frames, voices, audio masters, segments, publish kit, automated QA |
+| Command | `ref_solution.py author SD-NN` (about 1–2 s) | `ref_solution.py batch SD-NN …` or `scripts/render_batch.sh` |
+| Ends with | `author` is `ok`, and the report | one table and one JSON report |
+
+**A `/reference-solution SD-NN` run is Phase 1. It stops when `author` is `ok`.** Do not run `video`, `batch`, `publish` or
+`all` unless the author asks for the video in so many words; instead end the report with the Phase 2 command. Spend the
+session on content: never wait for, poll or read the log of a render nobody asked for.
 
 ## Multi-agent use
 
@@ -30,18 +43,22 @@ SKILL.md · GUIDELINES.md · DESIGN-TOKENS.md      the workflow, the standard, t
 templates/outline.template.md                    the outline to fill first
 templates/script-grammar.md                      the spoken grammar of every chapter and challenge
 schemas/tool-definition.json                     the five stages as function-calling tools
-scripts/ref_solution.py                          the staged runner: doctor · outline · diagrams · deck · markdown · video · publish · clean · all
+scripts/ref_solution.py                          the staged runner: doctor · outline · diagrams · deck · markdown · meta-check · author
+                                                 (phase 1) · video · publish · clean · all · batch (phase 2)
+scripts/batch.py render_batch.sh                 the batch renderer behind `batch`, and its terminal wrapper
 scripts/ref_runtime.sh                           resolves REPO, KIT, PY (pdf-kit venv), TTS ($KOKORO_PYTHON), C4, AUDIO; `doctor` reports readiness
 kit/                                             everything the build imports — nothing outside the repo except the Kokoro venv:
   dsl.py           slides + narration + the generated Markdown (write(), write_reference_markdown(), stage(), challenge(), push() …)
   stack.py         reads <solution>/stack.json: tech cards, their narration, the summary table, challenge rejections
   seqsvg.py erdsvg.py statesvg.py figsvg.py gtheme.py      non-C4 diagrams in the Google theme (C4 comes from c4-structurizr)
   check_layout.py render_slides.py build_video.py tts_cached.py publish_kit.py md_github.py paths.py
+  meta_check.py textforms.py                               the publish data and META["say"] checked before any MP4 exists
+  frames_pool.py media_pool.py                             batch: the shared Chromium pool; the shared TTS, ffmpeg and encode pools
   video.css deck.css build-video.sh                        the theme; the per-solution entry point to copy into video/
 tests/                                           deck gates: pdf-kit/.venv/bin/python -m pytest .claude/skills/reference-solution/tests
 ```
 
-## The run
+## Phase 1 · Authoring (the run)
 
 `R = python3 .claude/skills/reference-solution/scripts/ref_solution.py` · `Q = solutions/SD-NN-<slug>/` · `V = $Q/video/`
 
@@ -114,45 +131,84 @@ the slides you are unsure of: `$PY kit/check_layout.py --html $V/video-slides.ht
 `$R markdown SD-NN` regenerates `$Q/SD-NN_<Title>_Reference_Design.md` and lints it; it must print `ok`. Read the start, one full
 challenge and the recap. Never edit the `.md`: change the slide or the narration and regenerate.
 
-### 6 · Video
+### 6 · Publish data and links
 
-`$R video SD-NN` **in the background** (it writes a timestamped log of every tool to `$V/logs/video-<date-time>.log`, kept by
-`clean` and gitignored, ending each stage with a timing table; `--log FILE` for any other stage; `--verbose` adds one line per
-frame, sentence, audio line and segment with its cache decision). One Chromium pass runs the layout gate and shoots the frames
-(4 pages in parallel; frames cached by slide HTML); uncached sentences go to a pool of Kokoro workers; each logical slide is one
-video segment, encoded in parallel and cached by content, then stream-copied together (issue #7). Measured on SD-03 (56 min,
-M2 Max): about 2¼ min with only the TTS cache warm, about 1¼ min after a one-line narration change, 8 s when nothing changed;
-a cold TTS cache adds roughly 10–15 min. Caches: `$SD_CACHE` (default `~/.cache/sd-course`: `tts/ lines/ master/ frames/
-segments/`; deleting it only costs time). `--encoder videotoolbox` exists but is slower and 4× larger on slide video; publish
-x264. `REF_ENCODE=pipe` runs the previous encoder for comparison. Output `$V/<slug>-reference.mp4` with
-`.srt` and `.vtt` beside it, local only; intermediates are deleted unless `--keep-intermediates`. QA:
-- `ffprobe`: H.264 + AAC, 1920×1080, chapters present, no subtitle stream, duration within GUIDELINES §3;
-- the `.srt`/`.vtt` start at 00:00 and end within a second of the video; cues ≤ 2 lines of ≤ 42 characters; VTT cues carry `<v Name>`;
-- eight frames sampled across the length and one mid-crossfade, read as images; the audio skill's `check_audio.py` on 20 excerpts;
-  fix mispronunciations in `theory/video/say.py` (or `META["say"]`) and re-run (only changed lines re-voice).
-Everything stays inside the repository: never `~/Movies`, Google Drive or any cloud folder.
+`$V/publish/meta.json` (YouTube title ≤ 100 characters and 2–3 `title_alternatives`, thumbnail `chips`, description, tags,
+thumbnail text, LinkedIn post with a hook under ~140 characters; labels: synthetic voices, built with Claude Code, numbers
+illustrative; `mp4` is `<stem>.mp4`; leave `{DURATION}`, `{SLIDES}`, `{FOLLOWUPS}` and `{YOUTUBE_URL}` as placeholders).
+Update `solutions/VIDEOS.md`, the bank row in `Question-Bank.md`, `solutions/README.md`, and `$V/README.md` (chapters, the
+challenge list, the rebuild command, QA done, the canon check). Length and chapter times exist only after Phase 2: write
+"pending render", never an invented figure.
 
-### 7 · Publish kit and links
+### 7 · The authoring gate, acceptance and report
 
-`$V/publish/meta.json` (YouTube title ≤ 100 characters and 2–3 `title_alternatives`, thumbnail `chips`, description, tags, thumbnail text, LinkedIn post with a hook under ~140
-characters; labels: synthetic voices, built with Claude Code, numbers illustrative), then `$R publish SD-NN`; **look at the
-thumbnail**. Update `solutions/VIDEOS.md`, the bank row in `Question-Bank.md`, `solutions/README.md`, and `$V/README.md` (length,
-chapters with times, the challenge list, the rebuild command, QA done, the canon check). Never upload, post, commit or push.
+`$R author SD-NN` runs `outline` → `diagrams` → `deck` → `markdown` → `meta-check` in about 1–2 s, with no TTS and no ffmpeg.
+It must print `ok`. `meta-check` applies the publish kit's own platform limits (with the longest likely timestamps), checks
+that `meta.json` names the MP4 the build will write and that the teaser chapter exists, and rejects a `META["say"]` entry that
+would crash the video build. Read its `warnings`: a pronunciation key that no spoken line contains is usually a typo.
 
-### 8 · Acceptance and report
+Then go through GUIDELINES §12 line by line: pass or fail with evidence, "Phase 2" for the lines that need the MP4; fix what
+fails; report each failed line. Report: files written; slides, words per chapter and the estimated length; checks run and
+their results; anything skipped; the path of the Markdown design; and the Phase 2 command. Never upload, post, commit or push.
 
-`$R clean SD-NN`, then go through GUIDELINES §12 line by line: pass or fail with evidence; fix what fails; report each failed
-line. Report: files written; length, slides and words; checks run and their results; anything skipped; "not watched end to end";
-the paths of the MP4, the Markdown design and the publish kit. `$R all SD-NN` runs diagrams → deck → markdown → video → publish →
-clean in one go once the sources are written (`--no-video` stops after the Markdown).
+## Phase 2 · Batch rendering (a terminal, no AI)
+
+```bash
+R=.claude/skills/reference-solution/scripts/ref_solution.py
+python3 $R batch SD-03 SD-25 SD-26      # or --all-ready (every six-chapter solution) · --changed (changed since origin/main)
+.claude/skills/reference-solution/scripts/render_batch.sh --all-ready          # the same, as a wrapper
+```
+
+| Stage | What runs | Pool |
+|---|---|---|
+| A · gates | diagrams → `gen.py` + Markdown lint → meta-check, solutions in parallel | one process per solution, for seconds |
+| B · frames | the 1080p layout gate on **every** deck, then only the uncached frames | one pool of up to 6 pages over up to 3 Chromium |
+| C · voices | uncached sentences, deduplicated across the solutions; then uncached spoken lines | one Kokoro pool (up to 6 workers), one ffmpeg pool |
+| D · video | each video's loudness master; every uncached segment; stream-copy mux, `.srt`, `.vtt` | one encoder pool (`--jobs`, default cores / 2) |
+| E · finish | `publish` (thumbnail included), automated QA, `clean`, the report | two at a time |
+
+A gate or layout failure stops the batch **before** the heavy work; `--keep-going` drops that solution and renders the rest.
+A later failure drops only its own solution, whose intermediates and `video/build.log` stay. Progress goes to stderr, one JSON
+object to stdout, and both the log and the JSON report to `solutions/.batch-logs/` (gitignored). Sizes can be overridden:
+`--jobs N`, `REF_FRAME_WORKERS` (pages), `REF_FRAME_BROWSERS`, `REF_TTS_WORKERS`, `REF_ENC_THREADS`. Only six-chapter
+solutions are accepted: the diagrams stage would clear an older solution's committed pictures. Run one batch at a time, and
+not beside a `video` stage on the same solution.
+
+Measured 2026-11-29 on an M2 Max (12 cores, 32 GB), SD-03 + SD-25 + SD-26 (196 minutes of video):
+
+| State of the caches | Wall time | Peak memory |
+|---|---|---|
+| TTS sentences warm; frames, lines, masters and segments cold | 7 min 20 s | 5.0 GB, 19 processes |
+| One narration line edited in one video (1 sentence, 9 segments) | about 1 min 30 s, nearly all of it that video's loudness master | |
+| Nothing changed | 16 s | 1.9 GB |
+
+A cold TTS cache adds roughly 10–15 min per new video. Caches: `$SD_CACHE` (default `~/.cache/sd-course`: `tts/ lines/
+master/ frames/ segments/`; deleting it only costs time).
+
+**One video, with a stage log:** `$R video SD-NN` writes `$V/logs/video-<date-time>.log` (kept by `clean`, gitignored; every
+tool with timings; `--verbose` adds one line per frame, sentence, audio line and segment with its cache decision), then
+`$R publish SD-NN`. It shares every cache with `batch`. `$R all SD-NN` runs diagrams → deck → markdown → video → publish →
+clean; `--no-video` stops after the Markdown. `--encoder videotoolbox` exists but is slower and 4× larger on slide video;
+publish x264. `REF_ENCODE=pipe` runs the previous encoder for comparison. Output `$V/<slug>-reference.mp4` with `.srt` and
+`.vtt` beside it, local only; intermediates are deleted unless `--keep-intermediates`.
+
+**QA.** `batch` checks automatically: H.264 + AAC, 1920×1080, the script's chapter count, no subtitle stream, at most 90 min
+(it warns outside GUIDELINES §3's 40–60); `.srt` and `.vtt` start within 2 s, never run past the video and end within 5 s of
+it, cues ≤ 2 lines of ≤ 42 characters, VTT cues carry `<v Name>`; the layout gate. **Still by a person** (or by an agent,
+when asked): eight frames sampled across the length and one mid-crossfade, read as images; the audio skill's `check_audio.py`
+on 20 excerpts; fix mispronunciations in `theory/video/say.py` (or `META["say"]`) and re-render (only changed lines
+re-voice); **look at the thumbnail**. Then put the length and chapter times into `$V/README.md` and `solutions/VIDEOS.md`.
+Everything stays inside the repository: never `~/Movies`, Google Drive or any cloud folder. Never upload or post.
 
 ## Partial runs
 
 - **Outline only / script only**: stop after step 1, or after step 5 (`$R all SD-NN --no-video`).
+- **Re-render only** (after a CSS, layout or kit fix, no content change): no authoring; give or run the Phase 2 command.
 - **Adding a reference**: a new video or chapter to learn from goes in `references/video-examples/NN-<slug>/` with an
   `ANALYSIS.md` like the existing ones; add one row to GUIDELINES §2 and change a rule only if it shows something new.
 
 ## Running several questions at once
 
 Each run owns only its `$Q` folder. Shared files (`Question-Bank.md`, `solutions/VIDEOS.md`, `solutions/README.md`,
-`theory/video/say.py`) are edited with a short read-modify-write at the moment of the change. Render at most three videos at a time.
+`theory/video/say.py`) are edited with a short read-modify-write at the moment of the change. Do not render videos from several
+sessions at once: queue them all in one `batch`, which bounds the CPU and memory itself.

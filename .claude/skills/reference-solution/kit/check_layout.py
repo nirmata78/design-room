@@ -161,12 +161,21 @@ JS = r"""(o) => {
 }"""
 
 
-def check(page, svg_dir=None, warn_only=False, report=None, limits=None):
-    """Run on a loaded Playwright page (screen or print media, viewport 1280 × 720). Returns (fails, warns, lines)."""
+def options(limits=None):
     o = dict(scale=FRAME_SCALE, min_px=MIN_PX, min_svg_px=MIN_SVG_PX, code_cols=CODE_COLS, code_lines=CODE_LINES,
              max_words=MAX_WORDS, max_rows=MAX_ROWS, max_shift=1)
     o.update(limits or {})
-    res = page.evaluate(JS, o)
+    return o
+
+
+def check(page, svg_dir=None, warn_only=False, report=None, limits=None):
+    """Run on a loaded Playwright page (screen or print media, viewport 1280 × 720). Returns (fails, warns, lines)."""
+    o = options(limits)
+    return verdict(page.evaluate(JS, o), o, svg_dir, report)
+
+
+def verdict(res, o, svg_dir=None, report=None):
+    """Turn the page's measurements (JS run with options `o`) into (fails, warns, lines) and write the report."""
     # redraws of one canonical picture: generators write <name>.meta.json = {"canon": id, "full": true|false}
     if svg_dir:
         full = {}

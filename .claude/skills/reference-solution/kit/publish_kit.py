@@ -79,6 +79,31 @@ def teaser(mp4, ch, title, out):
                     "-movflags", "+faststart", str(out)], check=True)
     return e - s
 
+def compose(m, ch, dur, slides, url=PENDING):
+    """Fill every placeholder and check the platform limits. `ch` is [(start s, end s, title)]. No file or MP4 is read, so
+    meta_check.py runs the same checks before the video exists (it passes chapter titles with unknown times)."""
+    fu = sum(bool(re.match(r"follow-up", c[2], re.I)) for c in ch)
+    def fill(s):
+        for k, v in {"{DURATION}": str(round(dur / 60)), "{SLIDES}": str(slides), "{FOLLOWUPS}": str(fu), "{YOUTUBE_URL}": url}.items():
+            s = s.replace(k, v)
+        return s
+    y, l = m["youtube"], m["linkedin"]
+    chap = "\n".join(f"{clock(s)} {t}" for s, _, t in ch)
+    desc = fill("\n\n".join(y["description_top"]) + "\n\nCHAPTERS\n" + chap + "\n\n" + "\n\n".join(y["description_bottom"]))
+    post, comment = fill("\n\n".join(l["post"])), fill(l["first_comment"])
+    title, tags = fill(y["title"]), ", ".join(y["tags"])
+    alts = [fill(x) for x in y.get("title_alternatives", [])]
+    errs = [f"YouTube alternative title over {LIMITS['YouTube title']} characters or with < >: {x!r}" for x in alts
+            if len(x) > LIMITS["YouTube title"] or re.search(r"[<>]", x)]
+    for name, text in [("YouTube title", title), ("YouTube description", desc), ("YouTube tags", tags),
+                       ("LinkedIn post", post), ("LinkedIn first comment", comment)]:
+        if len(text) > LIMITS[name]: errs.append(f"{name}: {len(text)} characters, limit {LIMITS[name]}")
+    if re.search(r"[<>]", title + desc): errs.append("YouTube rejects < and > in the title or description")
+    hook = l["post"][0]
+    if len(hook) > FOLD_MOBILE: errs.append(f"LinkedIn hook is {len(hook)} characters; the mobile fold is about {FOLD_MOBILE}")
+    return dict(youtube=y, linkedin=l, title=title, tags=tags, alternatives=alts, description=desc, post=post, comment=comment,
+                hook=hook, errors=errs)
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("meta"); ap.add_argument("--youtube-url")
     a = ap.parse_args()
@@ -93,28 +118,11 @@ def main():
     slides = json.loads(deck.read_text())["slides"] if deck.exists() else 0
     uses_slides = "{SLIDES}" in json.dumps(m)
     if uses_slides and not slides: sys.exit("publish kit: publish/deck.json is missing or says 0 slides: run the deck stage first")
-    fu = sum(bool(re.match(r"follow-up", c[2], re.I)) for c in ch)
-    def fill(s):
-        for k, v in {"{DURATION}": str(round(dur / 60)), "{SLIDES}": str(slides), "{FOLLOWUPS}": str(fu), "{YOUTUBE_URL}": url}.items():
-            s = s.replace(k, v)
-        return s
-    y, l = m["youtube"], m["linkedin"]
-    chap = "\n".join(f"{clock(s)} {t}" for s, _, t in ch)
-    desc = fill("\n\n".join(y["description_top"]) + "\n\nCHAPTERS\n" + chap + "\n\n" + "\n\n".join(y["description_bottom"]))
-    post, comment = fill("\n\n".join(l["post"])), fill(l["first_comment"])
-    title, tags = fill(y["title"]), ", ".join(y["tags"])
-    alts = [fill(x) for x in y.get("title_alternatives", [])]
-    errs = check_chapters(ch)
-    errs += [f"YouTube alternative title over {LIMITS['YouTube title']} characters or with < >: {x!r}" for x in alts
-             if len(x) > LIMITS["YouTube title"] or re.search(r"[<>]", x)]
-    for name, text in [("YouTube title", title), ("YouTube description", desc), ("YouTube tags", tags),
-                       ("LinkedIn post", post), ("LinkedIn first comment", comment)]:
-        if len(text) > LIMITS[name]: errs.append(f"{name}: {len(text)} characters, limit {LIMITS[name]}")
-    if re.search(r"[<>]", title + desc): errs.append("YouTube rejects < and > in the title or description")
-    hook = l["post"][0]
-    if len(hook) > FOLD_MOBILE: errs.append(f"LinkedIn hook is {len(hook)} characters; the mobile fold is about {FOLD_MOBILE}")
-    if errs: sys.exit("publish kit: fix these first:\n- " + "\n- ".join(errs))
-
+    c = compose(m, ch, dur, slides, url)
+    c["errors"] = check_chapters(ch) + c["errors"]
+    if c["errors"]: sys.exit("publish kit: fix these first:\n- " + "\n- ".join(c["errors"]))
+    y, l, title, tags, alts, desc, post, comment, hook = (c[k] for k in
+        ("youtube", "linkedin", "title", "tags", "alternatives", "description", "post", "comment", "hook"))
     (pub / "youtube-title.txt").write_text("\n".join([title] + (["", "A/B alternatives:"] + alts if alts else [])) + "\n", encoding="utf-8")
     (pub / "youtube-description.txt").write_text(desc + "\n", encoding="utf-8")
     (pub / "linkedin-post.txt").write_text(post + "\n", encoding="utf-8")
