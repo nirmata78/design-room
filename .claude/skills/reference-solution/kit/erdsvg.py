@@ -236,7 +236,7 @@ class Chen:
 
     def __init__(self, w, h, size=22):
         self.w, self.h, self.size = w, h, size
-        self.shapes, self.lines, self.top = {}, [], []
+        self.shapes, self.lines, self.top, self.paths = {}, [], [], []
         self.owner, self.order0, self.links, self.nnotes, self._k = {}, [], [], 0, None   # reveal plan (2026-11-22)
 
     # ── shapes ───────────────────────────────────────────────────────────────────────────────────

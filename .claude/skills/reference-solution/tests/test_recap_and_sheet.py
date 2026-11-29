@@ -23,6 +23,15 @@ def two_tables(y2):
     return d
 
 
+def test_chen_links_still_draw(tmp_path):
+    """Chen.link records its path like ERD.rel does: ten older solutions draw Chen diagrams."""
+    c = erdsvg.Chen(900, 500)
+    c.entity("u", 200, 250, "User"); c.rel("r", 450, 250, "owns"); c.entity("k", 700, 250, "Key")
+    c.link("u", "r", "1"); c.link("r", "k", "N")
+    c.save(tmp_path / "chen.svg")
+    assert (tmp_path / "chen.svg").exists() and len(c.paths) == 2
+
+
 def test_erd_rows_that_touch_are_refused(tmp_path):
     d = erdsvg.ERD(1200, 900, size=24, check=True)
     d.entity("a", 30, 30, 450, "a", [("id", "int", "PK")] * 6)
