@@ -5,7 +5,7 @@ container view that evolves through six interviewer challenges. Every C4 picture
 and the written design is generated from the same sources as the video. It replaces the older short solution
 (`solutions/SD-25-rate-limiter.md`) and the L6 EM mock-round video (`limiter-mock`); both are in git history.
 
-**Length:** 66:23 · 117 logical slides, 376 frames · about 8,030 spoken words (candidate about 83 %) · 1080p, sidecar captions.
+**Length:** 66:36 · 117 logical slides, 377 frames · about 8,030 spoken words (candidate about 83 %) · 1080p, sidecar captions.
 This is over the 40–60 minute target, which is a soft limit; the hard limit is 90. No slide was cut to save time.
 **Files (local, gitignored):** `rate-limiter-reference.mp4`, `.srt` (upload this one to YouTube), `.vtt`.
 **Written design:** [`../SD-25_Rate_Limiter_Reference_Design.md`](../SD-25_Rate_Limiter_Reference_Design.md) (generated). **Publish kit:** `publish/`.
@@ -15,17 +15,17 @@ This is over the 40–60 minute target, which is a soft limit; the hard limit is
 | Time | Chapter |
 |---|---|
 | 0:00 | 1 Prompt, questions and context |
-| 9:19 | 2 Estimates |
-| 13:44 | 3 API and data model |
-| 18:02 | 4 Design, driven by challenges (V1) |
-| 20:59 | 4.1 Challenge 1: 1,000 at 11:59:59, 1,000 at 12:00:00 |
-| 26:51 | 4.2 Challenge 2: Take the round trip off the hot path → V2 |
-| 36:52 | 4.3 Challenge 3: The quota service is down |
-| 42:35 | 4.4 Challenge 4: One quota, three regions → V3 |
-| 47:47 | 4.5 Challenge 5: 10× burst for 30 seconds, every hour |
-| 53:53 | 4.6 Challenge 6: "You limited us while we were under" → V4 |
-| 60:09 | 5 When you don't need all this |
-| 61:38 | 6 Recap |
+| 9:31 | 2 Estimates |
+| 13:56 | 3 API and data model |
+| 18:13 | 4 Design, driven by challenges (V1) |
+| 21:11 | 4.1 Challenge 1: 1,000 at 11:59:59, 1,000 at 12:00:00 |
+| 27:03 | 4.2 Challenge 2: Take the round trip off the hot path → V2 |
+| 37:04 | 4.3 Challenge 3: The quota service is down |
+| 42:47 | 4.4 Challenge 4: One quota, three regions → V3 |
+| 47:59 | 4.5 Challenge 5: 10× burst for 30 seconds, every hour |
+| 54:04 | 4.6 Challenge 6: "You limited us while we were under" → V4 |
+| 60:21 | 5 When you don't need all this |
+| 61:50 | 6 Recap |
 
 ## Challenges
 
