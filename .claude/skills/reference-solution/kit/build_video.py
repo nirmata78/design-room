@@ -50,7 +50,7 @@ import os as _os, pathlib as _pl
 _os.environ.setdefault("PANGOCAIRO_BACKEND", "fc")   # rsvg-convert: use fontconfig so the bundled Google Fonts resolve
 import sys as _sys; _sys.path.insert(0, str(_pl.Path(__file__).resolve().parent)); import paths as _paths
 _os.environ.setdefault("FONTCONFIG_FILE", str(_paths.FONTS_CONF))
-import argparse, hashlib, html, json, math, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, time
+import argparse, hashlib, html, json, math, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 SKILL = _paths.audio_skill_dir()
@@ -61,6 +61,7 @@ if pathlib.Path(sys.executable).resolve() != VENV_PY.resolve() and not os.enviro
 sys.path.insert(0, str(SKILL))
 import build_audio as ba                      # voices, pacing, loudness filters: one pattern with the audio skill
 import soundfile as sf
+from textforms import written
 from kokoro_onnx import Kokoro
 
 VERBOSE = os.environ.get("REF_VERBOSE") == "1"
@@ -106,7 +107,7 @@ def png_size(p):
 def cache_put(src, dst):
     """Atomic publish into the cache (parallel builds may race on the same key)."""
     dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dst.with_name(f".{dst.name}.{os.getpid()}.{time.time_ns()}")
+    tmp = dst.with_name(f".{dst.name}.{os.getpid()}.{threading.get_ident()}.{time.time_ns()}")
     shutil.copyfile(src, tmp); tmp.replace(dst)
 
 def prune(d, max_gb):
@@ -214,14 +215,6 @@ def wrap2(text, width=78):
         lines = [text[:cut], text[cut + 1:]]
     return lines
 
-def written(text):
-    """Captions and chapter titles use written forms: 'S-M-S' → 'SMS', 'P-zero' → 'P0'."""
-    # a plural or possessive stays attached: 'S-L-Os' → 'SLOs' (the old pattern stopped before the s: 'SL-Os')
-    text = re.sub(r"\b[A-Z](?:-[A-Z])+(?:'?s)?\b", lambda m: m.group(0).replace("-", ""), text)
-    for w, d in (("zero", "0"), ("one", "1"), ("two", "2")):
-        text = re.sub(rf"\bP-{w}\b", f"P{d}", text)
-    return text
-
 # Spoken-only respellings: the caption keeps the real word, the voice gets the respelling. Each was verified with
 # faster-whisper (2026-10-28). Add per script with <!-- say: Word=Respelling Other=Thing -->.
 SAY = {"Redis": "Reh-diss", "dedup": "dee-dupe", "Dedup": "Dee-dupe"}
@@ -241,8 +234,50 @@ def chip_svg(label, colour, w, s):
             f'<text x="{w/2}" y="{20*s}" text-anchor="middle" font-family="{FONT}" font-size="{13*s}" font-weight="700" '
             f'letter-spacing="{1.5*s}" fill="#fff">{html.escape(label)}</text>')
 
+def level_lines(items, voices, say, k, td, pool, pending=None, slots=None):
+    """Voice and level every spoken line of a parsed script. The levelled WAV is cached by the synthesized samples themselves
+    plus the filter, so any change to the voice, the respelling, the beats or the filter misses the cache, and nothing else
+    does. Returns ({item index: wav}, futures to wait for, cache hits, synthesis seconds). A batch passes one pool, one
+    `pending` {key: future} (a line shared by two scripts is levelled once) and `slots`, a semaphore that bounds the audio
+    held by queued jobs."""
+    line_dir = CACHE_ROOT / "lines"; line_dir.mkdir(parents=True, exist_ok=True)
+    pending = {} if pending is None else pending
+    n = sum(1 for it in items if it[0] == "line")
+    wavs, jobs, hits, t_syn = {}, [], 0, 0.0
+    def level(key, audio, sr, dst):
+        try:
+            raw = td / f"{key}.raw.wav"; sf.write(raw, audio, sr)
+            tmp = td / f"{key}.lvl.wav"
+            ba.run("ffmpeg", "-y", "-i", str(raw), "-af", ba.LINE_FILTER, "-ar", str(ba.RATE_HZ), "-ac", "1",
+                   "-c:a", "pcm_s16le", str(tmp))
+            cache_put(tmp, dst); raw.unlink(); tmp.unlink()
+        finally:
+            if slots:
+                slots.release()
+    for i, it in enumerate(items):
+        if it[0] != "line":
+            continue
+        voice, speed = voices[it[1]]
+        t1 = time.time()
+        audio, sr = k.create(spoken(it[2], say), voice=voice, speed=speed, lang="en-us")
+        t_syn += time.time() - t1
+        key = hashlib.sha1(audio.astype("float32").tobytes() + f"|{sr}|{ba.LINE_FILTER}|{ba.RATE_HZ}".encode()).hexdigest()
+        wavs[i] = line_dir / f"{key}.wav"
+        if key in pending:
+            jobs.append(pending[key]); vlog(f"line {i:04d} {it[1]} already levelling")
+        elif wavs[i].exists():
+            hits += 1; os.utime(wavs[i]); vlog(f"line {i:04d} {it[1]} cached")
+        else:
+            if slots:
+                slots.acquire()
+            pending[key] = pool.submit(level, key, audio, sr, wavs[i]); jobs.append(pending[key])
+            vlog(f"line {i:04d} {it[1]} levelling: {it[2][:60]}")
+        if len(wavs) % 50 == 0:
+            print(f"  voice {len(wavs)}/{n}", flush=True)
+    return wavs, jobs, hits, t_syn
+
 def build(script, frames, out, mode, max_minutes, res, gap_scale, want_srt, dissolve=0.0, chapter_gap=None, reveal_fade=0.8,
-          encoder="x264"):
+          encoder="x264", seg_pool=None):
     t_all = time.time()
     W, H, SW, SH, BAND, S = RES[res]
     title, voices, labels, items, say = parse(script.read_text(encoding="utf-8"), frames)
@@ -252,36 +287,11 @@ def build(script, frames, out, mode, max_minutes, res, gap_scale, want_srt, diss
     with tempfile.TemporaryDirectory() as td:
         td = pathlib.Path(td)
         t_step = time.time()
-        wavs, n = {}, sum(1 for it in items if it[0] == "line")
-        line_dir = CACHE_ROOT / "lines"; line_dir.mkdir(parents=True, exist_ok=True)
-        pool, jobs, hits = ThreadPoolExecutor(max_workers=os.cpu_count() or 4), [], 0
-        def level(i, audio, sr, dst):
-            raw = td / f"{i:04d}.raw.wav"; sf.write(raw, audio, sr)
-            tmp = td / f"{i:04d}.lvl.wav"
-            ba.run("ffmpeg", "-y", "-i", str(raw), "-af", ba.LINE_FILTER, "-ar", str(ba.RATE_HZ), "-ac", "1",
-                   "-c:a", "pcm_s16le", str(tmp))
-            cache_put(tmp, dst); raw.unlink(); tmp.unlink()
-        t_syn = 0.0
-        for i, it in enumerate(items):
-            if it[0] != "line":
-                continue
-            voice, speed = voices[it[1]]
-            t1 = time.time()
-            audio, sr = k.create(spoken(it[2], say), voice=voice, speed=speed, lang="en-us")
-            t_syn += time.time() - t1
-            # the levelled line is cached by the synthesized samples themselves plus the filter, so any change to the voice,
-            # the respelling, the beats or the filter misses the cache, and nothing else does
-            key = hashlib.sha1(audio.astype("float32").tobytes() + f"|{sr}|{ba.LINE_FILTER}|{ba.RATE_HZ}".encode()).hexdigest()
-            wavs[i] = line_dir / f"{key}.wav"
-            if wavs[i].exists():
-                hits += 1; os.utime(wavs[i]); vlog(f"line {i:04d} {it[1]} cached")
-            else:
-                jobs.append(pool.submit(level, i, audio, sr, wavs[i])); vlog(f"line {i:04d} {it[1]} levelling: {it[2][:60]}")
-            if len(wavs) % 50 == 0:
-                print(f"  voice {len(wavs)}/{n}", flush=True)
-        for j in jobs:
-            j.result()
-        pool.shutdown()
+        n = sum(1 for it in items if it[0] == "line")
+        with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+            wavs, jobs, hits, t_syn = level_lines(items, voices, say, k, td, pool)
+            for j in jobs:
+                j.result()
         tlog("voices", t_step, lines=n, synth_s=round(t_syn, 1), levelled=len(jobs), level_cache_hits=hits)
         t_step = time.time()
 
@@ -435,7 +445,7 @@ def build(script, frames, out, mode, max_minutes, res, gap_scale, want_srt, diss
                 master[0].wait(); master[3].wait(); voice_m4a = master[1]; master = None
             encode_pipe(timeline, t, td, voice_m4a, srt_tmp, mode, out)
         else:
-            segs_out = encode_segments(timeline, [c for c, _ in chapters], t, td, encoder, W, H)
+            segs_out = encode_segments(timeline, [c for c, _ in chapters], t, td, encoder, W, H, pool=seg_pool)
             tlog("encode", t_step, segments=len(segs_out)); t_step = time.time()
             if master is not None:
                 rc = master[0].wait() or master[3].wait()
@@ -564,7 +574,7 @@ def plan_segments(timeline, chapter_starts, t_end, fps=FPS_OUT):
     return segs, total
 
 
-def encode_segments(timeline, chapter_starts, t_end, td, encoder, W, H, fps=FPS_OUT):
+def encode_segments(timeline, chapter_starts, t_end, td, encoder, W, H, fps=FPS_OUT, pool=None):
     segs, total = plan_segments(timeline, chapter_starts, t_end, fps)
     seg_dir = CACHE_ROOT / "segments"; seg_dir.mkdir(parents=True, exist_ok=True)
     enc = ENCODERS[encoder]
@@ -601,19 +611,23 @@ def encode_segments(timeline, chapter_starts, t_end, td, encoder, W, H, fps=FPS_
         args += ["-filter_complex", ";".join(fl), "-map", "[v]", "-frames:v", str(n), "-r", str(fps), *enc,
                  "-threads", os.environ.get("REF_ENC_THREADS", "2"), "-an", str(tmp)]
         # niced, so the audio master (one single-threaded loudnorm, started first) keeps a core while segments encode
-        r = subprocess.run(args, capture_output=True, text=True, preexec_fn=lambda: os.nice(10))
+        r = subprocess.run(["nice", "-n", "10", *args], capture_output=True, text=True)   # not preexec_fn: unsafe with threads
         if r.returncode:
             sys.exit(f"segment {idx} failed: {r.stderr[-800:]}")
         cache_put(tmp, dst); tmp.unlink()
         vlog(f"segment {idx:03d} @{f0 / fps:7.1f}s {n:5d} frames encoded in {time.time() - t0:.1f} s")
         return dst, False, time.time() - t0
 
-    with ThreadPoolExecutor(max_workers=JOBS) as ex:
-        res = list(ex.map(one, enumerate(segs)))
+    if pool is not None:                      # a batch: one bounded pool for every video, and it prunes once at the end
+        res = list(pool.map(one, enumerate(segs)))
+    else:
+        with ThreadPoolExecutor(max_workers=JOBS) as ex:
+            res = list(ex.map(one, enumerate(segs)))
     hits = sum(1 for _, h, _ in res if h)
     print(f"  encode: {len(segs)} segments, {hits} cached, {len(segs) - hits} encoded ({encoder}, {JOBS} jobs), "
           f"{total} frames = {total / fps:.2f} s", flush=True)
-    prune(seg_dir, SEG_CACHE_GB)
+    if pool is None:
+        prune(seg_dir, SEG_CACHE_GB)
     return [p for p, _, _ in res]
 
 

@@ -87,3 +87,6 @@ solutions/*/video/logs/
 solutions/*/video/video-slides.html
 solutions/*/video/*.script.md
 solutions/*/video/layout-report*.txt
+
+# ref_solution.py batch: one log and JSON report per run
+solutions/.batch-logs/

@@ -300,6 +300,7 @@ A reference solution is not done until every line holds.
 - [ ] The recap shows the final view with mechanism badges, the stack table from `stack.json`, the mistakes and the follow-ups
 - [ ] `ref_solution.py diagrams` exits ok (c4-structurizr gate, no unknown alias); `deck` reports **0 failures** and no redraw warning
 - [ ] `ref_solution.py markdown` exits ok; the Markdown is generated, not edited, and renders on GitHub
+- [ ] `ref_solution.py author` exits ok (this adds `meta-check`: the publish data and the pronunciation keys)
 - [ ] Every table, trace and diagram is revealed step by step in request order
 - [ ] `.srt` and `.vtt` beside the MP4; no subtitle stream; cues ≤ 2 × 42 characters
 - [ ] Nothing in §11's "no" list is left in the solution folder after the build

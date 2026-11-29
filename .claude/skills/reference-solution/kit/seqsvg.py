@@ -168,7 +168,7 @@ class Seq:
             f'<marker id="sq-f-{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto">'
             f'<path d="M0,1 L10,5 L0,9 z" fill="{c}"/></marker>'
             f'<marker id="sq-o-{c[1:]}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto">'
-            f'<path d="M0,1 L10,5 L0,9" fill="none" stroke="{c}" stroke-width="1.6"/></marker>' for c in cols)
+            f'<path d="M0,1 L10,5 L0,9" fill="none" stroke="{c}" stroke-width="1.6"/></marker>' for c in sorted(cols))
         return (f'<svg xmlns="http://www.w3.org/2000/svg" class="seq" viewBox="0 0 {self.W} {H:.0f}" width="{self.W}" '
                 f'height="{H:.0f}"><defs>{defs}</defs><rect width="{self.W}" height="{H:.0f}" fill="#ffffff"/>'
                 + "".join(out) + "".join(body) + "</svg>")

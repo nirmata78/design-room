@@ -543,10 +543,11 @@ _CACHE = _pl.Path.home() / ".cache/sd-course"
 def _node(script, cachefile, key, payload):
     f = _CACHE / cachefile
     d = _json.loads(f.read_text()) if f.exists() else {}
-    if key not in d:
+    if key not in d:                    # parallel gen.py runs (batch) share these files: written atomically below
         r = _sp.run(["node", str(_TV / script)], input=_json.dumps([payload]), capture_output=True, text=True)
         if r.returncode: raise SystemExit(f"{script} failed: {r.stderr[-300:]}")
-        d[key] = _json.loads(r.stdout)[0]; f.parent.mkdir(parents=True, exist_ok=True); f.write_text(_json.dumps(d))
+        d[key] = _json.loads(r.stdout)[0]; f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_name(f".{f.name}.{os.getpid()}"); tmp.write_text(_json.dumps(d)); tmp.replace(f)
     return d[key]
 
 def tex(src):

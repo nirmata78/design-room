@@ -97,8 +97,8 @@ Rebuild a solution in the current format (issue #5: six chapters, C4 from one St
 generated from the video sources; no PDF):
 
 ```bash
-python3 .claude/skills/reference-solution/scripts/ref_solution.py all SD-03 --no-video   # diagrams → deck (layout gate) → Markdown
-python3 .claude/skills/reference-solution/scripts/ref_solution.py video SD-03            # the narrated MP4 + .srt/.vtt (local only)
+python3 .claude/skills/reference-solution/scripts/ref_solution.py author SD-03           # every gate, about 1 s: layout, Markdown, publish data
+python3 .claude/skills/reference-solution/scripts/ref_solution.py batch SD-03 SD-25      # the narrated MP4s + .srt/.vtt (local only); or --all-ready
 ```
 
 Solutions not yet re-cut keep their committed Markdown and SVGs; their old build scripts (PlantUML, booklet PDFs) were removed on

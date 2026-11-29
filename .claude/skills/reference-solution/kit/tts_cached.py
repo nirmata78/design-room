@@ -73,11 +73,10 @@ def _synth(job):
     return 0.0
 
 
-def prewarm(script, frames):
-    """Synthesize every uncached sentence of the script in parallel; returns (sentences, misses)."""
-    t0 = time.time()
+def sentences(script, frames):
+    """Every sentence the script will speak, as unique synthesis jobs (text, voice, speed, lang) in script order."""
     _, voices, _, items, say = bv.parse(script.read_text(encoding="utf-8"), frames)
-    jobs, seen = [], set()
+    out = {}
     for it in items:
         if it[0] != "line":
             continue
@@ -85,25 +84,45 @@ def prewarm(script, frames):
         text = bv.spoken(it[2], say)
         parts = [x for x in SPLIT.split(text.strip()) if x]
         for x in (parts if len(parts) >= 2 else [text]):
-            j = (x, voice, speed, "en-us")
-            if j not in seen:
-                seen.add(j)
-                if not cache_path(*j).exists():
-                    jobs.append(j)
-    if jobs:
-        import multiprocessing as mp
-        from concurrent.futures import ProcessPoolExecutor
-        workers = min(len(jobs), int(os.environ.get("REF_TTS_WORKERS", "6")))
-        threads = max(1, (os.cpu_count() or 4) // max(1, workers))
-        print(f"  tts: {len(jobs)} of {len(seen)} sentences to synthesize, {workers} workers × {threads} threads", flush=True)
-        jobs.sort(key=lambda j: -len(j[0]))          # longest first: the pool finishes evenly
-        with ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn"), initializer=_init, initargs=(threads,)) as ex:
-            for n, (j, s) in enumerate(zip(jobs, ex.map(_synth, jobs, chunksize=1)), 1):
-                bv.vlog(f"tts {n}/{len(jobs)} {j[1]} {s:.1f} s: {j[0][:70]}")
-                if n % 100 == 0:
-                    print(f"  tts {n}/{len(jobs)}", flush=True)
-    bv.tlog("tts prewarm", t0, sentences=len(seen), synthesized=len(jobs))
-    return len(seen), len(jobs)
+            out[(x, voice, speed, "en-us")] = None
+    return list(out)
+
+
+def synthesize(jobs, max_workers):
+    """Synthesize the uncached jobs in one pool of Kokoro workers, each with an equal share of the cores."""
+    if not jobs:
+        return
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+    workers = min(len(jobs), max_workers)
+    threads = max(1, (os.cpu_count() or 4) // max(1, workers))
+    print(f"  tts: {len(jobs)} sentences to synthesize, {workers} workers × {threads} threads", flush=True)
+    jobs = sorted(jobs, key=lambda j: -len(j[0]))          # longest first: the pool finishes evenly
+    with ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn"), initializer=_init, initargs=(threads,)) as ex:
+        for n, (j, s) in enumerate(zip(jobs, ex.map(_synth, jobs, chunksize=1)), 1):
+            bv.vlog(f"tts {n}/{len(jobs)} {j[1]} {s:.1f} s: {j[0][:70]}")
+            if n % 100 == 0:
+                print(f"  tts {n}/{len(jobs)}", flush=True)
+
+
+def tts_workers():
+    return int(os.environ.get("REF_TTS_WORKERS", "6"))
+
+
+def prewarm(script, frames):
+    """Synthesize every uncached sentence of the script in parallel; returns (sentences, misses)."""
+    t0 = time.time()
+    all_jobs = sentences(script, frames)
+    jobs = [j for j in all_jobs if not cache_path(*j).exists()]
+    synthesize(jobs, tts_workers())
+    bv.tlog("tts prewarm", t0, sentences=len(all_jobs), synthesized=len(jobs))
+    return len(all_jobs), len(jobs)
+
+
+def install():
+    """Point build_video at the cached voice and the course pronunciation map."""
+    bv.Kokoro = Cached
+    bv.SAY = {**bv.SAY, **SAY}
 
 
 def main():
@@ -115,8 +134,7 @@ def main():
     ap.add_argument("--encoder", choices=list(bv.ENCODERS), default="x264")
     ap.add_argument("--no-prewarm", action="store_true", help="synthesize misses one by one inside the build (the old path)")
     a = ap.parse_args()
-    bv.Kokoro = Cached
-    bv.SAY = {**bv.SAY, **SAY}
+    install()
     if not a.no_prewarm:
         prewarm(pathlib.Path(a.script), pathlib.Path(a.frames))
     bv.build(pathlib.Path(a.script), pathlib.Path(a.frames), pathlib.Path(a.out), a.captions, a.max_minutes, 1080, 1.3, False,
