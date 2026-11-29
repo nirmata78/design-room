@@ -13,7 +13,7 @@ question anchored as `### SD-nn`.
 **Candidates: don't read the cue sheets before a round** — they contain the answer. This index is safe.
 
 **Reference solutions** — full stage-by-stage answer keys — exist for the rows marked
-**solution**: SD-08, SD-09, SD-15, SD-24, SD-25, SD-44, SD-47 ([index](solutions/README.md)). Run the round first,
+**solution**: SD-08, SD-09, SD-15, SD-24, SD-25, SD-26, SD-44, SD-47 ([index](solutions/README.md)). Run the round first,
 read the solution after. The building blocks they rely on are in [Theory](theory/README.md).
 
 ## How the bank is organised — four ways to slice it
@@ -86,7 +86,7 @@ minutes (`levels.md` §3).
 |---|---|:-:|---|---|---|---|---|
 | SD-24 | Distributed lock / coordination service · [**solution**](solutions/SD-24-distributed-lock/SD-24_Distributed_Lock_Reference_Design.md) | 2 | Build | infra | St Pr | G★ A | consensus, fencing, lease expiry, safety vs liveness |
 | SD-25 | Rate limiter (distributed) · [**solution**](solutions/SD-25-rate-limiter/SD-25_Rate_Limiter_Reference_Design.md) · [**reference video**](solutions/SD-25-rate-limiter/video/README.md) | 1 | Build | infra | Sr St EM | G★ M★ A MS | algorithms, distributed counters, cell-local vs global |
-| SD-26 | Feature flags & config delivery | 2 | Build | infra | Sr St EM | M★ N G | push vs poll, staleness, kill switches, targeting |
+| SD-26 | Feature flags & config delivery · [**solution**](solutions/SD-26-feature-flags/SD-26_Feature_Flags_Reference_Design.md) · [**reference video**](solutions/SD-26-feature-flags/video/README.md) | 2 | Build | infra | Sr St EM | M★ N G | push vs poll, staleness, kill switches, targeting |
 | SD-27 | Authorization / permission graph (Zanzibar-like) | 2 | Build | infra saas | St Pr | G★ MS | graph evaluation, caching consistency, tuple storage |
 | SD-28 | Workflow orchestrator / distributed job scheduler | 1 | Build | infra | St EM | A★ G MS | durable state machines, retries, exactly-once effects |
 | SD-29 | Device-fleet control plane (IoT) · [**solution**](solutions/SD-29-device-fleet/SD-29_Device_Fleet_Reference_Design.md) · [**reference video**](solutions/SD-29-device-fleet/video/README.md) | 2 | Build | infra | St EM | G A MS | device identity, reconciliation loops, cohort rollout |

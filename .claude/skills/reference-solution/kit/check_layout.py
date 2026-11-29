@@ -11,6 +11,7 @@ LAYOUT_CHECK=warn reports without failing (older videos during a retrofit), LAYO
 What fails (FAIL) — each line names the slide number (data-n, the number in the corner) and the element:
   overflow     text or a box past the slide's content area (the bottom padding, the right padding) or clipped inside a cell
   overlap      two text runs drawn over each other (HTML or inside a diagram); text over the slide number
+  reveal_shift something already on screen moves by more than 1 px between two reveal steps of one slide
   box          a diagram label wider or taller than the box it sits in
   small        text below the minimum size at 1080p: MIN_PX for slide text, MIN_SVG_PX for diagram labels
   code         a code line longer than CODE_COLS characters, or more than CODE_LINES lines
@@ -18,7 +19,8 @@ What warns (WARN) — split the slide or move the detail to the narration:
   dense        more than MAX_WORDS words on screen (diagram labels not counted), or a table with more than MAX_ROWS rows
   redraw       the same canonical picture drawn in full on more than one slide (GUIDELINES §7.5: one canonical diagram per
                level, then deltas); read from the <name>.meta.json the generators write beside each SVG
-Every slide is checked at its last reveal step (everything visible); earlier steps only hide units, they never move them.
+Layout is checked at each slide's last reveal step (everything visible); reveal_shift then compares every earlier step with it,
+so an earlier step can only hide things, never move them.
 """
 import argparse, json, os, pathlib, re, sys
 
@@ -130,6 +132,24 @@ JS = r"""(o) => {
     const seen = new Set(), uniq = out.filter(x => { const k = x.kind + x.msg; if (seen.has(k)) return false; seen.add(k); return true; });
     res.push({n, title: txt(s.querySelector('h1, .s, .qq') || s, 60), figs, issues: uniq});
   }
+  // ── reveal_shift: every step of a logical slide has the same HTML, so the n-th element of one step is the n-th of the last ──
+  const SEL = '.k, h1, table, th, td, pre, figure, .cd, .tile, .case, .fixb, .whyb, .hedge, .techhow, .rejb, .grade, .line, .chips, .tk, .h, .s, .lbl, .prop';
+  const steps = {};
+  for (const s of document.querySelectorAll('.slide')) (steps[s.dataset.n || s.id] = steps[s.dataset.n || s.id] || []).push(s);
+  for (const r of res) {
+    const all = steps[r.n]; if (all.length < 2) continue;
+    const rel = s => { const o_ = s.getBoundingClientRect(); return [...s.querySelectorAll(SEL)].filter(e => !e.closest('svg')).map(e => {
+      const b = e.getBoundingClientRect(); return {e, v: vis(e), b: [b.left - o_.left, b.top - o_.top, b.width, b.height]}; }); };
+    const end = rel(all[all.length - 1]);
+    let worst = null;
+    all.slice(0, -1).forEach((s, i) => rel(s).forEach((x, j) => {
+      if (!x.v || !end[j]) return;
+      const d = Math.max(...x.b.map((v, k) => Math.abs(v - end[j].b[k])));
+      if (d > o.max_shift && (!worst || d > worst.d)) worst = {d, i, e: x.e};
+    }));
+    if (worst) r.issues.push({sev: 'FAIL', kind: 'reveal_shift', msg: `${worst.e.tagName.toLowerCase()}.${worst.e.className} moves by ${Math.round(worst.d * S)} px `
+      + `between step ${worst.i + 1} and the last of ${all.length}: "${txt(worst.e, 40)}"`});
+  }
   return res;
 }"""
 
@@ -137,7 +157,7 @@ JS = r"""(o) => {
 def check(page, svg_dir=None, warn_only=False, report=None, limits=None):
     """Run on a loaded Playwright page (screen or print media, viewport 1280 × 720). Returns (fails, warns, lines)."""
     o = dict(scale=FRAME_SCALE, min_px=MIN_PX, min_svg_px=MIN_SVG_PX, code_cols=CODE_COLS, code_lines=CODE_LINES,
-             max_words=MAX_WORDS, max_rows=MAX_ROWS)
+             max_words=MAX_WORDS, max_rows=MAX_ROWS, max_shift=1)
     o.update(limits or {})
     res = page.evaluate(JS, o)
     # redraws of one canonical picture: generators write <name>.meta.json = {"canon": id, "full": true|false}

@@ -1,0 +1,21 @@
+The most dangerous system you own may be an if statement. A feature flag system can take everything down in two seconds.
+
+I've published a 73-minute reference solution for feature flags and config delivery at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, on 129 numbered slides.
+
+The idea that unlocks it: this is a production-change system. Evaluate in process, never let delivery stop a service from starting, and roll every change out like a deploy, with a kill switch faster than all of it.
+
+What it goes into:
+→ A user sees the new checkout, refreshes, sees the old one
+→ The flag system is down and you deploy: does anything start?
+→ 100 million phones and a marketing push at 10:00
+→ 300 instances forty minutes behind, and every dashboard green
+
+Best on a second pass: pause after each question and answer it first.
+
+▶ [YouTube link: rerun publish_kit.py with --youtube-url]
+
+It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.
+
+How long does your kill switch take, worst case?
+
+#SystemDesign #SoftwareEngineering #DistributedSystems

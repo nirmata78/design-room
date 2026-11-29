@@ -1,0 +1,23 @@
+[
+  [
+    "p:badge:sdk"
+  ],
+  [
+    "p:badge:relay"
+  ],
+  [
+    "p:badge:fdb"
+  ],
+  [
+    "p:badge:snap"
+  ],
+  [
+    "p:badge:admin"
+  ],
+  [
+    "p:badge:cdn"
+  ],
+  [
+    "p:badge:mon"
+  ]
+]

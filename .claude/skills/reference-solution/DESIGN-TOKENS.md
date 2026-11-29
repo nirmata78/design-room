@@ -49,7 +49,8 @@ diagonal stripes in the corners of a title card, a large light title — and rec
 inset 12 CSS px (18 frame px) in a `#202124` frame with a Google Yellow `#FBBC04` wedge bottom-left and a `#DADCE0` wedge on the
 right, a soft shadow under the card. Chapter and challenge cards use a 28 px four-colour frame — Blue `#4285F4` top-left, `#202124`
 top-right, Green `#34A853` bottom-left, Yellow `#FBBC04` bottom-right, hard stops — with three diagonal stripes in each corner and the
-title centred at 52 pt, weight 500. Slide titles carry a 42 pt × 3 pt Google Blue bar instead of a full-width rule (red on a
+title centred at 52 pt, weight 500. The same four-colour card is the video's opening title screen (`title_slide()`: a blue pill
+badge, a 48 pt bold title, scale chips) and the YouTube thumbnail (`publish_kit.py` reads the frame from `video.css`). Slide titles carry a 42 pt × 3 pt Google Blue bar instead of a full-width rule (red on a
 question title). All of it is `video.css` (inline SVG backgrounds, no image files); the frame sits inside the slide padding, so no
 layout moves.
 

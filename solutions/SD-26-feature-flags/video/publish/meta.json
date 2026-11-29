@@ -1,0 +1,64 @@
+{
+  "mp4": "feature-flags-reference.mp4",
+  "teaser_chapter": null,
+  "thumbnail": {
+    "kicker": "Staff reference solution",
+    "title": "Never the outage.<br><em>Kill</em> it in seconds.",
+    "sub": "Feature flags & config delivery: local, unbreakable, staged.",
+    "id": "design-room · SD-26",
+    "chips": [
+      "10,000 services",
+      "100 M phones",
+      "200 M checks/s",
+      "≤ 5 s kill"
+    ]
+  },
+  "youtube": {
+    "title": "Feature Flag System Design: Staff-Level Reference (Kill Switches, Rollouts, Config Delivery)",
+    "playlist": "System design reference solutions · design-room (create it once, reuse it)",
+    "tags": [
+      "system design",
+      "system design interview",
+      "feature flags",
+      "feature flag system",
+      "config delivery",
+      "kill switch",
+      "progressive rollout",
+      "static stability",
+      "server-sent events",
+      "staff engineer",
+      "distributed systems"
+    ],
+    "description_top": [
+      "A feature flag sounds like an if statement and a config file. At 10,000 service instances and 100 million phones, that if statement runs everywhere, and the one change that turns it off has to arrive faster than anything else. A Staff-bar (L6/L7) reference solution run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. {DURATION} minutes, {SLIDES} numbered slides.",
+      "The thesis: a flag system is a production-change system whose failure mode is a company-wide outage. Evaluate in process, deliver on a path that cannot break the caller, and treat every change like a deploy, with a kill switch faster than all of it.",
+      "IN THIS VIDEO\n• Estimates from one scale line: 200 M checks a second rule out a network call; a 30 s poll is six times the kill budget\n• V1 → V2 → V3 → V4 → V5 on one C4 container view, with component zooms of the SDK and the flag service\n• Six challenges: a user who flips between variants, a kill switch now, a deploy during a flag-system outage, 100 million phones, the change that was the outage, and forty minutes of silent staleness\n• Mechanisms where they are needed: deterministic bucketing, a versioned delta stream, static stability, client rulesets on the device, guarded staged rollouts, delivery measured at the receiver",
+      "HOW TO USE IT\nRun the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first."
+    ],
+    "description_bottom": [
+      "LINKS\nWritten reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-26-feature-flags/SD-26_Feature_Flags_Reference_Design.md\nRun this round yourself, with an AI interviewer: https://github.com/nirmata78/design-room\nAll videos: https://github.com/nirmata78/design-room/blob/main/solutions/VIDEOS.md",
+      "ABOUT THIS VIDEO\nThis is a scripted walkthrough, not a recording of a real interview, and the interviewer, candidate and coach are not real people. The voices are synthetic (Kokoro-82M, generated locally). Script, diagrams and the written design were produced with Claude Code. Numbers are back-of-the-envelope estimates for the exercise, labelled as given, illustrative or initial targets, not any company's real figures, and this is not any company's actual design. The technical content has not been reviewed by a person.",
+      "#SystemDesign #SoftwareEngineering #DistributedSystems"
+    ],
+    "title_alternatives": [
+      "Design a Feature Flag System: Kill Switch in 5 Seconds (Staff System Design)",
+      "System Design Interview: Feature Flags for 10,000 Services and 100M Phones",
+      "Your Riskiest System Is an If Statement: Feature Flag System Design (Staff L6/L7)"
+    ]
+  },
+  "linkedin": {
+    "post": [
+      "The most dangerous system you own may be an if statement. A feature flag system can take everything down in two seconds.",
+      "I've published a {DURATION}-minute reference solution for feature flags and config delivery at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, on {SLIDES} numbered slides.",
+      "The idea that unlocks it: this is a production-change system. Evaluate in process, never let delivery stop a service from starting, and roll every change out like a deploy, with a kill switch faster than all of it.",
+      "What it goes into:\n→ A user sees the new checkout, refreshes, sees the old one\n→ The flag system is down and you deploy: does anything start?\n→ 100 million phones and a marketing push at 10:00\n→ 300 instances forty minutes behind, and every dashboard green",
+      "Best on a second pass: pause after each question and answer it first.",
+      "▶ {YOUTUBE_URL}",
+      "It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.",
+      "How long does your kill switch take, worst case?",
+      "#SystemDesign #SoftwareEngineering #DistributedSystems"
+    ],
+    "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-26-feature-flags/SD-26_Feature_Flags_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room",
+    "document": null
+  }
+}

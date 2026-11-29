@@ -1,0 +1,34 @@
+[
+  [
+    "e:api",
+    "e:prod",
+    "l:prod-api"
+  ],
+  [
+    "e:eval",
+    "e:cache",
+    "l:api-eval",
+    "l:eval-cache"
+  ],
+  [
+    "e:stream",
+    "e:relay",
+    "l:stream-cache",
+    "l:stream-relay"
+  ],
+  [
+    "e:boot",
+    "e:lkg",
+    "e:snap",
+    "l:cache-lkg",
+    "l:boot-cache",
+    "l:boot-lkg",
+    "l:boot-snap"
+  ],
+  [
+    "e:stats",
+    "e:mon",
+    "l:api-stats",
+    "l:stats-mon"
+  ]
+]

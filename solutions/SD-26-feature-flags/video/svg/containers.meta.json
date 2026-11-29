@@ -1,0 +1,51 @@
+{
+  "key": "containers",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:eng",
+    "e:prod",
+    "e:mob",
+    "e:push",
+    "e:mon",
+    "e:sdk",
+    "e:admin",
+    "e:fdb",
+    "e:relay",
+    "e:snap",
+    "e:cdn"
+  ],
+  "edge_keys": [
+    "l:prod-sdk",
+    "l:sdk-admin",
+    "l:eng-admin",
+    "l:admin-fdb",
+    "l:mob-admin",
+    "l:sdk-relay",
+    "l:relay-fdb",
+    "l:sdk-snap",
+    "l:admin-snap",
+    "l:mob-cdn",
+    "l:cdn-snap",
+    "l:admin-push",
+    "l:push-mob",
+    "l:admin-mon"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:containers",
+  "full": true,
+  "source": "containers",
+  "overflow": [],
+  "renderer": "native"
+}

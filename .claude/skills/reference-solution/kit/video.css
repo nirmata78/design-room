@@ -44,7 +44,7 @@ table.mx tr.pick td { background: var(--green-bg); } table.mx tr.pick td:first-c
 table.mx tr.rej td { color: var(--faint); } table.mx tr.rej td:first-child { text-decoration: line-through; text-decoration-thickness: 1pt; }
 table.mx.tech tr.rej td:first-child { text-decoration: none; color: var(--muted); font-weight: 600; }
 table.mx.tech tr.rej td { color: #3c4043; }
-table.mx.tech td:first-child { width: 28%; }
+table.mx.tech th:first-child, table.mx.tech td:first-child { width: 28%; }
 table.sig td:nth-child(2) { color: #202124; } table.sig td:nth-child(3) { color: #202124; }
 /* trace: one event per row, time first */
 table.tl { width: 100%; border-collapse: collapse; font: 20.5pt/1.4 var(--body); border-top: 1.6pt solid var(--ink);
@@ -175,9 +175,10 @@ pre.code.hl.keys .ln.key * { opacity: 1; }
 
 /* stage (2026-11-28, issue #5): a diagram-only slide for C4 views and their deltas. The kicker sits inside a one-line
    header so the figure gets about 1800 × 880 frame px — the c4-structurizr "stage" slot. */
-.slide.stage { padding: 0.26in 0.4in 0.3in; }
-.slide.stage h1 { font-size: 22pt; margin: 0 0 4pt !important; padding: 0 0 4pt; }
-.slide.stage h1 .k { display: inline; font-size: 11pt; margin: 0 12pt 0 0; vertical-align: 3pt; }
+.slide.stage { padding: 0.3in 0.4in 0.28in; }
+.slide.stage .k { font-size: 11pt; margin-bottom: 3pt; }
+.slide.stage h1 { font-size: 22pt; margin: 0 0 6pt !important; padding: 0 0 6pt; }
+.slide.stage h1.q::before { font-size: 0.7em; vertical-align: 3pt; }
 .slide.stage h1 .vtag { font-size: 0.8em; }
 .slide.stage figure.grow { flex: 1; }
 .slide.stage figcaption { display: none; }
@@ -199,7 +200,7 @@ pre.code.hl.keys .ln.key * { opacity: 1; }
 /* titles: no rule under them, a short Google Blue bar instead (same height, so nothing moves) */
 .slide h1 { border-bottom: 0; background: linear-gradient(var(--g-blue), var(--g-blue)) left bottom / 42pt 3pt no-repeat; font-weight: 650; }
 .slide h1.q { background-image: linear-gradient(var(--g-red), var(--g-red)); }
-.slide.stage h1 { background: none; white-space: nowrap; }
+.slide.stage h1 { white-space: nowrap; }
 /* zoom cards: the explanation of a C4 zoom, on its own slide, at reading size */
 .zoomcards .strip { grid-template-columns: 1fr 1fr; gap: 22pt; margin-top: 18pt; }
 .zoomcards .case, .zoomcards .fixb, .zoomcards .whyb, .zoomcards .hedge { font-size: 21pt; line-height: 1.42; padding: 16pt 22pt 18pt; }
@@ -207,3 +208,18 @@ pre.code.hl.keys .ln.key * { opacity: 1; }
 .zoomcards .rejb { font-size: 19pt; padding: 10pt 18pt; margin-top: 18pt; }
 .zoomcards .rejb b.t { font-size: 12pt; }
 .zoomcards .cards .cd p { font-size: 20pt; }
+/* takeaway slides (2026-11-29): a heading and a short list, revealed one by one, instead of the spoken paragraph */
+.th .h { font: 650 34pt/1.22 var(--display); letter-spacing: -0.3pt; margin: 16pt 0 22pt; max-width: 11.2in; color: var(--ink); }
+.th .tk { position: relative; font: 23pt/1.38 var(--body); padding: 0 0 0 26pt; margin: 0 0 16pt; max-width: 11in; color: var(--ink); }
+.th .tk::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 9pt; height: 9pt; background: var(--accent); }
+.th .tk b { font-weight: 700; }
+.th .tk code { font: 19pt "Roboto Mono", monospace; background: none; padding: 0; color: #1967d2; }
+/* the title screen at 0:00: four-colour frame, no corner number */
+.slide.th.chap.title::after { display: none; }
+.title .badge { font: 700 14pt/1 var(--sans); letter-spacing: 2.6pt; text-transform: uppercase; color: var(--g-blue-ink); background: var(--blue-bg);
+  border: 1pt solid var(--accent); border-radius: 20pt; padding: 9pt 18pt; }
+.th.chap.title .s { font-weight: 700; font-size: 48pt; line-height: 1.14; margin: 28pt 0 26pt; }
+.title .scale { display: flex; flex-wrap: wrap; justify-content: center; gap: 12pt; }
+.title .scale span { font: 650 17pt/1 var(--sans); color: var(--ink); border: 1pt solid var(--rule); border-radius: 3pt; padding: 10pt 16pt; background: var(--paper); }
+.th.chap.title .sub { margin-top: 28pt; }
+.fxone { margin: 0 0 16pt; text-align: center; }

@@ -1,0 +1,31 @@
+[
+  [
+    "e:ui",
+    "e:eng",
+    "l:eng-ui"
+  ],
+  [
+    "e:appr",
+    "e:audit",
+    "e:fdb",
+    "l:ui-appr",
+    "l:ui-audit",
+    "l:audit-fdb"
+  ],
+  [
+    "e:roll",
+    "e:pub",
+    "e:snap",
+    "l:appr-roll",
+    "l:roll-pub",
+    "l:pub-fdb",
+    "l:pub-snap"
+  ],
+  [
+    "e:guard",
+    "e:mon",
+    "l:roll-guard",
+    "l:guard-mon",
+    "l:guard-pub"
+  ]
+]

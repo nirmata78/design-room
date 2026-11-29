@@ -61,6 +61,20 @@ def subchapter(label, title, intro=None, sub=""):
         body = f'<div class="lbl">{label} · {e(n)}</div><div class="s">{e(t or title)}</div>' + (f'<div class="sub">{sub}</div>' if sub else "")
         S(body, intro if isinstance(intro, list) else [intro], cls="th card", name="card " + title, steps=False)
 
+def title_slide(badge, title, scale, sub, say):
+    """The opening title screen at 0:00 (slide 0, no corner number): the problem badge, the title, the scale chips and one
+    line of subtitle, on the four-colour frame of DESIGN-TOKENS §1. Call it before chapter(1, ...); it is spoken inside
+    chapter 1, so the video's first chapter still starts at 0:00. It is not part of the written design."""
+    if SL: raise SystemExit("title_slide() must be the first slide")
+    body = (f'<div class="badge">{badge}</div><div class="s">{title}</div><div class="scale">' +
+            "".join(f"<span>{x}</span>" for x in scale) + f'</div><div class="sub">{sub}</div>')
+    S(body, say, cls="th chap title", name="title", steps=False)
+
+def takeaways(heading, bullets):
+    """Statement-slide body: a short heading and an unnumbered list of takeaways, each one reveal unit. The narrator says the
+    full sentence; the screen shows only what a viewer should remember (2026-11-29: never a transcript of the speech)."""
+    return f'<div class="h">{heading}</div>' + "".join(f'<div class="tk">{b}</div>' for b in bullets)
+
 def fig(name, cap=None):
     c = f'<figcaption>{cap}</figcaption>' if cap else ""
     return f'<figure class="grow" data-f="{name}"><!--SVG:{name}-->{c}</figure>'
@@ -96,11 +110,17 @@ def table(head, rows, cls="bt sm"):
 def qs(who, q, say):
     S(f'<div class="who">{who}</div><div class="qq">{q}</div><div class="pz">Pause and answer before you continue</div>', say, cls="qs", steps=False)
 
-def say_slide(text, say):
-    S(f'<div class="lbl">If asked, I\'d say</div><div class="s">{text}</div>', say, cls="th say", steps=False)
+def say_slide(text, say, heading="Three things to say"):
+    """text: a list of short takeaways (preferred; one [+] each in the narration) or one quoted paragraph (older decks)."""
+    many = isinstance(text, list)
+    body = takeaways(heading, text) if many else f'<div class="s">{text}</div>'
+    S(f'<div class="lbl">If asked, I\'d say</div>' + body, say, cls="th say", steps=many)
 
-def key(lbl, text, say, cls=""):
-    S(f'<div class="lbl">{lbl}</div><div class="s">{text}</div>', say, cls="th " + cls, steps=False)
+def key(lbl, text, say, cls="", heading=""):
+    """text: a statement (shown whole) or a list of takeaways under heading (one [+] each in the narration)."""
+    many = isinstance(text, list)
+    body = takeaways(heading, text) if many else f'<div class="s">{text}</div>'
+    S(f'<div class="lbl">{lbl}</div>' + body, say, cls="th " + cls, steps=many)
 
 def trace(kicker, title, events, hedge=None, red=True):
     """events: [(time, html)]; one timeline row per event, revealed one at a time."""
@@ -223,7 +243,7 @@ def kind(s):
     return "plain"
 
 # ── reveal units ──
-UNIT_DIV = re.compile(r'<div class="(?:cd|tile|prop|case|fixb|whyb|rejb|hedge|line|grade|ans|techhow|pro|con|pit|mchip)\b')
+UNIT_DIV = re.compile(r'<div class="(?:tk|cd|tile|prop|case|fixb|whyb|rejb|hedge|line|grade|ans|techhow|pro|con|pit|mchip)\b')
 TOKENS = re.compile(r'<table[^>]*>|</table>|<tr\b|' + UNIT_DIV.pattern + r'|<!--SVG:([\w.-]+)-->')
 
 def tag_units(h, svgdir):
@@ -232,14 +252,15 @@ def tag_units(h, svgdir):
     for m in TOKENS.finditer(h):
         out.append(h[pos:m.start()]); tok = m.group(0); pos = m.end()
         if tok.startswith("<table"):
-            tables.append(dict(tl='class="tl' in tok, row=0)); out.append(tok)
+            tid = sum(1 for x in out if x.startswith("<table"))
+            tables.append(dict(tl='class="tl' in tok, row=0, id=tid)); out.append("<table data-t=\"%d\"" % tid + tok[6:])
         elif tok == "</table>":
             tables and tables.pop(); out.append(tok)
         elif tok == "<tr":
-            t = tables[-1] if tables else dict(tl=True, row=1)
+            t = tables[-1] if tables else dict(tl=True, row=1, id=None)
             t["row"] += 1
             if t["tl"] or t["row"] > 1:
-                units.append(("u", len(units))); out.append(f'<tr data-u="{len(units)-1}"')
+                units.append(("u", len(units), t["id"])); out.append(f'<tr data-u="{len(units)-1}"')
             else:
                 out.append(tok)
         elif tok.startswith("<!--SVG:"):
@@ -289,8 +310,23 @@ def hide_css(pid, units, vis, fresh):
                 k = f'#{pid} figure[data-f="{u[1]}"] [data-k="{key}"]'
                 if i >= vis: sel.append(k)
     css = (",".join(sel) + "{visibility:hidden}") if sel else ""
+    # A row not yet revealed keeps its space (visibility only), so column widths and row heights are those of the full table on
+    # every step and nothing moves (2026-11-29, PR #10 review). So that there are no empty ruled rows, its rules and tint are
+    # made transparent, and the table's bottom rule is drawn under the last revealed row as an inset shadow (no geometry).
     rows = [k.replace(' [', ' tr[') for k in sel if ' [data-u=' in k]
-    css += (",".join(rows) + "{display:none}") if rows else ""     # a row not yet revealed takes no space: no empty ruled rows
+    if rows:
+        css += ",".join(f"{k}>*" for k in rows) + "{border-color:transparent!important;background:transparent!important;box-shadow:none!important}"
+    tabs = {}
+    for i, u in enumerate(units):
+        if u[0] == "u" and len(u) > 2 and u[2] is not None: tabs.setdefault(u[2], []).append(i)
+    for tid, idx in tabs.items():
+        if idx[-1] < vis: continue                                # the whole table is on screen: its own bottom rule
+        css += f'#{pid} table[data-t="{tid}"]{{border-bottom-color:transparent}}'
+        shown = [i for i in idx if i < vis]
+        if shown:
+            last = f'#{pid} tr[data-u="{units[shown[-1]][1]}"]>*'
+            css += f"{last}{{box-shadow:inset 0 -1.6pt 0 var(--ink)}}"
+            css += f'#{pid} table.mx tr.pick[data-u="{units[shown[-1]][1]}"]>td:first-child{{box-shadow:inset 5pt 0 0 var(--green),inset 0 -1.6pt 0 var(--ink)}}'
     css += "".join(f"{k.replace(' [', ' tr[')} > td{{background:var(--now)}}" for k in now)   # only rows match: a soft tint on the row just added
     return f"<style>{css}</style>" if css else ""
 
@@ -400,6 +436,9 @@ def write(outdir):
         report(svgdir)
     lint_props()
     sl = list(SL)
+    titled = bool(sl) and "title" in sl[0]["cls"].split()
+    if titled:                                       # spoken inside the first chapter, so its YouTube chapter starts at 0:00
+        sl[0]["chapter"] = next((s["chapter"] for s in sl if s["chapter"]), None)
     plan = []
     for s in sl:
         h, units = tag_units(s["html"], svgdir)
@@ -429,7 +468,7 @@ def write(outdir):
         script.append(f"<!-- say: {META['say']} -->")
     script.append("")
     last, prev, page = None, None, 0
-    for n, (s, h, units, pg) in enumerate(plan, 1):
+    for n, (s, h, units, pg) in enumerate(plan, 0 if titled else 1):
         k = kind(s)
         before, lead, tail = pace(k, prev, s["say"], s["say"])
         script += before
@@ -454,8 +493,11 @@ def write(outdir):
     parts.append("</body></html>\n")
     (out / "video-slides.html").write_text("".join(parts), encoding="utf-8")
     (out / f"{META['stem']}.script.md").write_text("\n".join(script), encoding="utf-8")
+    # the publish kit runs after `clean` has removed the deck and the frames, so the counts it quotes are kept here
+    (out / "publish").mkdir(exist_ok=True)
+    (out / "publish" / "deck.json").write_text(json.dumps({"slides": len(SL) - titled, "frames": total}) + "\n", encoding="utf-8")
     if AUTOMARKED: print(f"automarked {len(AUTOMARKED)} legacy slides (hand-place markers to refine): {AUTOMARKED[:6]} …")
-    return len(SL), total
+    return len(SL) - titled, total
 
 def words(prefix):
     n = 0
@@ -554,22 +596,22 @@ def pseudo(src, hl=()):
 HEADER_PT = 880      # usable width of a stage header, in points (13.333 in − padding)
 
 def _header_pt(kicker, title):
-    """Approximate width of a stage header: kicker in 11 pt tracked caps, title in 22 pt Plus Jakarta Sans."""
+    """Approximate width of the widest stage header line: kicker in 11 pt tracked caps, title in 22 pt Plus Jakarta Sans."""
     t = re.sub(r"<[^>]+>", "", title)
-    return len(kicker) * 11 * 0.78 + 12 + len(t) * 22 * 0.52
+    return max(len(kicker) * 11 * 0.78, len(t) * 22 * 0.52)
 
 
 def stage(kicker, title, svg, say, cap=None, vtag=None, extra="", name="", steps=True, q=False, red=False):
-    """A diagram-only slide for a C4 view or a delta of it (c4-structurizr slot "stage"): one-line header, the figure fills
-    the frame. The caption is not drawn on the frame; it becomes the figure's alt text in the Markdown.
+    """A diagram-only slide for a C4 view or a delta of it (c4-structurizr slot "stage"): the kicker-over-title header every
+    slide has, in its compact size, and the figure fills the rest of the frame. The caption is not drawn on the frame; it becomes the figure's alt text in the Markdown.
     The header must fit on one line (a wrapped header pushes the figure down and reads as a mistake): shorten the title."""
     if _header_pt(kicker, title) > HEADER_PT:
         raise SystemExit(f"{_where()}: stage header too long for one line ({_header_pt(kicker, title):.0f} > {HEADER_PT} pt): "
                          f"{kicker!r} + {title!r}. Shorten the title (move detail into the narration).")
     v = f'<span class="vtag">{vtag}</span>' if vtag else ""
     h1 = f'<h1 class="q">' if q else "<h1>"
-    k = f'<span class="k{" r" if red else ""}">{kicker}</span>'
-    S(f'{h1}{k}{v}{title}</h1>' + fig(svg, cap) + extra, say, cls="dia stage", name=name or title, steps=steps)
+    k = f'<div class="k{" r" if red else ""}">{kicker}</div>'
+    S(f'{k}{h1}{v}{title}</h1>' + fig(svg, cap) + extra, say, cls="dia stage", name=name or title, steps=steps)
 
 
 def zoom(kicker, title, svg, cards, say, cap=None, q=False, red=False, title2=None):
@@ -796,6 +838,7 @@ def write_reference_markdown(path, figdir="video/svg/", lab=None):
     body += ["**Contents**", ""] + toc + ["- [Implementation Lab & Reproducible Workspace](#implementation-lab--reproducible-workspace)", ""]
     for s in SL:
         h = s["html"]
+        if s["name"] == "title": continue
         if s["name"].startswith("card "):
             c, t = s["chapter"]
             body += ["", f"{'###' if '.' in str(c) else '##'} {c} · {t}", ""]

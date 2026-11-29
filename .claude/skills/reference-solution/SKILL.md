@@ -98,7 +98,7 @@ with the property that rules it out), `summary` (container · choice · rejected
 `gen.py` (copy SD-03's: it sets `dsl.META` — title, stem, the pronunciation map `say`, and `md` front matter — declares
 `dsl.props(...)`, imports the chapter files, then calls `dsl.write()` and `dsl.write_reference_markdown()`), and the chapter files
 `ch1.py ch2.py ch3.py ch4.py ch5_6.py`, following `templates/script-grammar.md`. Each `S()` call is one logical slide with its
-narration; helpers: `chapter()`, `qs()`, `key()`, `say_slide()`, `plain()`, `dia()`, `stage()`, `table()`, `cards()`, `strip()`,
+narration; helpers: `title_slide()` (first, before chapter 1), `chapter()`, `qs()`, `key()` and `say_slide()` (pass a list of takeaways), `plain()`, `dia()`, `stage()`, `table()`, `cards()`, `strip()`,
 `trace()`, `tech(**ST.tech(id))`, `mech_slide()`, `challenge()`, `push()`, `rejl(*ST.rej(n))`, `code()`/`pseudo()`, `followups()`,
 and **`zoom(kicker, title, view, cards, say)`** for every C4 zoom with an explanation (the picture full frame, then the cards at
 reading size; the narration is split where the figure's reveal steps end). `stage()` refuses a header that would wrap.
@@ -133,7 +133,7 @@ Everything stays inside the repository: never `~/Movies`, Google Drive or any cl
 
 ### 7 · Publish kit and links
 
-`$V/publish/meta.json` (YouTube title ≤ 100 characters, description, tags, thumbnail text, LinkedIn post with a hook under ~140
+`$V/publish/meta.json` (YouTube title ≤ 100 characters and 2–3 `title_alternatives`, thumbnail `chips`, description, tags, thumbnail text, LinkedIn post with a hook under ~140
 characters; labels: synthetic voices, built with Claude Code, numbers illustrative), then `$R publish SD-NN`; **look at the
 thumbnail**. Update `solutions/VIDEOS.md`, the bank row in `Question-Bank.md`, `solutions/README.md`, and `$V/README.md` (length,
 chapters with times, the challenge list, the rebuild command, QA done, the canon check). Never upload, post, commit or push.

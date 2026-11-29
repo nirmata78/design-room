@@ -118,7 +118,7 @@ Each challenge is a sub-chapter (`challenge(n, total, title, question)`) of 3–
 | 5 Fix | Candidate | the **C4 delta**: the next version with NEW boxes (`new:`), or the zoom with FIX marks (`fix:`, via `zoom()`); the version tag (`vtag="V2"`) when the container view changes | One named mechanism on one named technology, **one level down (§3.3)**, its coverage and limit as strips, and **one Rejected line** (`rejl(*ST.rej(n))`). Pseudocode when the steps are the mechanism (§7.7); the technology card if this is where the container first matters |
 | 6 Push | Interviewer | `push("…")` | "What if the fix fails?": restart, replay, 10× load, a quiet partition, the checker itself wrong |
 | 7 Second fix | Candidate | a zoom, a sequence or cards | The next mechanism, or an honest limit and what it costs |
-| 8 "If asked, I'd say" | Key-line voice | `say_slide()` | The 2–4 sentence answer for the real round; then the coach's one-line bridge: "that fix creates the next question" |
+| 8 "If asked, I'd say" | Key-line voice | `say_slide([...])`: three short takeaways on screen, one per `[+]` | The 2–4 sentence answer for the real round, spoken in full (never printed as a paragraph); then the coach's one-line bridge: "that fix creates the next question" |
 
 Choosing the challenges: ordered so each fix creates the next question; at least one each of correctness, overload, failure
 recovery and observability; **the last is always "how would you know it is broken?"**; the crux gets the most depth. Five or six.
@@ -208,11 +208,18 @@ Non-C4 pictures (sequences, ERDs, state machines, budget bars, figures) come fro
 - **Caps per slide**: about 95 words on screen, 7 table rows, 12 reveal steps, a figure plus at most two strips and the Rejected line.
 - The layout gate **fails the build** on overflow, overlapping text, a label wider than its box, small text or long code; dense
   slides and full redraws of one canonical picture are warnings to act on. Fix the slide or the view; never lower a limit to pass.
-- A C4 view goes on a **`stage()`** slide (diagram only, one-line header; `stage()` refuses a header that would wrap). A zoom with
+- A C4 view goes on a **`stage()`** slide (diagram only, the same kicker-over-title header as every slide in a compact size;
+  `stage()` refuses a kicker or title that would wrap). A zoom with
   explanation uses **`zoom()`**: the picture on a stage slide, then its cards (naive answer, break, mechanism, coverage, Rejected)
   at reading size on the next slide, the narration split where the figure's steps end. Never put a C4 view above a strip of cards:
   it lands under 14 px. Sequences go on `stage()` when they are tall.
-- Tables reveal row by row and an unrevealed row takes no space (no empty ruled rows on screen).
+- Tables reveal row by row. An unrevealed row is invisible but **keeps its space**, so nothing moves: column widths and row
+  heights are those of the full table from the first step, and the bottom rule sits under the last visible row (no empty ruled
+  rows). The gate fails (`reveal_shift`) when anything already on screen moves by more than 1 px between steps.
+- The video opens on **`title_slide()`** (slide 0, spoken inside chapter 1): badge, title, scale chips, one subtitle, on the
+  four-colour frame. The thumbnail is the same card.
+- Statement slides (the core thesis, "if asked", the crossover, the close) show a heading and short takeaways
+  (`key([...], heading=…)`, `say_slide([...])`), not a transcript of what the voice says.
 
 ### 7.6 Devices
 
@@ -265,7 +272,7 @@ solutions/SD-NN-<slug>/
     ├── diagrams.py                      tracked: sequences, ERDs, state machines, figures
     ├── svg/                             tracked: every SVG with its .steps.json and .meta.json (shared by video and Markdown)
     ├── src/                             tracked: gen.py and the chapter files
-    ├── publish/                         tracked: meta.json, youtube.md, youtube-description.txt, thumbnail.png, linkedin.md
+    ├── publish/                         tracked: meta.json, youtube.md, youtube-title.txt, youtube-description.txt, deck.json, thumbnail.png, linkedin.md
     └── <slug>-reference.mp4 · .srt · .vtt   local only (gitignored)
 ```
 

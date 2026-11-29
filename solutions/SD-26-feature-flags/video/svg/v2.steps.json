@@ -1,0 +1,8 @@
+[
+  [
+    "e:relay",
+    "p:new:relay",
+    "l:sdk-relay",
+    "l:relay-fdb"
+  ]
+]
