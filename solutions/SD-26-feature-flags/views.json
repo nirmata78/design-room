@@ -1,0 +1,395 @@
+{
+  "_doc": "Every C4 picture of SD-26, drawn by c4-structurizr's native renderer from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. 'a->b' in hide drops one arrow (V1's poll, the mobile evaluate call) once it is replaced. Zooms dim the rest of the full component view instead of cropping it.",
+  "views": {
+    "c4-context": {
+      "slot": "stage",
+      "box": [
+        380,
+        170
+      ],
+      "grid": [
+        " eng    .    mon ",
+        " prod   ff   push",
+        "  .    mob    .  "
+      ],
+      "steps": [
+        "prod",
+        "ff",
+        "eng",
+        "mob",
+        "push",
+        "mon"
+      ]
+    },
+    "containers": {
+      "slot": "stage",
+      "box": [
+        290,
+        170
+      ],
+      "grid": [
+        "prod   sdk    relay  fdb    eng ",
+        " .     snap    .     admin  mon ",
+        "cdn    mob     .     push    .  "
+      ]
+    },
+    "alt": {
+      "slot": "stage",
+      "box": [
+        380,
+        180
+      ],
+      "grid": [
+        "eng   repo   .  ",
+        "prod  sdk   snap"
+      ],
+      "alternate": [
+        "repo"
+      ]
+    },
+    "comp-sdk": {
+      "slot": "stage",
+      "box": [
+        290,
+        175
+      ],
+      "grid": [
+        " .     prod    .      .     relay ",
+        "stats  api    eval   cache  stream",
+        " mon    .     lkg    boot   snap  "
+      ],
+      "steps": [
+        [
+          "api",
+          "prod"
+        ],
+        [
+          "eval",
+          "cache"
+        ],
+        [
+          "stream",
+          "relay"
+        ],
+        [
+          "boot",
+          "lkg",
+          "snap"
+        ],
+        [
+          "stats",
+          "mon"
+        ]
+      ]
+    },
+    "comp-admin": {
+      "slot": "stage",
+      "box": [
+        280,
+        170
+      ],
+      "grid": [
+        "eng    ui     appr    .      .  ",
+        " .     audit  roll   guard  mon ",
+        " .     fdb    pub    snap    .  "
+      ],
+      "steps": [
+        [
+          "ui",
+          "eng"
+        ],
+        [
+          "appr",
+          "audit",
+          "fdb"
+        ],
+        [
+          "roll",
+          "pub",
+          "snap"
+        ],
+        [
+          "guard",
+          "mon"
+        ]
+      ]
+    },
+    "v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "relay",
+        "snap",
+        "cdn",
+        "push",
+        "mon"
+      ],
+      "steps": [
+        "prod",
+        "sdk",
+        "admin",
+        "fdb",
+        "eng",
+        "mob"
+      ]
+    },
+    "flow-v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "relay",
+        "snap",
+        "cdn",
+        "push",
+        "mon"
+      ],
+      "flow": [
+        "eng->admin",
+        "admin->fdb",
+        "sdk->admin",
+        "prod->sdk",
+        "mob->admin"
+      ]
+    },
+    "v1-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "relay",
+        "snap",
+        "cdn",
+        "push",
+        "mon"
+      ],
+      "breaks": [
+        "admin"
+      ]
+    },
+    "v2": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "snap",
+        "cdn",
+        "push",
+        "mon",
+        "sdk->admin"
+      ],
+      "new": [
+        "relay"
+      ]
+    },
+    "flow-v2": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "snap",
+        "cdn",
+        "push",
+        "mon",
+        "sdk->admin"
+      ],
+      "flow": [
+        "eng->admin",
+        "admin->fdb",
+        "relay->fdb",
+        "sdk->relay",
+        "prod->sdk"
+      ]
+    },
+    "down-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "snap",
+        "cdn",
+        "push",
+        "mon",
+        "sdk->admin"
+      ],
+      "breaks": [
+        "admin",
+        "fdb",
+        "relay"
+      ]
+    },
+    "v3": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "cdn",
+        "push",
+        "mon",
+        "sdk->admin"
+      ],
+      "new": [
+        "snap"
+      ]
+    },
+    "mob-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "cdn",
+        "push",
+        "mon",
+        "sdk->admin"
+      ],
+      "breaks": [
+        "admin"
+      ]
+    },
+    "v4": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "mon",
+        "sdk->admin",
+        "mob->admin"
+      ],
+      "new": [
+        "cdn",
+        "push"
+      ]
+    },
+    "roll-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "mon",
+        "sdk->admin",
+        "mob->admin"
+      ],
+      "breaks": [
+        "admin"
+      ]
+    },
+    "v5": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "sdk->admin",
+        "mob->admin"
+      ],
+      "new": [
+        "mon"
+      ]
+    },
+    "stale-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "sdk->admin",
+        "mob->admin"
+      ],
+      "breaks": [
+        "relay"
+      ]
+    },
+    "recap": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "sdk->admin",
+        "mob->admin"
+      ],
+      "badges": {
+        "sdk": "local eval · stable hash",
+        "relay": "versioned deltas",
+        "fdb": "versions · audit",
+        "snap": "signed snapshots",
+        "admin": "guarded rollout",
+        "cdn": "client rulesets",
+        "mon": "SLOs per variant"
+      }
+    },
+    "sticky-break": {
+      "from": "comp-sdk",
+      "slot": "stage",
+      "keep": [
+        "api",
+        "eval",
+        "cache"
+      ],
+      "breaks": [
+        "eval"
+      ]
+    },
+    "sticky-fix": {
+      "from": "comp-sdk",
+      "slot": "stage",
+      "keep": [
+        "api",
+        "eval",
+        "cache"
+      ],
+      "fix": [
+        "eval"
+      ]
+    },
+    "stream-fix": {
+      "from": "comp-sdk",
+      "slot": "stage",
+      "keep": [
+        "stream",
+        "cache",
+        "eval"
+      ],
+      "fix": [
+        "stream",
+        "cache"
+      ]
+    },
+    "boot-fix": {
+      "from": "comp-sdk",
+      "slot": "stage",
+      "keep": [
+        "boot",
+        "lkg",
+        "cache"
+      ],
+      "fix": [
+        "boot",
+        "lkg"
+      ]
+    },
+    "guard-fix": {
+      "from": "comp-admin",
+      "slot": "stage",
+      "keep": [
+        "roll",
+        "guard",
+        "pub"
+      ],
+      "fix": [
+        "roll",
+        "guard"
+      ]
+    },
+    "kill-fix": {
+      "from": "comp-admin",
+      "slot": "stage",
+      "keep": [
+        "ui",
+        "appr",
+        "audit"
+      ],
+      "fix": [
+        "appr",
+        "audit"
+      ]
+    },
+    "obs-fix": {
+      "from": "comp-sdk",
+      "slot": "stage",
+      "keep": [
+        "api",
+        "stats",
+        "stream"
+      ],
+      "fix": [
+        "stats"
+      ]
+    }
+  }
+}

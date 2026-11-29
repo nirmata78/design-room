@@ -1,0 +1,14 @@
+[
+  [
+    "e:cdn",
+    "p:new:cdn",
+    "l:mob-cdn",
+    "l:cdn-snap"
+  ],
+  [
+    "e:push",
+    "p:new:push",
+    "l:admin-push",
+    "l:push-mob"
+  ]
+]

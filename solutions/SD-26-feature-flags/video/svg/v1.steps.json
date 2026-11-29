@@ -1,0 +1,25 @@
+[
+  [
+    "e:prod"
+  ],
+  [
+    "e:sdk",
+    "l:prod-sdk"
+  ],
+  [
+    "e:admin",
+    "l:sdk-admin"
+  ],
+  [
+    "e:fdb",
+    "l:admin-fdb"
+  ],
+  [
+    "e:eng",
+    "l:eng-admin"
+  ],
+  [
+    "e:mob",
+    "l:mob-admin"
+  ]
+]

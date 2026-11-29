@@ -25,6 +25,7 @@ into these pages instead of re-teaching.
 | Store-before-deliver, cursors, sequence numbers | 6, 9 | [SD-09 Chat](../solutions/SD-09-chat-messaging.md) |
 | Quorums, consensus, PACELC, conflict resolution | 4 | [SD-15 Distributed KV store](../solutions/SD-15-distributed-kv-store.md) |
 | Token bucket, local vs shared state, fail-open | 8 | [SD-25 Rate limiter](../solutions/SD-25-rate-limiter/SD-25_Rate_Limiter_Reference_Design.md) |
+| Static stability, versioned config push, kill switches | 8 | [SD-26 Feature flags](../solutions/SD-26-feature-flags/SD-26_Feature_Flags_Reference_Design.md) |
 | Idempotency keys, sagas, double entry, reconciliation | 7 | [SD-44 Payments & ledger](../solutions/SD-44-payments-ledger.md) |
 
 ## How to study with it

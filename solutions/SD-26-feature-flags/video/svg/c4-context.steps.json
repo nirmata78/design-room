@@ -1,0 +1,26 @@
+[
+  [
+    "e:prod"
+  ],
+  [
+    "e:ff",
+    "l:prod-ff"
+  ],
+  [
+    "e:eng",
+    "l:eng-ff"
+  ],
+  [
+    "e:mob",
+    "l:mob-ff"
+  ],
+  [
+    "e:push",
+    "l:ff-push",
+    "l:push-mob"
+  ],
+  [
+    "e:mon",
+    "l:ff-mon"
+  ]
+]
