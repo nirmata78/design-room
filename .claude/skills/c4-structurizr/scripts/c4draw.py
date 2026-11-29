@@ -274,6 +274,11 @@ _VIEWS = {"systemcontext": ("systemContextViews", "softwareSystemId", "softwares
 _STYLE_BLOCKS = {"styles", "themes", "configuration"}      # how Structurizr's own tools paint: nothing the drawer reads
 
 
+def _tag_list(*values: str) -> list[str]:
+    """Tags as the CLI stores them: every value split on commas, each tag trimmed, empty ones dropped."""
+    return [t.strip() for v in values for t in v.split(",") if t.strip()]
+
+
 def _statements(text: str):
     """(line number, tokens, opens a block). A token is (text, quoted). Comments and `\\` continuations are resolved here."""
     comment, pending, first = False, "", 0
@@ -353,7 +358,7 @@ def parse_dsl(text: str) -> dict:
             raise DslError(n, f"no relationship between '{src['name']}' and itself, its parent or its child")
         if any(r["sourceId"] == src["id"] and r["destinationId"] == dst["id"] and r["description"] == desc for r in rels):
             raise DslError(n, f"duplicate relationship '{src['name']}' -> '{dst['name']}' \"{desc}\"")
-        extra = [t.strip() for t in tags.split(",") if t.strip()]
+        extra = _tag_list(tags)
         r = {"id": next_id(), "sourceId": src["id"], "destinationId": dst["id"], "description": desc, "technology": tech,
              "tags": ",".join(["Relationship", *extra])}
         rels.append(r)
@@ -385,8 +390,7 @@ def parse_dsl(text: str) -> dict:
         aliases.add(alias)
         el = {"id": next_id(), "name": args[0], "description": values.get("description", ""),
               "technology": values.get("technology", ""), "properties": {}, "tags": f"Element,{tag}"}
-        if values.get("tags"):
-            el["tags"] += "," + values["tags"]
+        el["tags"] = ",".join([el["tags"], *_tag_list(values.get("tags", ""))])
         meta[el["id"]] = {"kind": word, "parent": parent_id}
         if ident:
             el["properties"]["structurizr.dsl.identifier"] = ident
@@ -510,7 +514,7 @@ def parse_dsl(text: str) -> dict:
         elif scope in _ELEMENTS and word in ("description", "technology", "tags") and not opens and args:
             el = stack[-1][1]
             if word == "tags":
-                el["tags"] = ",".join([el["tags"], *args])
+                el["tags"] = ",".join([el["tags"], *_tag_list(*args)])
             elif word == "technology" and scope not in ("container", "component"):
                 raise DslError(n, f"a {scope} has no technology")
             else:

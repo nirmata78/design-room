@@ -118,3 +118,13 @@ def test_render_reports_a_dsl_error_and_writes_nothing(tmp_path, capsys):
     assert rc == 2 and not metas and not (tmp_path / "svg").exists()
     assert report["status"] == "dsl_error" and report["line"] == MODEL_LINE
     assert report["failures"][0]["remedy"].startswith("workspace.dsl line 11: unknown identifier")
+
+
+def test_tags_are_trimmed_like_the_cli():
+    # Checked against `structurizr export -f json`: "External ,  App" exports as "External,App".
+    model = 'z = softwareSystem "Z" "" "External ,  App" {\n tags "One, Two" "Three"\n }\n u -> z "Uses" "" "Async, Hot"'
+    out = parse_dsl(workspace(model))
+    z = next(e for e in out["model"]["softwareSystems"] if e["name"] == "Z")
+    assert z["tags"] == "Element,Software System,External,App,One,Two,Three"
+    assert out["model"]["people"][0]["relationships"][0]["tags"] == "Relationship,Async,Hot"
+    assert Model(out).els["z"].external
