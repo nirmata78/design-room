@@ -4,13 +4,19 @@
   "thumbnail": {
     "kicker": "Staff reference solution",
     "title": "Never the outage.<br><em>Lease</em>, don't ask.",
-    "sub": "A rate limiter on 3 M requests a second: decided in memory, bounded, explained.",
-    "id": "design-room · SD-25"
+    "sub": "A distributed rate limiter: decided in memory, bounded, explained.",
+    "id": "design-room · SD-25",
+    "chips": ["3 M requests/s peak", "500 API servers", "3 regions", "under 1 ms"]
   },
   "youtube": {
     "title": "Distributed Rate Limiter System Design: Staff-Level Reference (Token Bucket, Leases, Fail-Open)",
     "playlist": "System design reference solutions · design-room (create it once, reuse it)",
     "tags": ["system design", "system design interview", "rate limiter", "distributed rate limiter", "token bucket", "api rate limiting", "quota", "fail open", "static stability", "redis lua", "staff engineer", "distributed systems"],
+    "title_alternatives": [
+      "Design a Distributed Rate Limiter: Token Buckets and Leases (Staff System Design)",
+      "System Design Interview: Rate Limiting 3 Million Requests a Second",
+      "Lease, Don't Ask: Distributed Rate Limiter System Design (Staff L6/L7)"
+    ],
     "description_top": [
       "A rate limiter sounds like a counter and an if statement. At three million requests a second over five hundred servers in three regions, with one millisecond to decide, the counter has to live somewhere, and wherever it lives it sits on every request. A Staff-bar (L6/L7) reference solution run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. {DURATION} minutes, {SLIDES} numbered slides.",
       "The thesis: a rate limiter sits on every request, so its availability and latency matter more than its accuracy. Decide in memory from a token bucket, lease the global budget to where the traffic lands, and know exactly how wrong you can be.",

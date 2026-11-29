@@ -215,9 +215,12 @@ Non-C4 pictures (sequences, ERDs, state machines, budget bars, figures) come fro
   it lands under 14 px. Sequences go on `stage()` when they are tall.
 - Tables reveal row by row. An unrevealed row is invisible but **keeps its space**, so nothing moves: column widths and row
   heights are those of the full table from the first step, and the bottom rule sits under the last visible row (no empty ruled
-  rows). The gate fails (`reveal_shift`) when anything already on screen moves by more than 1 px between steps.
+  rows); before the first row it sits under the header. The gate measures every element and text run and fails
+  (`reveal_shift`) when anything already on screen moves by more than 1 px between steps.
 - The video opens on **`title_slide()`** (slide 0, spoken inside chapter 1): badge, title, scale chips, one subtitle, on the
-  four-colour frame. The thumbnail is the same card.
+  four-colour frame. The thumbnail is the same card. A deck that does not call it gets one built from `META` (problem ID,
+  topic, level, optional `META["scale"]` chips), so no video can start without a title screen; write your own for the scale
+  chips and the spoken line. Keep thumbnail chips and subtitle to one line each: look at the PNG.
 - Statement slides (the core thesis, "if asked", the crossover, the close) show a heading and short takeaways
   (`key([...], heading=…)`, `say_slide([...])`), not a transcript of what the voice says.
 

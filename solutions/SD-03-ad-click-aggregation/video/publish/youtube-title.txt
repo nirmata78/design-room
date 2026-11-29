@@ -1,0 +1,6 @@
+Ad Click Aggregation System Design: Staff-Level Reference Solution (Dedup, Event Time, Billing)
+
+A/B alternatives:
+Design Ad Click Aggregation: Count Once, Bill Exactly (Staff System Design)
+System Design Interview: Ad Click Counting at 30 Million Events a Second
+Never Add, Always Replace: Ad Click Aggregation System Design (Staff L6/L7)

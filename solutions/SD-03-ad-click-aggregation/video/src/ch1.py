@@ -1,6 +1,10 @@
 from dsl import *
 P = "[+]"
 
+title_slide("SD-03 · Staff reference solution", "Ad clicks &amp; impressions:<br>live counts and exact billing",
+  ["25 T ads/month", "30 M events/s peak", "live in 10 s", "final in 48 h"], "A system design round, driven by an interviewer's challenges · L6 / L7", [
+ "N: S-D three. Design the system that counts ad impressions and clicks, at Staff level.", "[pause: 1.2]"])
+
 # ───────────────────────── 1 · prompt, clarifying questions, C4 context ─────────────────────────
 chapter(1, "Prompt, questions and context", 0, "Count ad events that are money", [
  "C: Counting clicks sounds like n equals n plus one. It is one of the most asked questions at Google and Meta, because at thirty million events a second the hard part is not counting fast. It is counting once, in the right hour, and being able to prove it."])

@@ -66,9 +66,29 @@ def title_slide(badge, title, scale, sub, say):
     line of subtitle, on the four-colour frame of DESIGN-TOKENS §1. Call it before chapter(1, ...); it is spoken inside
     chapter 1, so the video's first chapter still starts at 0:00. It is not part of the written design."""
     if SL: raise SystemExit("title_slide() must be the first slide")
+    S(_title_body(badge, title, scale, sub), say, cls="th chap title", name="title", steps=False)
+
+def _title_body(badge, title, scale, sub):
     body = (f'<div class="badge">{badge}</div><div class="s">{title}</div><div class="scale">' +
             "".join(f"<span>{x}</span>" for x in scale) + f'</div><div class="sub">{sub}</div>')
-    S(body, say, cls="th chap title", name="title", steps=False)
+    return body
+
+def auto_title_slide(outdir):
+    """Slide 0 for a deck that did not call title_slide(), built from META: the problem ID from META["md"] (else the folder
+    name), the topic from its title, the level, and the optional META["scale"] chips. Every video opens on a title screen."""
+    if SL and "title" in SL[0]["cls"].split(): return
+    md = META.get("md") or {}
+    found = re.search(r"SD-\d+", f'{md.get("question_id", "")} {pathlib.Path(outdir).resolve()}')
+    qid = found.group(0) if found else ""
+    topic = re.sub(r"^SD-\d+\s*[·:]\s*|\s*(?:[—–:]\s*(?:reference design|reference solution)|:\s*slides)\s*$", "",
+                   md.get("title") or META["title"])
+    level = md.get("level", "Staff L6/L7")
+    rank = level.split()[0]
+    badge = " · ".join(x for x in (qid, f"{rank} reference solution") if x)
+    S(_title_body(badge, e(topic), [e(x) for x in META.get("scale", [])], e(f"A system design round, worked end to end · {level}")),
+      [f"N: {topic}. A reference solution at {rank} level.", "[pause: 1.2]"], cls="th chap title", name="title", steps=False)
+    SL.insert(0, SL.pop())
+    SL[0]["chapter"] = None
 
 def takeaways(heading, bullets):
     """Statement-slide body: a short heading and an unnumbered list of takeaways, each one reveal unit. The narrator says the
@@ -312,7 +332,8 @@ def hide_css(pid, units, vis, fresh):
     css = (",".join(sel) + "{visibility:hidden}") if sel else ""
     # A row not yet revealed keeps its space (visibility only), so column widths and row heights are those of the full table on
     # every step and nothing moves (2026-11-29, PR #10 review). So that there are no empty ruled rows, its rules and tint are
-    # made transparent, and the table's bottom rule is drawn under the last revealed row as an inset shadow (no geometry).
+    # made transparent, and the table's bottom rule is drawn as an inset shadow (no geometry) under the last revealed row, or
+    # under the header row while no body row is on screen.
     rows = [k.replace(' [', ' tr[') for k in sel if ' [data-u=' in k]
     if rows:
         css += ",".join(f"{k}>*" for k in rows) + "{border-color:transparent!important;background:transparent!important;box-shadow:none!important}"
@@ -327,6 +348,8 @@ def hide_css(pid, units, vis, fresh):
             last = f'#{pid} tr[data-u="{units[shown[-1]][1]}"]>*'
             css += f"{last}{{box-shadow:inset 0 -1.6pt 0 var(--ink)}}"
             css += f'#{pid} table.mx tr.pick[data-u="{units[shown[-1]][1]}"]>td:first-child{{box-shadow:inset 5pt 0 0 var(--green),inset 0 -1.6pt 0 var(--ink)}}'
+        else:                                                     # a trace has no header row, so only a booktabs table matches
+            css += f'#{pid} table.bt[data-t="{tid}"] tr:first-child>th{{box-shadow:inset 0 -1.6pt 0 var(--ink)}}'
     css += "".join(f"{k.replace(' [', ' tr[')} > td{{background:var(--now)}}" for k in now)   # only rows match: a soft tint on the row just added
     return f"<style>{css}</style>" if css else ""
 
@@ -434,11 +457,10 @@ def write(outdir):
     for s in SL: s["html"] = _TR.sub(timeline, s["html"])
     if os.environ.get("REVEAL_REPORT"):
         report(svgdir)
+    auto_title_slide(out)
     lint_props()
-    sl = list(SL)
-    titled = bool(sl) and "title" in sl[0]["cls"].split()
-    if titled:                                       # spoken inside the first chapter, so its YouTube chapter starts at 0:00
-        sl[0]["chapter"] = next((s["chapter"] for s in sl if s["chapter"]), None)
+    sl = list(SL)                                    # sl[0] is the title screen, slide 0
+    sl[0]["chapter"] = next((s["chapter"] for s in sl[1:] if s["chapter"]), None)  # spoken inside chapter 1: it starts at 0:00
     plan = []
     for s in sl:
         h, units = tag_units(s["html"], svgdir)
@@ -468,7 +490,7 @@ def write(outdir):
         script.append(f"<!-- say: {META['say']} -->")
     script.append("")
     last, prev, page = None, None, 0
-    for n, (s, h, units, pg) in enumerate(plan, 0 if titled else 1):
+    for n, (s, h, units, pg) in enumerate(plan):
         k = kind(s)
         before, lead, tail = pace(k, prev, s["say"], s["say"])
         script += before
@@ -495,9 +517,9 @@ def write(outdir):
     (out / f"{META['stem']}.script.md").write_text("\n".join(script), encoding="utf-8")
     # the publish kit runs after `clean` has removed the deck and the frames, so the counts it quotes are kept here
     (out / "publish").mkdir(exist_ok=True)
-    (out / "publish" / "deck.json").write_text(json.dumps({"slides": len(SL) - titled, "frames": total}) + "\n", encoding="utf-8")
+    (out / "publish" / "deck.json").write_text(json.dumps({"slides": len(SL) - 1, "frames": total}) + "\n", encoding="utf-8")
     if AUTOMARKED: print(f"automarked {len(AUTOMARKED)} legacy slides (hand-place markers to refine): {AUTOMARKED[:6]} …")
-    return len(SL) - titled, total
+    return len(SL) - 1, total
 
 def words(prefix):
     n = 0

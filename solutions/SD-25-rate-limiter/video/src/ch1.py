@@ -1,6 +1,10 @@
 from dsl import *
 P = "[+]"
 
+title_slide("SD-25 · Staff reference solution", "A distributed rate limiter<br>on every API request",
+  ["3 M requests/s peak", "500 API servers", "3 regions", "under 1 ms"], "A system design round, driven by an interviewer's challenges · L6 / L7", [
+ "N: S-D twenty-five. Design a rate limiter for an API served by a fleet of servers, at Staff level.", "[pause: 1.2]"])
+
 # ───────────────────────── 1 · prompt, clarifying questions, C4 context ─────────────────────────
 chapter(1, "Prompt, questions and context", 0, "A limit on every request, enforced by five hundred servers", [
  "C: A rate limiter sounds like a counter and an if statement. It is one of the most asked questions at Google and Meta, because the counter has to live somewhere, and wherever it lives, it sits on the path of every single request."])
