@@ -54,7 +54,7 @@ def test_table_reveal_moves_nothing(tmp_path):
 
 
 def test_gate_catches_rows_removed_from_layout(tmp_path):
-    html = table_deck(tmp_path).replace("</head>", "<style>tr[data-u]{}</style></head>")
+    html = table_deck(tmp_path)
     broken = html.replace("{visibility:hidden}", "{display:none}")
     assert broken != html and shifts(broken, tmp_path)
 
