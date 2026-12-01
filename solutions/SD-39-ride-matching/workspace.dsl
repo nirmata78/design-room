@@ -37,6 +37,9 @@ workspace "SD-39 · Nearby / ride matching (geo)" "Match riders to nearby moving
             log   = container "Location log" "1 s breadcrumb batches." "Kafka" "Queue"
             probe = container "Probe riders" "Synthetic driver + rider trips." "Go" "App"
 
+            # challenge 1 only: runner-up R1, a Redis lock per driver taken by stateless API pods
+            lock    = container "Lock store" "lock:driver, TTL 15 s." "Redis" "Database"
+
             # chapter 5 only: the single-database PostGIS alternate path
             mono    = container "Ride service" "Locations, requests, claims." "Go" "App"
             postgis = container "PostGIS store" "GiST index + SKIP LOCKED." "PostGIS" "Database"
@@ -58,7 +61,9 @@ workspace "SD-39 · Nearby / ride matching (geo)" "Match riders to nearby moving
         rm.api -> rm.geo "Nearest driver" "gRPC"
         rm.api -> rm.gw "Pushes offer" "gRPC"
         # V1 and V2+:
-        rm.api -> rm.trips "Trip row" "SQL"
+        rm.api -> rm.trips "Trip + claim" "SQL"
+        # challenge 1, runner-up R1 only:
+        rm.api -> rm.lock "SET NX PX" "Redis"
         # V2+ (Matcher owns matching and claims):
         rm.api -> rm.match "Enqueues ride" "gRPC"
         rm.match -> rm.geo "k-ring lookup" "gRPC"
@@ -116,6 +121,18 @@ workspace "SD-39 · Nearby / ride matching (geo)" "Match riders to nearby moving
         # Chapter 5: one service and one PostGIS database with SKIP LOCKED.
         container rm "alt" "Ride matching — the PostGIS alternate" {
             include rider driver rm.mono rm.postgis
+            autoLayout lr 200 80
+        }
+
+        # Challenge 1, runner-up R1: stateless API pods take a Redis lock per driver, then write the trip.
+        container rm "ru-redis" "Runner-up R1 — a Redis lock per driver" {
+            include rider driver rm.api rm.lock rm.geo rm.trips rm.gw
+            autoLayout lr 200 80
+        }
+
+        # Challenge 1, runner-up R2: the same stateless API pods, claiming with a conditional UPDATE and no city leader.
+        container rm "ru-cas" "Runner-up R2 — stateless pods + SQL compare-and-set" {
+            include rider driver rm.api rm.geo rm.trips rm.gw
             autoLayout lr 200 80
         }
 

@@ -70,38 +70,38 @@
   "estimates": [
     [
       "1.25 M writes/s",
-      "5 M drivers ÷ 4 s; × 100 B = 125 MB/s",
-      "in memory, overwrite-only; no disk on the hot path"
-    ],
-    [
-      "11 TB/day",
-      "1.25 M/s × 86,400 s if written durably",
-      "no relational or quorum database for live GPS"
+      "5 M drivers ÷ 4 s; one primary ≈ 10–50 k/s",
+      "positions in RAM, overwrite-only; history in 1 s batches"
     ],
     [
       "~1 GB",
-      "5 M drivers × 200 B",
-      "fits in RAM; shard by city for isolation, not size"
+      "5 M drivers × 200 B; one box has 64–256 GB",
+      "not crossed: shard by city for blast radius"
     ],
     [
       "2,100 req/s",
-      "350/s avg × 2 tries × 3 peak",
-      "600 × fewer than location writes: claims fit one regional PostgreSQL"
+      "350/s × 2 tries × 3 peak; NYE city the same",
+      "not crossed: claims as conditional writes in PostgreSQL"
     ],
     [
-      "4,200 / tick",
-      "one city: 210/s × 10 on NYE, 2 s batches",
-      "one leader per city still copes"
+      "~15 pairs / cell / tick",
+      "74 requests vs 180 drivers per 2 s tick",
+      "an atomic claim; one writer per city (beats R2)"
     ],
     [
       "~180 / cell",
-      "3,000 drivers ÷ 17 res-8 cells (0.74 km²)",
-      "split cells > 300 drivers to res 9"
+      "3,000 drivers ÷ 17 res-8 cells; suburb 0.5",
+      "k-rings to 20; split cells > 300 to res 9"
     ],
     [
       "42,000 pairs/s",
       "2,100 req/s × 20 shortlisted",
-      "shortlist by distance first; one ETA matrix per tick"
+      "shortlist first; one ETA matrix per tick"
+    ],
+    [
+      "2 s window",
+      "5 s − 0.5 push − 0.7 lookup/claim = 3.8 s",
+      "≤ 2 s keeps 1.8 s for one retry"
     ]
   ],
   "api": [

@@ -49,47 +49,106 @@ seq("seq-vanish",
      ("m", "om", "rd", "re-matched at front of next 2 s batch (no rider action)", dict(hl=True))])
 
 
-# ── the physical data model ──
-e = er.ERD(1600, 750, size=25)
-e.entity("drv", 30, 24, 480, "driver_state", [
-    ("driver_id", "bigint", "PK"), ("city_id", "int", "IX"),
-    ("state", "available | offered", ""), ("trip_id", "bigint", ""),
-    ("version, lease", "bigint, ts", "")],
-    kind="focus", caption="claims: conditional UPDATE on version and epoch")
-e.entity("trip", 570, 24, 480, "trip", [
-    ("trip_id", "bigint", "PK"), ("rider_id", "bigint", "IX"),
-    ("client_key", "uuid", "UK"), ("driver_id", "bigint", "FK"),
-    ("state, pickup", "text, lat_lng", "")],
-    caption="unique (rider_id, client_key): idempotent request")
-e.entity("off", 1110, 24, 460, "offer", [
-    ("offer_id", "uuid", "PK"), ("trip_id", "bigint", "FK"),
-    ("driver_id", "bigint", "FK"), ("expires_at", "ts", ""),
-    ("outcome", "pending | accepted", "")],
-    caption="15 s timer; accept is idempotent on offer_id")
+# ── chapter 3.1: one journey per core FR (what is known at each step decides the contract) ──
+seq("j-report",
+    [("drv", "Driver app", "person"), ("gw", "Driver gateway", "container"), ("idx", "Location index", "db")],
+    [("n", "drv", "drv", "every 4 s: a GPS fix (lat, lng, time)", "blue"),
+     ("m", "drv", "gw", "report on an open stream (identity known from its auth)"),
+     ("m", "gw", "idx", "overwrite this driver's position and cell"),
+     ("n", "gw", "idx", "no reply: the next report replaces this one", "amber")])
 
-y2 = e.below("drv", "trip", "off", gap=36)
-e.entity("city", 30, y2, 480, "city_lease", [
-    ("city_id", "int", "PK"), ("epoch", "bigint", ""),
-    ("leader_id", "text", ""), ("updated_at", "ts", "")],
-    kind="ext", caption="mirrors etcd leader lease; fences old matchers")
-e.entity("mem", 570, y2, 480, "city_index (in memory)", [
-    ("driver -> cell, seq", "map", ""),
-    ("h3_res8 -> drivers", "map", ""),
-    ("h3_res9 -> drivers", "hot > 300", ""),
-    ("ttl", "12 s silence", "")],
-    kind="redis", caption="overwrite-only RAM per city; never on disk")
-e.entity("hist", 1110, y2, 460, "location_log (Kafka)", [
-    ("city_id", "partition key", ""), ("batch_ts", "1 s window", ""),
-    ("points", "2,000 fixes", "")],
-    kind="ext", caption="batched off the hot path; history only")
+seq("j-request",
+    [("app", "Rider app", "person"), ("api", "Ride API", "container"), ("db", "Trip store", "db"),
+     ("gw", "Driver gateway", "container")],
+    [("n", "app", "app", "knows: who (auth token), where (GPS pickup)", "blue"),
+     ("m", "app", "api", "request a ride: pickup + a retry-safe key"),
+     ("m", "api", "db", "persist the intent: trip r-77, matching"),
+     ("r", "api", "app", "acknowledged at once: ride r-77, matching"),
+     ("m", "api", "gw", "seconds later: an offer to the chosen driver"),
+     ("r", "api", "app", "pushed: matched, driver and ETA", dict(hl=True))])
 
-e.rel("trip", "drv", "N", "1", src="l:@driver_id", dst="r:@driver_id", via="elbow")
-e.rel("off", "trip", "N", "1", src="l:@trip_id", dst="r:@trip_id", via="elbow")
+seq("j-accept",
+    [("api", "Ride API", "container"), ("gw", "Driver gateway", "container"), ("drv", "Driver app", "person"),
+     ("db", "Trip store", "db")],
+    [("m", "api", "gw", "offer ride r-77 to driver d-42"),
+     ("m", "gw", "drv", "Offer: ride, pickup, ETA"),
+     ("n", "drv", "drv", "the driver decides: accept or decline", "blue"),
+     ("m", "drv", "gw", "Accept(ride r-77)"),
+     ("m", "gw", "api", "forward the accept"),
+     ("m", "api", "db", "trip r-77: accepted by d-42", dict(hl=True))])
+
+seq("j-track",
+    [("app", "Rider app", "person"), ("api", "Ride API", "container"), ("gw", "Driver gateway", "container")],
+    [("m", "app", "api", "open the ride's event stream"),
+     ("r", "api", "app", "matched: driver d-42, ETA 4 min"),
+     ("m", "gw", "api", "d-42's report, every 4 s"),
+     ("r", "api", "app", "car position, forwarded", dict(hl=True)),
+     ("n", "app", "app", "network drops: reconnect, resume after the last event", "amber")])
+
+
+# ── chapter 3.2: the conceptual model (Chen) — entities from the journeys, identity only ──
+c = er.Chen(1600, 640, size=24)
+c.entity("r", 230, 330, "RIDER")
+c.entity("t", 800, 330, "TRIP")
+c.entity("d", 1370, 330, "DRIVER")
+c.rel("rq", 515, 330, "REQUESTS")
+c.rel("sb", 1085, 330, "SERVED BY")
+c.attr("rid", 230, 160, "rider_id", of="r", key=True)
+c.attr("tid", 690, 160, "trip_id", of="t", key=True)
+c.attr("pk", 910, 160, "pickup", of="t")
+c.attr("did", 1370, 160, "driver_id", of="d", key=True)
+c.link("r", "rq", "1"); c.link("rq", "t", "N", total=True)
+c.link("t", "sb", "N"); c.link("sb", "d", "1")
+c.note(260, 500, 1080, "A driver serves many trips over time, but at most ONE active trip: that cardinality is the one-trip-per-driver property")
+c.legend(1330, 470, size=18, rows=["rect", "dia", "key", "dbl"])
+c.save(OUT / "erd-concept.svg", order=["r", "t", "rq", "d", "sb"])
+
+
+# ── chapter 3.3 and the challenges: ONE physical model, built column group by column group; each challenge adds its delta ──
+STAGES = ("3a", "3b", "C1", "C2", "C3", "C4")
+e = er.ERD(1600, 760, size=22, stages=STAGES)
+e.entity("trip", 30, 24, 470, "trip", [
+    ("trip_id", "uuid", "PK"), ("rider_id", "uuid", "FK"), ("pickup", "point", ""),
+    ("client_key", "uuid", "UK"), ("state", "enum", ""), ("driver_id", "uuid", "FK", "3b")])
+e.entity("drv", 560, 24, 470, "driver_state", [
+    ("driver_id", "uuid", "PK"), ("state", "enum", ""), ("trip_id", "uuid", ""), ("city_id", "int", "IX"),
+    ("version", "bigint", "", "C1"), ("lease_until", "timestamp", "", "C2")], kind="focus", since="3b")
+e.entity("off", 1090, 24, 480, "offer", [
+    ("offer_id", "uuid", "PK"), ("trip_id", "uuid", "FK"), ("driver_id", "uuid", "FK"),
+    ("expires_at", "timestamp", ""), ("outcome", "enum", "")], since="C2")
+y2 = e.below("trip", "drv", "off", gap=44)
+e.entity("pos", 30, y2, 470, "driver_pos (in memory)", [
+    ("driver_id", "uuid", "PK"), ("cell8", "h3 res 8", "IX"), ("lat", "float", ""), ("lng", "float", ""),
+    ("seen_at", "ms", ""), ("cell9", "h3 res 9", "IX", "C3"), ("seq", "int64", "", "C4")], kind="redis", since="3b")
+e.entity("lease", 560, y2, 470, "city_lease", [
+    ("city_id", "int", "PK"), ("epoch", "bigint", ""), ("leader_id", "text", "")], since="C1")
+e.rel("trip", "drv", "N", "1", src="r:@driver_id", dst="l:@driver_id", via="elbow")
+e.rel("off", "drv", "N", "1", src="l:@driver_id", dst="r:@driver_id", via="elbow")
 e.legend()
-e.save(OUT / "erd-physical.svg", order=["drv", "trip", "off", "city", "mem", "hist"])
+e.save(OUT / "erd-3a.svg", upto="3a",
+       order=["trip", ("trip.rider_id", "trip.pickup"), "trip.client_key", "trip.state"])
+e.save(OUT / "erd-3b.svg", upto="3b", reveal="new",
+       order=["drv", ("trip.driver_id", "drv.trip_id"), "drv.city_id", "pos"])
+e.save(OUT / "erd-c1.svg", upto="C1", reveal="new", order=["drv.version", "lease"])
+e.save(OUT / "erd-c2.svg", upto="C2", reveal="new", order=["off", "drv.lease_until"])
+e.save(OUT / "erd-c3.svg", upto="C3", reveal="new")
+e.save(OUT / "erd-c4.svg", upto="C4", reveal="new")
+e.save(OUT / "erd-physical.svg", reveal="none")                 # the recap: the whole model, once
 
 
-# ── the lifecycle of a ride and its driver claim ──
+# ── the lifecycle: chapter 3 has only what the FRs need; challenge 2 adds the timers that exit every state ──
+m = States(1640, 330, box=(330, 140), size=30)
+m.state("mt", 40, 60, "Matching", "request committed")
+m.start("mt")
+m.state("of", 450, 60, "Offered", "one driver asked")
+m.go("mt", "of", "driver chosen")
+m.state("ac", 860, 60, "Accepted", "driver on the way")
+m.go("of", "ac", "Accept")
+m.state("ot", 1270, 60, "On trip", "pickup -> lifecycle", kind="final")
+m.go("ac", "ot", "driver arrives")
+m.go("of", "mt", "Decline", bend=-150)
+m.save(OUT / "state-trip-v1.svg")
+
 m = States(1640, 600, box=(330, 140), size=30)
 m.state("mt", 40, 60, "Matching", "in city 2 s batch")
 m.start("mt")
@@ -171,10 +230,10 @@ tension()
 kring()
 budget_bar(
     OUT / "budget.svg",
-    [("2 s batch wait", 2.0, "service"),
-     ("index, ETA, claim", 0.7, "data"),
-     ("push to driver", 0.5, "edge")],
-    total=5, unit="s",
-    title="From ride request to offer ringing on the driver's phone (initial target p95 5 s)"
+    [("push to driver", 0.5, "edge"),
+     ("lookup, ETA, claim", 0.7, "data"),
+     ("batch window", 2.0, "service")],
+    total=5, unit="s", spare="spare: retry",
+    title="5 s p95 minus what is fixed = 3.8 s; a 2 s window leaves 1.8 s for one retry"
 )
 print(sorted(p.name for p in OUT.glob("*.svg")))

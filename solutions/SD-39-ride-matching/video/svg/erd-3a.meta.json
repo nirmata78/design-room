@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3a", "introduces": ["c:trip.rider_id", "c:trip.pickup", "c:trip.client_key", "c:trip.state", "c:trip.trip_id"]}

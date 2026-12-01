@@ -175,131 +175,375 @@ Before any internal boxes, the system in its C4 level-one context. The rider req
 
 ## 2 · Estimates
 
-*Each number from the scale line, and the constraint it forces*
+*Seven numbers, each one ending in a decision*
 
-Numbers next. Every estimate starts from the scale line and ends in a constraint: what it rules out, and what it forces. All figures are illustrative.
+Numbers next. I will not just compute them. For each one I say which capacity it is compared with, what the obvious design is, how that design breaks at this number, and what it forces. Seven numbers. All figures are illustrative.
 
-#### 1.25 million writes a second, each stale in four seconds
+#### 1.25 million location writes a second
 
-<sub>Estimates · driver locations</sub>
+<sub>Estimates · 1 of 7 · driver locations</sub>
 
-| Number | From | Arithmetic | Forces |
-|---|---|---|---|
-| Location writes | 5 M drivers, 4 s | 5,000,000 ÷ 4 s = **1.25 M/s**; × 100 B = 125 MB/s | in-memory overwrite-only; no disk on the hot path |
-| If written durably | location writes | 1.25 M/s × 86,400 s ≈ **1.1 × 10¹¹ rows/day** ≈ 11 TB/day | rules out a relational or quorum DB for live GPS |
-| Live index RAM | 5 M drivers | 5,000,000 × 200 B per entry ≈ **1 GB** total | fits in RAM easily; shard by city for isolation, not size |
-| Gateway fleet | 5 M drivers | 5,000,000 streams ÷ 50,000 per pod = **100 pods** | persistent bidirectional gRPC streams |
+- **1 · Calculation.** 5 M drivers ÷ 4 s = **1.25 M writes/s**; × ~100 B = 125 MB/s
+- **2 · Threshold.** One relational primary: ~10–50 k small, durable, indexed writes/s *(illustrative)*. We are **25–125 ×** over
+- **3 · The naive design.** `drivers(lat, lng)` with a spatial index: every report rewrites a row, a WAL record and an index entry; vacuum falls behind; a replica 4 s behind serves dead positions
+- **4 · Forces.** Live positions in **RAM, overwrite-only, loss is fine**. Durability only for 1 s batches of history
 
-The location write path first, because this one calculation decides half the round. Five million active drivers reporting every four seconds is one point two five million writes a second, a hundred and twenty-five megabytes a second. Written durably, that is a hundred and ten billion rows — eleven terabytes a day — of data that is obsolete in four seconds. That rules out a database for live GPS. In memory, keeping only the latest position per driver at two hundred bytes each is one gigabyte worldwide. So we shard by city for fault isolation, not memory capacity. And five million persistent gRPC streams at fifty thousand per pod takes a hundred gateway pods.
+*Used in:* V1 · Challenge 4 · Chapter 5
 
-#### Suburbs need expanding rings; downtown cells need splitting
+The location write rate first, because this one number decides half of the round. Five million drivers, one report every four seconds: one point two five million writes a second. At a hundred bytes each, a hundred and twenty-five megabytes a second. What do I compare it with? One relational primary does roughly ten to fifty thousand small, durable, indexed writes a second. That's an illustrative figure, but the order of magnitude is what matters: we are twenty-five to a hundred and twenty-five times over. Even at twenty thousand a second per shard, that's sixty shards holding data that is stale in four seconds. The naive design is a drivers table with latitude, longitude and a spatial index. Every report rewrites a row, appends a write-ahead log record and moves a spatial index entry. Vacuum falls behind. And a read replica that lags four seconds serves positions that are already useless. So this number forces the first decision of the design: live positions live in memory, overwrite-only, and losing one is fine because the next arrives in four seconds. Only one-second batches of history are written durably. You will see it again in V1's two stores, in challenge four when a shard dies, and in chapter five as the crossover.
 
-<sub>Estimates · city density and cells</sub>
+#### One gigabyte: it fits, so shard for blast radius
 
-| Number | From | Arithmetic | Forces |
-|---|---|---|---|
-| 2 km search area | H3 res 8 (0.74 km²) | k = 2 ring around pickup = **19 cells** ≈ 14 km² | 19 hash-map lookups, never a spatial table scan |
-| Downtown density | 3,000 drivers in 2 km | 3,000 ÷ 17 cells ≈ **180/cell**; busiest > 300 | dual-index cells > 300 drivers at H3 res 9 (0.1 km²) |
-| Suburb density | quiet hour | ≈ **0.5 drivers** per res-8 cell | expand k-ring (k = 1 → 2 → 3) until 20 candidates |
+<sub>Estimates · 2 of 7 · the live index in memory</sub>
 
-Next, spatial density. At H3 resolution eight, each hexagon is zero point seven four square kilometres. A two-kilometre search is the k-equals-two ring: nineteen cells, or nineteen hash-map lookups. Downtown at six p.m., three thousand drivers sit inside two kilometres — about a hundred and eighty per cell, and over three hundred in the busiest cells. Cells over three hundred drivers are also indexed at resolution nine, a tenth of a square kilometre. In a quiet suburb, a cell holds half a driver on average, so the query expands ring by ring until it has twenty candidates.
+- **1 · Calculation.** 5 M drivers × ~200 B per entry (id, cell, lat, lng, time) ≈ **1 GB** worldwide
+- **2 · Threshold.** One commodity server: 64–256 GB of RAM. **Not crossed**: we use under 2 % of one box
+- **3 · The naive design.** One global in-memory index is easy to fit, but one crash or one bad deploy blinds every city at once
+- **4 · Forces.** Shard by **city**, for blast radius and independent leadership, not for capacity
 
-#### Matching is 600 × smaller than location writes
+*Used in:* V1 · Challenge 4
 
-<sub>Estimates · matching and ETA</sub>
+Second: how big is that memory? Five million entries at about two hundred bytes each: driver ID, cell, latitude, longitude, time. About one gigabyte worldwide. One commodity server has sixty-four to two hundred and fifty-six gigabytes. This number does not cross its threshold: we would use under two percent of one box. So the naive design, one global in-memory index, would fit. What breaks it is not memory, it's failure: one crash or one bad deploy blinds every city at once. That makes the decision: shard by city, because the interviewer said cities are independent. We shard for blast radius and leadership, not for capacity. A number that doesn't cross its threshold is still a decision. It comes back in V1 and in challenge four, where a shard dies.
 
-| Number | From | Arithmetic | Forces |
-|---|---|---|---|
-| Ride requests | 900 M/month, 3 × peak | (30 M ÷ 86,400 ≈ 350/s) × 2 tries × 3 peak = **2,100/s** | claims fit comfortably in regional PostgreSQL |
-| One city on NYE | 10 % city × 10 surge | 210/s × 10 = **2,100 req/s** in one city for 10 min | one city matcher leader (4,200 req / 2 s tick) still copes |
-| ETA matrix pairs | 2,100 req/s × 20 | 2,100/s × 20 shortlisted = **42,000 pairs/s** | shortlist 20 by haversine first; batch and cache by cell pair |
+#### 2,100 requests a second, and one city at the same rate
 
-Now the matching path. Thirty million trips a day is three hundred and fifty a second; doubled for retries and tripled for evening peak, two thousand one hundred requests a second globally. Six hundred times smaller than location writes, so regional PostgreSQL handles the claims easily. On New Year's Eve, one large city at ten times its normal peak also hits two thousand one hundred requests a second for ten minutes — four thousand two hundred per two-second tick. One single-leader matcher in Go handles that in memory. And twenty shortlisted candidates per request gives forty-two thousand ETA pairs a second: batched per tick and cached by H3 cell pair.
+<sub>Estimates · 3 of 7 · ride requests</sub>
 
-#### From tap to offer ringing on the driver's phone
+- **1 · Calculation.** 350 trips/s × 2 attempts × 3 peak = **2,100/s**. NYE: one city at 10 × its peak, also **2,100/s**
+- **2 · Threshold.** One PostgreSQL primary: ~10–50 k small transactions/s *(illustrative)*. **Not crossed**: 4–20 × headroom
+- **3 · The naive design.** Nothing breaks on volume. The danger is **two writers racing for one row**
+- **4 · Forces.** Claims as **durable conditional writes** in PostgreSQL; 4,200 per 2 s tick fit one process per city
 
-<sub>Estimates · the 5-second match budget</sub>
+*Used in:* Challenge 1 · V2
+
+Third, the request side. Thirty million trips a day is about three hundred and fifty a second. Doubled for retries and re-matches, tripled for the evening peak: two thousand one hundred requests a second worldwide. And on New Year's Eve, one big city at ten times its own peak reaches the same two thousand one hundred, for about ten minutes. Compared with one PostgreSQL primary, at ten to fifty thousand small transactions a second, this does not cross the threshold. Four to twenty times headroom. So the naive design does not break on volume. That's important: claims are six hundred times fewer than location writes. The danger on this path is not throughput. It's two writers racing for one row. So claims can be exact, durable conditional writes in regional PostgreSQL. And four thousand two hundred requests per two-second tick fit in one process per city. That is challenge one and version two.
+
+#### How often do two riders want the same driver?
+
+<sub>Estimates · 4 of 7 · contention</sub>
+
+- **1 · Calculation.** 4,200 per tick; 30 % downtown over 17 cells ≈ **74 per cell** vs ~180 drivers. 74 × 73 ÷ 2 ÷ 180 ≈ **15 pairs per cell per tick**
+- **2 · Threshold.** `[S1-one-trip-per-driver]` allows **zero** double assignments: any rate above 0 needs a claim
+- **3 · The naive design.** “Nearest available wins”: ~15 pairs per hot cell pick the same driver; **~1 in 5** loses
+- **4 · Forces.** An **atomic claim**, plus retries or a **single writer per city**
+
+*Used in:* Challenge 1 · R2
+
+Fourth, the number most candidates never compute: contention. How often do two riders want the same driver? In the New Year's Eve city, two thousand one hundred requests a second times a two-second window is four thousand two hundred requests per tick. Say thirty percent are downtown, spread over seventeen cells: about seventy-four requests per cell per tick, against about a hundred and eighty drivers. If nearest choices were uniform, the expected colliding pairs are seventy-four times seventy-three over two, divided by a hundred and eighty: about fifteen pairs per cell, every tick. Uniform is optimistic; real requests cluster. The threshold here is not a capacity. It's the property: `[S1-one-trip-per-driver]` allows zero double assignments. So any rate above zero needs a claim primitive. The naive design, nearest available driver wins, hands the same driver to about fifteen pairs per hot cell every two seconds. About one request in five loses its first choice. So this number forces an atomic claim per driver. And it forces a choice we'll make in challenge one: retry the losers, or have a single writer per city so the race never happens. It's used in challenge one, and it's the number that breaks runner-up R2.
+
+#### Downtown: 180 drivers a cell. Suburb: half a driver
+
+<sub>Estimates · 5 of 7 · density</sub>
+
+- **1 · Calculation.** Res-8 cell ≈ 0.74 km². Downtown 3,000 ÷ 17 cells ≈ **180/cell**, busiest > 300. Suburb ≈ **0.5/cell**
+- **2 · Threshold.** The ETA ranker wants ~**20 candidates** per request: enough to choose, few enough to route
+- **3 · The naive design.** One fixed cell: **0** candidates when the car is 50 m over the edge; **300+** downtown
+- **4 · Forces.** Expand rings `k = 1 → 2 → 3` until 20; index cells over 300 drivers at **res 9** (0.1 km²) as well
+
+*Used in:* Challenge 3
+
+Fifth, density, because one number would hide the problem. An H3 resolution-eight cell is about three quarters of a square kilometre. Downtown at rush hour, three thousand drivers inside two kilometres, over seventeen cells: about a hundred and eighty per cell, and the busiest over three hundred. In a quiet suburb, half a driver per cell. The threshold comes from the next stage: the ETA ranker wants about twenty candidates per request. Enough to choose well, few enough to route. A fixed one-cell lookup fails at both ends: zero candidates in the suburb, when the nearest car is fifty metres over the edge, and three hundred downtown, flooding the ranker. So the query must adapt: expand rings until twenty candidates, and give crowded cells a finer resolution-nine index as well. That's challenge three.
+
+#### 42,000 ETA pairs a second, not 6 million
+
+<sub>Estimates · 6 of 7 · road ETAs</sub>
+
+- **1 · Calculation.** 2,100 req/s × 20 shortlisted = **42,000 pairs/s**. Without a shortlist: × 3,000 nearby drivers ≈ **6.3 M/s**
+- **2 · Threshold.** A routing call answers a few thousand pairs in ~100–300 ms *(illustrative)*; millions/s is a fleet
+- **3 · The naive design.** Route every nearby driver: **150 ×** the work, mostly for drivers nobody picks
+- **4 · Forces.** Shortlist 20 by straight line first, then **one batched ETA matrix per tick**, cached by cell pair
+
+*Used in:* Challenge 5
+
+Sixth: road travel times, because straight-line distance lies near rivers and one-way streets. Two thousand one hundred requests a second, twenty shortlisted drivers each, is forty-two thousand ETA pairs a second. Without a shortlist, against three thousand nearby drivers, six point three million a second. A routing service answers a matrix of a few thousand pairs in roughly a hundred to three hundred milliseconds. Millions a second would be a routing fleet of its own. So the naive design, rank every nearby driver by road ETA, costs a hundred and fifty times more routing work, almost all of it for drivers nobody will pick. This forces a funnel: shortlist twenty by straight line, then one batched ETA matrix per tick, cached by cell pair. That's challenge five.
+
+#### Why the batch window is 2 seconds and not 4
+
+<sub>Estimates · 7 of 7 · the latency budget</sub>
+
+- **1 · Calculation.** 5 s − 0.5 s push − 0.7 s lookup, ETA, claim = **3.8 s** of room
+- **2 · Threshold.** `[L1-offer-within-5s]`: an offer on the driver's phone within **5 s**, p95 (the clarifying answer)
+- **3 · The naive design.** A 4 s window fits once; one slow ETA call or lost claim goes **past 5 s**
+- **4 · Forces.** A window of **≤ 2 s**, leaving **1.8 s** spare for one ETA fallback or one claim retry
+
+*Used in:* R2 · Challenge 5
+
+The last number is a derived budget, not a volume. Why would the batch window be two seconds? Start from five seconds at the ninety-fifth percentile. Subtract what is fixed: half a second to push the offer to the phone, and seven tenths of a second for the cell lookup, the ETA matrix and the claim. That leaves three point eight seconds of room for waiting. The threshold is the requirement itself: `[L1-offer-within-5s]`, five seconds from tap to offer. A four-second window would fit exactly once. Then one slow ETA call, or one lost claim that has to retry, pushes the request past five seconds. So the window is at most two seconds, and one point eight seconds stay spare for one ETA fallback or one claim retry. We spend that spare in runner-up R2, and the window itself in challenge five.
+
+#### 5 seconds, stage by stage, with the spare named
+
+<sub>Estimates · the budget as one bar</sub>
 
 *initial target · p95 ≤ 5 s*
 
-![The 5 s match latency budget: 2 s batch wait + 0.7 s index/ETA/claim + 0.5 s push = 3.2 s of 5 s](video/svg/budget.svg)
+![The derived 5 s budget: 0.5 s push + 0.7 s lookup, ETA and claim + 2 s window = 3.2 s; 1.8 s spare for one retry](video/svg/budget.svg)
 
-The five-second latency budget on one bar: up to two seconds waiting for the batch tick, seven tenths of a second for the nineteen-cell lookup, the ETA matrix and the SQL claim, and half a second to push the offer down the driver's stream. Three point two seconds out of five. The one point eight seconds of spare budget absorbs a slow ETA call — capped by a three-hundred-millisecond timeout — or a claim retry.
+The same budget as one bar: half a second of push, seven tenths of a second of lookup, ETA and claim, a two-second window, and one point eight seconds spare, which is exactly one retry.
+
+#### Seven numbers and the decision each one made
+
+<sub>Estimates · summary</sub>
+
+| Number | Arithmetic | Decision it forced |
+|---|---|---|
+| **1.25 M writes/s** | 5 M drivers ÷ 4 s | positions in RAM, overwrite-only |
+| **1 GB** | 5 M × 200 B | fits one box: shard by city for blast radius |
+| **2,100 req/s** | 350/s × 2 × 3 | claims as conditional writes in PostgreSQL |
+| **~15 pairs / cell / tick** | 74 requests vs 180 drivers | an atomic claim; a single writer per city |
+| **180 vs 0.5 per cell** | 3,000 ÷ 17 cells; suburb | k-ring expansion to 20; res 9 for hot cells |
+| **42,000 pairs/s** | 2,100 × 20 | shortlist; one ETA matrix per tick |
+| **2 s window** | 5 − 0.5 − 0.7 = 3.8 s | 1.8 s spare for one retry |
+
+On one slide, as I'd leave it on the whiteboard. One point two five million writes a second: positions in memory. One gigabyte: shard by city for blast radius. Two thousand one hundred requests a second: claims in PostgreSQL. Fifteen colliding pairs per cell per tick: an atomic claim and a single writer. A hundred and eighty against half a driver per cell: expanding rings. Forty-two thousand pairs: a shortlist and one matrix per tick. And a two-second window that keeps one retry inside five seconds.
+
+> [!IMPORTANT]
+> **Coach:** Notice every row ends in a decision, not a number. That is what is graded in this chapter.
 
 ## 3 · API and data model
 
-*What crosses the wire, and what is stored*
+*Journeys → contracts → entities → columns, one step at a time*
 
-Chapter three: the wire contracts first, tagged with the requirement each serves, then the physical tables and the lifecycle state machine.
+Chapter three. I won't write a finished API and five finished tables. I'll walk each requirement as a journey, let the endpoint fall out of it, and add each field only when something needs it. Then the entities, their names, and the columns, one group at a time.
 
-#### An idempotent POST answered with 202, followed by an event stream
+### 3.1 · Journeys → API
 
-<sub>API · request a ride (FR2)</sub>
+> [!IMPORTANT]
+> **Coach:** Three point one: one journey per functional requirement. Watch what is known at each step; that is what decides the contract.
 
-*serves FR2 · idempotent on client key · async match over stream*
+#### The rider taps Request: what is known, and what must happen
+
+<sub>3.1 · journey for FR2</sub>
+
+![Journey FR2: the rider's request, from what the phone knows to the pushed match](video/svg/j-request.svg)
+
+FR2 first, the core one. The rider taps Request. What does the phone know at that moment? Who the rider is, from the auth token. Where they are, from GPS or a pin. Nothing else that any requirement needs. It sends a request: the pickup, plus a key that makes a retry safe. The API must persist the intent before anything else, so a crash doesn't lose the request: trip r-seventy-seven, state matching. And it answers at once. Matching takes seconds; I don't want a mobile HTTP call held open that long. Seconds later, the offer goes to the chosen driver. And the rider learns the result by push: matched, which driver, and the ETA.
+
+#### POST /v1/rides, one field at a time
+
+<sub>3.1 · API for FR2</sub>
 
 ```http
-POST /v1/rides          Idempotency-Key: 7c1e-4b9a…
-{"pickup":  {"lat": 40.7484, "lng": -73.9857},
- "dropoff": {"lat": 40.7306, "lng": -73.9866},
- "product": "standard"}
-
-202 Accepted   (retry with same key -> 200, same ID)
+POST /v1/rides
+Authorization: Bearer <rider token>
+Idempotency-Key: 7c1e-4b9a-…
+{"pickup": {"lat": 40.7484,
+            "lng": -73.9857}}
+HTTP/1.1 202 Accepted
 {"ride_id": "r-77", "state": "matching",
  "events_url": "/v1/rides/r-77/events"}
 ```
 
-Requesting a ride serves FR2. POST v1 rides carries an Idempotency-Key minted when the rider taps request, plus pickup, drop-off and product. Matching takes seconds, so we never hold the HTTP call open. We commit the request and return 202 Accepted with ride ID r-seventy-seven. A retry with the same key returns 200 with the same ride ID.
+| Field | Needed by |
+|---|---|
+| `POST /v1/rides` | **FR2** |
+| `Idempotency-Key: 7c1e-4b9a-…` | `[S2-one-trip-per-accept]` |
+| `{"pickup": {"lat": 40.7484,` | **FR2** |
+| `HTTP/1.1 202 Accepted` | `[L1-offer-within-5s]` |
+| `{"ride_id": "r-77", "state": "matching",` | **FR2** |
+| `"events_url": "/v1/rides/r-77/events"}` | **FR4** |
 
-#### One bidirectional gRPC stream per online driver
+Now the endpoint falls out of the journey, field by field. POST v1 rides: it creates a ride. The identity comes from the Authorization header, never from the body, so a client can't request a ride as someone else. An Idempotency-Key header, minted when the rider taps. Mobile networks retry, and a retried tap must not create a second trip. That's `[S2-one-trip-per-accept]`. It will become a unique key in the trip table. The body: only the pickup. FR2 needs a place to search from, and nothing else. The answer is 202 Accepted, not 200. `[L1-offer-within-5s]` means matching takes seconds, so we commit the intent and acknowledge, rather than hold the request open. The response says which ride and that it is matching. And an events URL, for FR4: where the rider will hear about the match and watch the car. Why a stream, and not polling? That's the next slide.
 
-<sub>API · the driver stream and offer wire format (FR1, FR3)</sub>
+#### 315,000 riders waiting: poll them, or push to them?
 
-*serves FR1 and FR3 · monotonic seq · fenced accept*
+<sub>3.1 · why a stream for FR4</sub>
 
-```json
-// Upward every 4 s (FR1: driver -> gateway -> index)
-{"driver_id": "d-42", "lat": 40.7491, "lng": -73.9840,
- "heading": 180, "seq": 4812, "ts_ms": 1730004000100}
+| Number | Arithmetic | What it means |
+|---|---|---|
+| Riders waiting for a car | 1,050 trips/s at peak × ~300 s to pickup | **≈ 315 k** open rides at any moment |
+| Polling every 2 s | 315 k ÷ 2 s | **≈ 160 k requests/s**, each a store read |
+| **One push stream each** | **the API forwards each 4 s driver report** | **≈ 0 store reads**; one open connection per rider |
 
-// Downward offer & upward accept on stream (FR3)
-{"offer": {"offer_id": "o-901", "ride_id": "r-77",
-  "pickup": {"lat": 40.7484, "lng": -73.9857},
-  "eta_s": 240, "expires_at": "18:00:15.300Z"}}
-{"accept": {"offer_id": "o-901", "driver_version": 19}}
+Server-sent events: one-way, over plain HTTPS, resumable with `Last-Event-ID`.
+
+Why a stream? Count the riders who are waiting. Riders waiting for a car: about a thousand and fifty trips a second at peak, each waiting about five minutes for pickup. Roughly three hundred and fifteen thousand open rides at any moment. That's illustrative. If each polls every two seconds, that's a hundred and sixty thousand requests a second, each one reading the store. One push stream each costs one open connection and almost no store reads: the API just forwards each driver report. So: server-sent events. One-way, over plain HTTPS, and resumable after a dropped connection.
+
+#### What is not in v1, and why I say it out loud
+
+<sub>3.1 · the field audit</sub>
+
+- **dropoff.** No requirement here uses it: fares and pricing are out of scope.
+- **product (vehicle class).** Out of scope. If it came back, chapter 1 would need an FR: “the class filters eligible drivers”.
+- **vehicle, plate.** Driver profile data, owned by onboarding: read from there, not carried by matching.
+- **heading, speed.** Nothing ranks by them: ranking is by road ETA (challenge 5).
+
+And the fields I'm leaving out, said aloud, because an interviewer will ask. Drop-off: no requirement in scope uses it. Fares and pricing are out. Product, or vehicle class: out of scope. If the interviewer wants it, I'd first add a requirement in chapter one, for example that the class filters eligible drivers, and only then the field. The vehicle and plate shown to the rider: that's driver profile data, owned by onboarding. We read it from there. Heading and speed in the driver's report: nothing ranks by them, because we'll rank by road ETA.
+
+> [!IMPORTANT]
+> **Coach:** A field with no requirement behind it is a question the interviewer gets to ask you. Cut it first.
+
+#### Every 4 seconds, five million phones report a position
+
+<sub>3.1 · journey for FR1</sub>
+
+![Journey FR1: a report every 4 s on an open stream; nothing is acknowledged](video/svg/j-report.svg)
+
+FR1: the driver's report. Every four seconds the phone has a GPS fix: latitude, longitude and the time it was taken. It sends it on a stream that is already open, so the identity is known from the stream's authentication. The gateway overwrites that driver's position and cell. And there is no reply: the next report replaces this one anyway.
+
+#### One open stream per driver, not a POST per fix
+
+<sub>3.1 · API for FR1</sub>
+
+```protobuf
+rpc StreamDriver(stream Up)
+    returns (stream Down);
+message LocationReport {
+  double lat = 1;
+  double lng = 2;
+  int64 ts_ms = 3;
+}
 ```
 
-On the driver side, one bidirectional gRPC stream serves FR1 and FR3. Every four seconds the phone sends coordinates and a monotonic sequence number, four thousand eight hundred and twelve, so the index can drop out-of-order packets. Down that same stream comes offer o-nine-oh-one with a fifteen-second expiry. To accept, the driver echoes offer ID o-nine-oh-one and driver version nineteen: idempotent on retry, and rejected if expired.
+| Field | Needed by |
+|---|---|
+| `rpc StreamDriver(stream Up)` | **FR1** **FR3** |
+| `message LocationReport {` | **FR1** |
+| `double lat = 1;` | **FR1** |
+| `int64 ts_ms = 3;` | `[L3-fresh-positions-only]` |
 
-#### Every interface tagged with the requirement it serves
+The endpoint, and why it's a stream. One point two five million reports a second as separate HTTPS POSTs would mean a request, headers and an auth check every time. One long-lived gRPC stream per driver authenticates once, and the same stream carries offers down, which FR3 will need. The message: a location report. Latitude and longitude, for FR1. And the time the fix was taken, because `[L3-fresh-positions-only]` says no position older than twelve seconds may be used for a match. No driver ID in the message: it comes from the stream's authentication, so a phone can't report for someone else. No heading, no speed: nothing needs them.
 
-<sub>API · streams and event logs</sub>
+> [!IMPORTANT]
+> **Coach:** There is no sequence number yet. It arrives in challenge four, when the problem that needs it does.
 
-| Interface | Serves | Contract and key |
+#### An offer goes down the same stream; the answer comes up
+
+<sub>3.1 · journey for FR3</sub>
+
+![Journey FR3: offer down the driver's stream, accept or decline back up](video/svg/j-accept.svg)
+
+FR3: the driver accepts or declines. The API decides to offer ride r-seventy-seven to driver d-forty-two, And the gateway sends it down the driver's open stream: the ride, the pickup, and the ETA. The driver decides. Accept comes back up the same stream, The gateway forwards it, And the trip becomes accepted by d-forty-two. Exactly once, even if the phone retries.
+
+#### The offer and the answer
+
+<sub>3.1 · API for FR3</sub>
+
+```protobuf
+message Offer {
+  string ride_id = 1;
+  LatLng pickup = 2;
+  int32 eta_s = 3;
+}
+message Accept { string ride_id = 1; }
+message Decline { string ride_id = 1; }
+```
+
+| Field | Needed by |
+|---|---|
+| `message Offer {` | **FR3** |
+| `LatLng pickup = 2;` | **FR3** |
+| `int32 eta_s = 3;` | **FR3** |
+| `message Accept { string ride_id = 1; }` | **FR3** `[S2-one-trip-per-accept]` |
+| `message Decline { string ride_id = 1; }` | **FR3** |
+
+The messages, field by field. An offer names the ride. The pickup, because the driver needs to know where to go. And the ETA, because that's what a driver weighs when deciding. Accept names the ride. Accepting the same ride twice changes nothing: `[S2-one-trip-per-accept]`. Decline names it too, so the ride goes straight back to matching.
+
+> [!IMPORTANT]
+> **Coach:** Two fields are missing on purpose: a version for the claim, and an offer ID with an expiry. Challenges one and two add them, marked new.
+
+#### The rider watches the car approach
+
+<sub>3.1 · journey for FR4</sub>
+
+![Journey FR4: one event stream per ride, resumable](video/svg/j-track.svg)
+
+FR4: tracking. The rider app opens the ride's event stream. The first event: matched, with the driver and the ETA. Then every four seconds the driver's report reaches the API, And is forwarded as a car position. When the network drops, the app reconnects and resumes after the last event it saw.
+
+#### GET /v1/rides/{id}/events, as server-sent events
+
+<sub>3.1 · API for FR4</sub>
+
+```http
+GET /v1/rides/r-77/events
+Accept: text/event-stream
+Last-Event-ID: 41
+event: matched
+data: {"driver_id": "d-42", "eta_s": 240}
+event: car
+data: {"lat": 40.7491, "lng": -73.9840}
+```
+
+| Field | Needed by |
+|---|---|
+| `GET /v1/rides/r-77/events` | **FR4** |
+| `Last-Event-ID: 41` | **FR4** |
+| `event: matched` | **FR2** |
+| `event: car` | **FR4** |
+
+The contract. GET the ride's events, as an event stream. Last-Event-ID on a reconnect, so the rider resumes instead of starting over. A matched event, which completes FR2 for the rider: the driver and the ETA. Then car events with the position, every four seconds, for FR4.
+
+#### Five contracts, each tagged with what needs it
+
+<sub>3.1 · every interface</sub>
+
+| Interface | Serves | The deciding field or choice |
 |---|---|---|
-| `POST /v1/rides` | FR2 | `Idempotency-Key` → `202 Accepted` with `ride_id` |
-| `gRPC StreamDriver` (up: 4 s fix) | FR1 | `driver_id, lat, lng, seq` → overwrites in-memory city shard |
-| `gRPC StreamDriver` (down/up: offer) | FR3 | `Offer(offer_id, expires_at)` ↔ `Accept(offer_id, version)` |
-| `GET /v1/rides/{id}/events` (SSE) | FR2, FR4 | pushes `matched` event, then smoothed car coordinates every 4 s |
-| `location.batches` (Kafka) | analytics | keyed by `city_id`; 1 s batches of ~2,000 fixes off the hot path |
+| `POST /v1/rides` | FR2 | `Idempotency-Key`; `202` because matching takes seconds |
+| `StreamDriver` up: `LocationReport` | FR1 | one stream per driver; identity from its auth; `ts_ms` |
+| `StreamDriver` down / up: `Offer`, `Accept` | FR3 | the same stream; accept is idempotent on the ride |
+| `GET /v1/rides/{id}/events` (SSE) | FR2, FR4 | push, not polling: 315 k waiting riders; `Last-Event-ID` |
+| `location.batches` (Kafka) | lifecycle | 1 s batches of history, keyed by city, off the hot path |
 
-All five interfaces together. POST v1 rides for FR2, deduplicated by the client key. The upward driver stream for FR1, every four seconds. The downward offer and upward accept on that stream for FR3. The rider's event stream for FR2 and FR4, pushing the match and then forwarding smoothed car coordinates every four seconds with zero database reads. And the Kafka location-batches topic, flushing one-second batches off the hot path for analytics.
+All the interfaces on one slide. POST rides for FR2, idempotent, answered with 202. The driver stream up, for FR1. The same stream down and up, for FR3. The rider's event stream, for FR2 and FR4. And one-second batches of location history to Kafka, for the trip lifecycle and analytics consumers, never read by matching.
 
-#### Durable rows for claims; overwrite-only RAM for locations
+### 3.2 · Entities and names
 
-<sub>Data · physical model</sub>
+> [!IMPORTANT]
+> **Coach:** Three point two: which things the journeys talk about, how they relate, and why each is called what it is.
 
-![The physical model: four small tables in regional PostgreSQL, two in-memory maps per city shard, and batched Kafka history](video/svg/erd-physical.svg)
+#### Three entities, two relationships, and one cardinality
 
-The physical data model, one store at a time. First, in red: driver state in regional PostgreSQL. Driver ID, city ID, state — available, offered or on trip — trip ID, a monotonic version, and lease-until. Claiming a driver is one conditional UPDATE here. Second, the trip table, unique on rider ID plus client key so retries never duplicate a trip. Third, offer, with its fifteen-second expiry and outcome, making accept idempotent on offer ID. Fourth, city lease, mirroring the matcher leader's etcd epoch so the database fences deposed leaders. Fifth, in memory per city shard: driver to cell and sequence number, and H3 cell to driver set, with a twelve-second silence TTL. Never written to disk. And sixth, the location log in Kafka: one-second batches of two thousand fixes, written off the hot path and never read by matching.
+<sub>3.2 · conceptual model</sub>
 
-#### Every state has a timer or an event that exits it
+![Conceptual model (Chen): RIDER requests TRIP; TRIP served by DRIVER, one active trip per driver](video/svg/erd-concept.svg)
 
-<sub>Data · the lifecycle of a ride and its claim</sub>
+The journeys talk about three things. Identity only, for now. A rider, identified by rider ID. A trip, with its ID and its pickup. A rider requests trips: one rider, many trips over time, and every trip has a rider. A driver. A trip is served by one driver, and a driver serves many trips over time. But read the note: at most one active trip per driver at any moment. That cardinality is the one-trip-per-driver property. The whole design protects one line of this diagram.
 
-![The ride and driver-claim state machine: every non-terminal state has a bounded lease](video/svg/state-trip.svg)
+#### “Driver” is three things at three temperatures
 
-Finally, the lifecycle state machine, where every non-terminal state has a timer out. A request starts in matching, inside its city's two-second batch. A fenced claim moves it to offered with a fifteen-second timer. Accepting moves it to accepted under a thirty-second lease renewed by four-second stream heartbeats. Arrival at pickup enters on trip and hands off to trip lifecycle. At the bottom, the two recovery loops: an unanswered or declined offer expires after fifteen seconds, frees the driver, and returns to matching. And thirty seconds of silence from an accepted driver lapses the lease, marks the ghost driver unavailable, and puts the rider at the front of the next batch.
+<sub>3.2 · naming and boundaries</sub>
+
+| Part of a driver | Changes | Owner and store | Here? |
+|---|---|---|---|
+| **profile**: name, licence, vehicle | monthly | onboarding; its own database | out of scope |
+| **state**: available · offered · on trip | per trip; **contended** | matching; PostgreSQL row | **yes: `driver_state`** |
+| **position**: lat, lng, time | every 4 s; 1.25 M/s | location index; RAM | **yes: in memory** |
+
+So the table is `driver_state`, not `driver`: the name says it is operational state, not identity.
+
+Before any table, a naming question. Driver is really three things, at three temperatures. The profile: name, licence, vehicle. Cold, changes monthly, owned by onboarding. Out of our scope. The state: available, offered, on a trip. Warm, durable, and contended. This is the row the one-trip-per-driver rule is enforced on. The position: hot, one point two five million writes a second, lossy. In memory, not a table. So the table is called driver state, not driver. The name tells the next engineer this row is operational state, not identity, and keeps profile columns out of the hottest row we have.
+
+### 3.3 · The physical model
+
+> [!IMPORTANT]
+> **Coach:** Three point three: the same physical model, built a few columns at a time. Each column appears with the reason it exists, and not before.
+
+#### trip: each column group tied to a step of a journey
+
+<sub>3.3 · physical · trip</sub>
+
+![Physical model, step 1: trip (identity, the FR2 fields, the idempotency key, the lifecycle state)](video/svg/erd-3a.svg)
+
+The trip table, built from the FR2 journey. Its identity: trip ID. Who asked, and where from: rider ID and pickup. That's FR2. The client key, unique together with the rider ID. That's the Idempotency-Key from the POST: a retried tap hits the unique key and returns the same trip. And the state: matching, offered, accepted, on trip. The lifecycle is two slides on.
+
+#### driver_state, the assignment, and positions in memory
+
+<sub>3.3 · physical · driver state</sub>
+
+![Physical model, step 2: driver_state, the assignment columns, the city index, and the in-memory position entry](video/svg/erd-3b.svg)
+
+Now the driver side, built on the same picture: the trip stays where it is. The driver state table: driver ID and state. This is the contended row. The assignment, on both sides: the trip's driver ID, and the driver's current trip ID. The one-active-trip rule lives in these two columns. City ID, indexed, because clarification four made cities independent: every query and every claim is per city. And the position, in memory: driver ID, the H3 cell, latitude, longitude, and when it was seen, for the twelve-second freshness rule. Not a table on disk: a map in RAM per city.
+
+#### What the state column can hold, from the FRs alone
+
+<sub>3.3 · the trip's lifecycle</sub>
+
+![The trip lifecycle as the requirements define it: matching, offered, accepted, on trip; a decline returns to matching](video/svg/state-trip-v1.svg)
+
+The state column's lifecycle, from the requirements alone. A request starts in matching. A driver is chosen: offered. The driver accepts. The driver arrives: on trip, handed to the trip lifecycle. And a decline goes back to matching.
+
+> [!IMPORTANT]
+> **Coach:** Notice what is not here: no version, no lease, no offer table, no expiry. Each of those answers a failure we haven't met yet. They arrive in the challenge that needs them.
 
 ## 4 · Design, driven by challenges
 
@@ -373,9 +617,9 @@ Per city: driver to (cell, position, seq, seen_at), and cell to drivers. An olde
 | 18:00:00.180 | pod A and pod B both write offers for d-42 and push them to d-42 |
 | 18:00:03.400 | d-42 accepts both → two riders stand at the kerb for one car (`[S1-one-trip-per-driver]`) |
 
-- **At scale.** At 2,100 requests/s in one city on New Year's Eve, concurrent pickups in one cell happen every second.
+- **How often.** Chapter 2's contention estimate: ~15 colliding pairs per hot downtown cell, every 2 s tick.
 
-Trace what V1 does. Rider r-seventy-seven hits API pod A, which queries the index and gets driver d-forty-two. Fifteen milliseconds later, rider r-seventy-eight hits API pod B, which queries the same index and also gets d-forty-two. Both pods write an offer and push it down d-forty-two's stream. The driver accepts both, and two riders stand at the kerb for one car. At two thousand one hundred requests a second in a busy city, this happens every second.
+Trace what V1 does. Rider r-seventy-seven hits API pod A, which queries the index and gets driver d-forty-two. Fifteen milliseconds later, rider r-seventy-eight hits API pod B, which queries the same index and also gets d-forty-two. Both pods write an offer and push it down d-forty-two's stream. The driver accepts both, and two riders stand at the kerb for one car. And this isn't rare. We computed it in chapter two: about fifteen colliding pairs per hot cell, every two seconds.
 
 #### V1 does a read in the index, then an unguarded write in the store
 
@@ -383,32 +627,126 @@ Trace what V1 does. Rider r-seventy-seven hits API pod A, which queries the inde
 
 ![V1 break: stateless API pods race between reading the index and writing the trip store](video/svg/v1-break.svg)
 
-Here is V1 with the break marked. Stateless ride API pods read candidates from the in-memory index, And then write assignments to the trip store with no single writer and no conditional claim. Read-then-write across two stores breaks `[S1-one-trip-per-driver]`.
+Here is V1 with the break marked. Stateless ride API pods read candidates from the in-memory index, And then write assignments to the trip store with no conditional claim. Read-then-write across two stores breaks `[S1-one-trip-per-driver]`.
 
-#### One city leader + a fenced conditional claim
+#### Six ways to stop double assignment, before picking one
+
+<sub>Challenge 1 of 6 · the options</sub>
+
+| Approach | Keeps `[S1-one-trip-per-driver]` | Fails when |
+|---|---|---|
+| A · positions and claims in one SQL database | yes, with locks | 1.25 M spatial updates/s melt it (estimate 1) |
+| B · nearest wins, no claim step (V1) | no | ~15 collisions per hot cell per tick |
+| C · a Redis lock per driver | **not on failover** | runner-up R1: next |
+| D · one global solver for all cities | yes | couples independent cities into one failure domain |
+| F · stateless pods + SQL compare-and-set | **yes** | runner-up R2: correct, but contention costs |
+| E · one writer per city + fenced compare-and-set | yes | to be earned: after R1 and R2 |
+
+Six options. I'll go fast on the ones that fail on one obvious axis, and slow on the two an interviewer would actually argue for. A, everything in one SQL database: estimate one already ruled it out at one point two five million writes a second. B is V1: no claim step, and we just saw it collide fifteen times a tick. C, a Redis lock per driver. This is the one interviewers name, so it gets a deep dive: runner-up R1. D, one global solver: correct, but it couples independent cities into one failure domain for nothing. F, stateless pods doing a conditional SQL update, with no leader. This one is actually correct. It's the closest rival, runner-up R2. And E, one writer per city with a fenced compare-and-set. I'm not going to assert it. Let me earn it against R1 and R2 first.
+
+#### R1 · A Redis lock per driver
+
+<sub>Challenge 1 · runner-up R1</sub>
+
+![Runner-up R1: A Redis lock per driver](video/svg/ru-redis.svg)
+
+Runner-up R1, drawn as its own container view. The rider sends the request, To stateless ride API pods. A pod reads the nearest driver from the index, Takes a lock on that driver in Redis, Then writes the trip in PostgreSQL. The driver, On the gateway, which carries the offer. The two boxes marked runner-up are what's different from the pick: the pods, And the lock store.
+
+#### Lock the driver, write the trip, push the offer
+
+<sub>Challenge 1 · runner-up R1 · how it works</sub>
+
+| When | What happens |
+|---|---|
+| 1 | Pod A reads the nearest driver from the index: d-42 |
+| 2 | `SET lock:d-42 r-77 NX PX 15000` on the Redis primary → OK |
+| 3 | Pod A writes trip r-77 with `driver_id = d-42` in PostgreSQL |
+| 4 | Pod B tries `SET lock:d-42 … NX` → nil, so it takes its next candidate |
+| 5 | Accept, decline or the 15 s TTL releases the lock |
+
+How it works, step by step. Pod A reads the nearest driver: d-forty-two. It runs SET lock colon d-forty-two, with NX and a fifteen-second expiry. NX means only if the key doesn't exist. It gets OK. It writes trip r-seventy-seven with driver d-forty-two in PostgreSQL. Pod B tries the same lock and gets nil, so it moves to its next candidate. Accept, decline or the fifteen-second expiry releases the lock. On a normal day, this works.
+
+#### A failover forgets the lock; two stores have no atomic write
+
+<sub>Challenge 1 · runner-up R1 · where it breaks</sub>
+
+| When | What happens |
+|---|---|
+| 00.100 | Pod A: `SET NX` → OK; the primary acks before the replica has it |
+| 00.130 | The primary dies; the replica is promoted **without** the lock |
+| 00.900 | Pod B: `SET NX` → OK: **two riders, one driver** |
+| crash | Pod A dies between lock and trip write: an orphan lock for 15 s |
+| pause | Pod A stalls in GC past the TTL, then writes: no fencing token |
+
+- **The number.** ~15 colliding pairs per hot cell per tick: every failover window catches some (chapter 2)
+
+Where it breaks. Three ways. Pod A's SET NX succeeds. Redis replicates asynchronously, so the primary acknowledges before its replica has the key. Thirty milliseconds later the primary dies. The replica is promoted, without the lock. Pod B now takes the same lock, and gets OK. Two riders, one driver: `[S1-one-trip-per-driver]` is broken, against a requirement of zero. Second: the lock and the trip live in two stores, with no atomic write between them. A pod that crashes between the two leaves an orphan lock and an idle driver for fifteen seconds. Third: a pod that pauses for twenty seconds in garbage collection wakes up after the lock expired and still writes. Without a fencing token, nothing stops it. And chapter two's number says how often the race happens: fifteen pairs per hot cell per tick. Any failover window will catch some of them. And here's the twist: once you add a fenced check in the database to fix the third problem, the lock itself is redundant.
+
+#### What the pick keeps from R1, and what it adds
+
+<sub>Challenge 1 · runner-up R1 · what the winner keeps</sub>
+
+- **Keeps.** Only the idea of a time limit: the 15 s TTL becomes the offer's `expires_at` in challenge 2.
+- **Adds.** The claim lives in the same durable row as the trip state, behind a synchronous standby. Add a fenced database check to Redis and the lock becomes redundant.
+
+So what does the pick keep from R1? Only the idea of a time limit. The fifteen-second expiry becomes the offer's expiry in challenge two. What it adds: the claim lives in the same durable row as the trip state, behind a synchronous standby.
+
+#### R2 · Stateless pods + a SQL compare-and-set
+
+<sub>Challenge 1 · runner-up R2</sub>
+
+![Runner-up R2: Stateless pods + a SQL compare-and-set](video/svg/ru-cas.svg)
+
+Runner-up R2, the strongest rival. Same pods, no lock store. The rider, The ride API pods, The index, And the trip store, where the claim is now a conditional update. The driver, And the gateway. The pods are marked runner-up: any pod can claim. And so is the store: the claim happens there.
+
+#### The same conditional UPDATE, run by whichever pod got the request
+
+<sub>Challenge 1 · runner-up R2 · how it works</sub>
+
+| When | What happens |
+|---|---|
+| 1 | Pod A reads candidates from the index: d-42 at version 18 |
+| 2 | `UPDATE driver_state … WHERE driver_id = d-42 AND state = 'available' AND version = 18` |
+| 3 | 1 row → pod A owns d-42, writes the offer and pushes it |
+| 4 | Pod B runs the same UPDATE 15 ms later → 0 rows; it re-reads the index and tries again |
+
+How it works. Pod A reads candidates: d-forty-two, at version eighteen. It runs one UPDATE on driver state: set it offered, where the driver is d-forty-two, the state is available and the version is still eighteen. One row comes back: pod A owns d-forty-two, writes the offer and pushes it. Pod B runs the same update fifteen milliseconds later and gets zero rows. It re-reads the index and tries again.
+
+#### Always correct; contention costs latency and match quality
+
+<sub>Challenge 1 · runner-up R2 · where it breaks</sub>
+
+| When | What happens |
+|---|---|
+| safety | Holds: exactly one UPDATE wins, on any pod, through any failover |
+| hot cell | ~74 requests chase ~180 drivers per tick: ~15 colliding pairs |
+| losers | ~1 in 5 downtown requests loses its first choice and retries |
+| latency | ~0.7 s per retry; two retries eat the 1.8 s spare |
+| quality | first come, first served: not the best match for the block (challenge 5) |
+
+- **The number.** ~15 colliding pairs per hot cell per tick; ~1 in 5 loses (chapter 2)
+
+Where does it break? Honestly, on safety, it doesn't. Exactly one update wins, on any pod, through any failover. `[S1-one-trip-per-driver]` holds. It breaks on numbers. In a hot cell, seventy-four requests chase a hundred and eighty drivers every two seconds, nearest first: about fifteen colliding pairs. So about one downtown request in five loses its first choice, and retries. Each retry is about seven tenths of a second of lookup and claim. Two in a row eat the whole one point eight seconds of spare from our budget, and New Year's Eve is exactly when they stack. And first come, first served gives the nearest driver to whoever asked first, which is not the best match for the block. Hold that thought for challenge five. So R2 fails on the contention estimate and the derived budget, not on correctness.
+
+#### What the pick keeps from R2, and what it adds
+
+<sub>Challenge 1 · runner-up R2 · what the winner keeps</sub>
+
+- **Keeps.** The compare-and-set, exactly: the same `WHERE state = 'available' AND version = $v`.
+- **Adds.** **One writer per city**: no two pods race, collisions inside a tick vanish and a 2 s batch becomes possible. And the **epoch**, which fences that one writer when it is deposed.
+
+What does the pick keep from R2? The compare-and-set, exactly: the same where-clause on state and version. What it adds: one writer per city, so no two pods race and a two-second batch becomes possible. And the epoch, which fences that one writer when it's deposed. So the pick is R2 plus two named fixes, not an assertion.
+
+#### One city writer + a fenced conditional claim
 
 <sub>Mechanism · 1 of 5</sub>
 
 - **Protects.** `[S1-one-trip-per-driver]`
-- **How it works.** One matcher leader per city (etcd lease epoch) claims each driver via one conditional SQL UPDATE checking available, version, and epoch.
-- **Rules out.** Two riders offered one driver; a deposed leader still assigning cars.
-- **Costs.** A 5 s leader-failover pause; one conditional SQL write per offer.
+- **How it works.** One matcher leader per city (etcd lease, epoch) claims each driver with one conditional SQL UPDATE checking available, version and epoch.
+- **Rules out.** Two riders offered one driver; a deposed leader still assigning cars; R2's retries inside a tick.
+- **Costs.** A few seconds of leader failover; one conditional write per offer.
 
-Mechanism one. It protects `[S1-one-trip-per-driver]`. First, elect one matcher leader per city behind an etcd lease so pods in the same city never race. Second, claim each driver with one conditional SQL UPDATE that checks available, the row version, and the city lease epoch. That rules out two riders getting one driver, and fences off a paused leader that lost its lease. It costs a brief failover pause when a matcher pod dies, and one conditional update per offer.
-
-#### Five ways to prevent double-assignment, one picked
-
-<sub>Challenge 1 of 6 · the options</sub>
-
-| Approach | Protects `[S1-one-trip-per-driver]` | 1.25 M writes/s | Fails when |
-|---|---|---|---|
-| A · all positions and claims in one SQL DB | with locks | no | 1.25 M spatial updates/s melt the DB |
-| B · in-memory geo index, nearest wins, no claim | no | yes | two concurrent requests take one driver |
-| C · geo index + Redis SETNX lock per driver | no on failover | yes | async Redis replication loses locks on failover |
-| D · one global solver across all cities | yes | no | couples independent cities into one failure domain |
-| **E · city index + city leader + fenced SQL CAS** | yes | yes | up to 5 s leader failover; loser retries next tick |
-
-Five options. A, put everything in one SQL database: dies at one point two five million writes a second. B, V1's nearest-wins without a claim: double-assigns under contention. C, Redis SETNX locks: asynchronous Redis replication loses locks on primary failover. D, one global solver across all cities: couples independent failure domains for nothing. E, our pick: in-memory index per city, one matcher leader per city, and a fenced conditional update in regional PostgreSQL.
+Now the mechanism, earned. It protects `[S1-one-trip-per-driver]`. One matcher leader per city, elected behind an etcd lease with an epoch number, so pods in the same city never race. And each driver is claimed with one conditional SQL update that checks available, the row version, and the city epoch. That rules out two riders getting one driver, a deposed leader still assigning cars, and R2's retries within a tick. It costs a few seconds of pause when a matcher leader dies, and one conditional write per offer.
 
 #### A new leader at epoch 7 fences a deposed leader at epoch 6
 
@@ -443,7 +781,37 @@ RETURNING version;
 
 - **Rejected:** **Redis `SETNX` as the driver claim**: after a primary fail-over the asynchronous replica may not have the lock, and the same driver is handed out to two riders.
 
-Here is the exact SQL claim. Lines four and five check that the driver is still available at version $3. Line six checks that our matcher epoch $4 is at least the city's current epoch. One row back means claimed; zero rows means lost, retry on the next tick. No lock is held across a network hop. Rejected: Redis SETNX as the driver claim. After a primary failover the asynchronous replica may not have the lock, handing the driver to two riders.
+Here is the exact claim. Lines four and five check that the driver is still available at the version we read. Line six checks that our matcher's epoch is at least the city's current epoch. One row back means claimed; zero rows means lost, retry next tick. No lock is held across a network hop. Rejected: Redis SETNX as the driver claim. We just walked it: after a failover the asynchronous replica may not have the lock.
+
+#### The claim needs two things the model didn't have
+
+<sub>Challenge 1 of 6 · the data delta</sub>
+
+![Data delta, challenge 1: driver_state.version and the city_lease table](video/svg/erd-c1.svg)
+
+This claim needs two things chapter three didn't have, and now they arrive, marked new. A version on driver state: the compare in compare-and-set. And a city lease table: city ID, epoch, leader ID. It mirrors the etcd leader lease so the database itself can fence a deposed leader.
+
+#### The offer carries the version it claimed
+
+<sub>Challenge 1 of 6 · the API delta</sub>
+
+```protobuf
+message Offer {
+  string ride_id = 1; ...
+  int64 driver_version = 4;
+}
+message Accept {
+  string ride_id = 1;
+  int64 driver_version = 2;
+}
+```
+
+| Field | Needed by |
+|---|---|
+| `int64 driver_version = 4;` | `[S1-one-trip-per-driver]` **NEW** |
+| `int64 driver_version = 2;` | `[S1-one-trip-per-driver]` **NEW** |
+
+And the contract changes by one field in two messages. The offer carries the driver version the claim produced, nineteen. The accept echoes it back. An accept for a claim that has since been superseded doesn't match the row's version, and is rejected. Same `[S1-one-trip-per-driver]`, enforced at the edge.
 
 #### One matcher per city: 2-second batches, fenced by an epoch
 
@@ -484,13 +852,13 @@ UPDATE driver_state SET state='offered', version=version+1 WHERE driver_id=$1 AN
 <sub>Challenge 1 of 6 · one level deeper</sub>
 
 - **Synchronous standby.** Every claim commits to a synchronous standby in a second zone before returning 1 row to the matcher.
-- **10–30 s promotion pause.** During primary failover, claims fail closed; pending ride requests stay in the matcher's memory batch and retry.
-- **Honest trade-off.** Matching in that region pauses for 10–30 s on a database failover so that double-assignment stays at zero.
+- **10–30 s promotion pause.** During failover, claims fail closed; pending requests stay in the matcher's batch and retry.
+- **Honest trade-off.** Matching in that region pauses for 10–30 s so that double assignment stays at zero.
 
-The regional PostgreSQL uses a synchronous cross-zone standby, so promotion never forgets a committed claim. During the ten to thirty seconds of promotion, claims fail closed and requests wait in the matcher's batch. Matching pauses briefly so `[S1-one-trip-per-driver]` is never broken.
+The regional PostgreSQL uses a synchronous cross-zone standby, so promotion never forgets a committed claim. That's exactly what R1's Redis could not promise. During the ten to thirty seconds of promotion, claims fail closed and requests wait in the matcher's batch. Matching pauses briefly so `[S1-one-trip-per-driver]` is never broken.
 
 > [!TIP]
-> **If asked, I'd say:** The location index can be four seconds stale, but the claim can never be wrong. One matcher leads each city under an etcd lease epoch, And claiming a driver is one conditional SQL update checking available, row version, and city epoch, backed by a synchronous standby.
+> **If asked, I'd say:** The location index can be four seconds stale, but the claim can never be wrong. A Redis lock loses claims on failover. Stateless pods with a conditional update are safe, but at fifteen collisions per hot cell per tick they retry past the budget. So: keep their compare-and-set, add one matcher per city under an etcd lease, and fence it with the epoch in the same update, on a synchronous standby.
 
 > [!IMPORTANT]
 > **Coach:** That fix creates the next question: we claimed the driver. What if their phone dies and never answers?
@@ -592,6 +960,45 @@ Offers expire at fifteen seconds; accepted trips hold a thirty-second lease rene
 30 s is an initial target; set it from the p99.5 inter-arrival gap of driver stream heartbeats per city.
 
 Why thirty seconds? Two opposite errors. Ten seconds costs the rider only ten seconds, but every short underpass drops two packets and falsely releases willing drivers. Thirty seconds — seven missed reports — bounds rider wait to half a minute while surviving normal tunnels. Two minutes eliminates false releases at the rider's expense. Thirty seconds is our initial target, tuned from each city's heartbeat gap distribution.
+
+#### An offer becomes its own row; a trip gets a lease
+
+<sub>Challenge 2 of 6 · the data delta</sub>
+
+![Data delta, challenge 2: the offer table and driver_state.lease_until](video/svg/erd-c2.svg)
+
+The data model grows again, because of this failure. An offer becomes its own table: offer ID, the trip, the driver, when it expires, and its outcome. A ride can now be offered to several drivers in turn, so we need to tell those offers apart, and a fifteen-second expiry needs a place to live. And driver state gets lease-until: the thirty-second heartbeat lease, renewed by every report.
+
+#### Accept names the offer, and the offer says when it dies
+
+<sub>Challenge 2 of 6 · the API delta</sub>
+
+```protobuf
+message Offer {
+  string ride_id = 1; ...
+  string offer_id = 5;
+  Timestamp expires_at = 6;
+}
+message Accept {
+  string offer_id = 3;
+  int64 driver_version = 2;
+}
+```
+
+| Field | Needed by |
+|---|---|
+| `string offer_id = 5;` | `[L2-ghost-drivers-released]` **NEW** |
+| `string offer_id = 3;` | `[S2-one-trip-per-accept]` **NEW** |
+
+And the contract changes once more. The offer gets an ID and an expiry, so the phone can show the countdown and the server can release the driver at fifteen seconds. That's `[L2-ghost-drivers-released]`. Accept now names the offer, not the ride. An accept for an expired offer, or a second accept of the same offer, changes nothing: `[S2-one-trip-per-accept]`.
+
+#### Every state now has a timer or an event that exits it
+
+<sub>Challenge 2 of 6 · the lifecycle, with its timers</sub>
+
+![The ride and driver-claim state machine after challenge 2: every non-terminal state has a bounded lease](video/svg/state-trip.svg)
+
+Chapter three's lifecycle, now with the timers this challenge added. A request starts in matching, inside its city's two-second batch. A fenced claim moves it to offered with a fifteen-second timer. Accepting moves it to accepted under a thirty-second lease renewed by four-second stream heartbeats. Arrival at pickup enters on trip and hands off to trip lifecycle. At the bottom, the two recovery loops: an unanswered or declined offer expires after fifteen seconds, frees the driver, and returns to matching. And thirty seconds of silence from an accepted driver lapses the lease, marks the ghost driver unavailable, and puts the rider at the front of the next batch.
 
 #### One gRPC stream per driver: locations up, offers down
 
@@ -744,6 +1151,14 @@ def shortlist(pickup, limit=20):
 
 In pseudocode: line two switches to resolution nine in a hot cell. Line five expands ring zero through ring three, and line eight always includes ring one before sorting the top twenty by haversine.
 
+#### The position entry gets a second, finer cell
+
+<sub>Challenge 3 of 6 · the data delta</sub>
+
+![Data delta, challenge 3: driver_pos.cell9 for hot cells](video/svg/erd-c3.svg)
+
+One column follows from this fix. The in-memory position entry gets cell nine: the resolution-nine cell, filled only for drivers in a cell over three hundred.
+
 > **Interviewer:** A stadium concert lets out: 20,000 riders in one cell tap request at once, and there are only 400 drivers within 5 kilometres.
 
 #### When demand exceeds supply 50 ×, it is a queue and pricing problem
@@ -859,6 +1274,33 @@ def on_location(d, lat, lng, seq, now):
 ```
 
 In pseudocode: line three drops any packet whose sequence number is not newer. Lines six through nine move the driver between H3 cells in memory with no WAL and no disk I/O.
+
+#### The position entry gets a sequence number
+
+<sub>Challenge 4 of 6 · the data delta</sub>
+
+![Data delta, challenge 4: driver_pos.seq](video/svg/erd-c4.svg)
+
+And the data model gets the column this challenge needs. Seq on the in-memory position entry: the last sequence number accepted, so an older buffered fix is dropped.
+
+#### The report carries a per-driver sequence number
+
+<sub>Challenge 4 of 6 · the API delta</sub>
+
+```protobuf
+message LocationReport {
+  double lat = 1;
+  double lng = 2;
+  int64 ts_ms = 3;
+  int64 seq = 4;
+}
+```
+
+| Field | Needed by |
+|---|---|
+| `int64 seq = 4;` | `[L3-fresh-positions-only]` **NEW** |
+
+And the report gains one field, marked new. A sequence number, incremented by the phone on every fix. The ingest gate keeps a report only if its sequence is newer than the stored one. That's `[L3-fresh-positions-only]`: only recent, in-order positions.
 
 #### Kafka for breadcrumbs: batched every second, never read by matching
 
@@ -1146,6 +1588,14 @@ Inside the city matcher container. The batcher collects a two-second request win
 ![C4 component recap: inside the Location index](video/svg/recap-geo.svg)
 
 And inside the in-memory location index. The ingest gate drops out-of-order sequence numbers. The H3 mapper computes resolution-eight and resolution-nine cells. The driver table overwrites the latest position in RAM. The cell table splits hot cells over three hundred drivers to resolution nine. The expiry sweeper evicts drivers silent over twelve seconds. And the k-ring reader expands rings one, two and three to twenty candidates.
+
+#### The whole physical model, once, as the challenges left it
+
+<sub>Recap · the data model</sub>
+
+![The final physical model: trip, driver_state, offer, city_lease in PostgreSQL; driver_pos in memory per city](video/svg/erd-physical.svg)
+
+And the whole physical model, once. Chapter three built trip, driver state and the in-memory position entry. Challenge one added the version and the city lease. Challenge two the offer table and the lease. Challenges three and four the finer cell and the sequence number. Every column on this picture arrived with the problem that needed it.
 
 #### Every technology choice, what we rejected, and the deciding property
 

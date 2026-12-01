@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3b", "introduces": ["c:trip.driver_id", "c:drv.trip_id", "c:drv.city_id", "c:drv.driver_id", "c:drv.state", "c:pos.driver_id", "c:pos.cell8", "c:pos.lat", "c:pos.lng", "c:pos.seen_at"]}

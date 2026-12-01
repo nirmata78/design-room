@@ -139,7 +139,10 @@ def st_outline(sol, a):
         return out("outline_created", "outline", path=str(o),
                    remedy="Fill in OUTLINE.md (scale line, FRs/NFRs, versions, the challenge list), then run the diagrams stage.")
     t = o.read_text(encoding="utf-8")
-    missing = [h for h in ("Scale line", "Challenges") if h.lower() not in t.lower()]
+    need = ["Scale line", "Challenges"]
+    if re.search(r"Format:\s*derivation-first", t):           # issue #18: the derivation-first outline
+        need += ["Causal chain", "3.1 Journeys", "3.2 Entities", "3.3 Physical", "Runner-ups"]
+    missing = [h for h in need if h.lower() not in t.lower()]
     if missing:
         return out("dsl_error", "outline", path=str(o), missing=missing,
                    remedy=f"OUTLINE.md must have sections: {missing} (templates/outline.template.md).")
@@ -159,9 +162,14 @@ def st_diagrams(sol, a):
                        remedy="Install c4-diagrams from nirmata78/dev-standards (`/plugin marketplace add nirmata78/dev-standards && "
                               "/plugin install c4-diagrams@dev-standards`) or set C4_SKILL_DIR.")
         cmd = [PY, str(c4_script), "--dsl", str(sol / "workspace.dsl"), "--out", str(svg)]
+        runner_views = []
         if (sol / "views.json").exists():
-            cmd += ["--spec", str(sol / "views.json")]
+            spec, runner_views = runner_up_spec(sol / "views.json", svg)
+            cmd += ["--spec", str(spec)]
         rc, log = run(cmd)
+        for v in runner_views:
+            relabel_runner_up(svg / f"{v}.svg")
+        (svg / ".views.runner-up.json").unlink(missing_ok=True)
         try:
             j = json.loads(log[log.index("{"):])
         except (ValueError, json.JSONDecodeError):
@@ -182,6 +190,26 @@ def st_diagrams(sol, a):
             return out("dsl_error", "diagrams", log=tail(log), remedy="video/diagrams.py raised: fix the generator call named in the traceback.")
     res["svgs"] = len(list(svg.glob("*.svg")))
     return out("ok", "diagrams", **res)
+
+
+def runner_up_spec(views: pathlib.Path, svg: pathlib.Path):
+    """views.json may mark a runner-up's boxes with "runner_up": [aliases] (issue #18). c4-diagrams knows "alternate" (the
+    same dashed yellow look), so the stage renders from a translated copy and relabels the pill RUNNER-UP afterwards."""
+    data = json.loads(views.read_text(encoding="utf-8"))
+    names = [k for k, v in (data.get("views") or {}).items() if isinstance(v, dict) and v.get("runner_up")]
+    if not names:
+        return views, []
+    for k in names:
+        v = data["views"][k]
+        v["alternate"] = list(v.get("alternate", [])) + list(v.pop("runner_up"))
+    tmp = svg / ".views.runner-up.json"
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    return tmp, names
+
+
+def relabel_runner_up(p: pathlib.Path) -> None:
+    if p.exists():
+        p.write_text(p.read_text(encoding="utf-8").replace(">ALTERNATE<", ">RUNNER-UP<"), encoding="utf-8")
 
 
 def _gen(sol):
@@ -283,7 +311,7 @@ def st_video(sol, a):
     if not pathlib.Path(tts).exists():
         return out("missing_dependency", "video", remedy="Set KOKORO_PYTHON to the Kokoro TTS venv python (see ref_runtime.sh doctor).")
     rc, log = run([tts, str(KIT / "tts_cached.py"), str(v / f"{stem}.script.md"), "--frames", str(frames), "--out", str(v / f"{stem}.mp4"),
-                   "--dissolve", "0.3", "--chapter-gap", "0", "--captions", "sidecar", "--reveal-fade", "0.4", "--max-minutes", "90",
+                   "--dissolve", "0.3", "--chapter-gap", "0", "--captions", "sidecar", "--reveal-fade", "0.4", "--max-minutes", "300",
                    "--encoder", a.encoder])
     (v / "build.log").write_text(log, encoding="utf-8")
     if rc != 0:

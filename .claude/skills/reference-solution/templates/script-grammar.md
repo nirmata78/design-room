@@ -24,27 +24,43 @@ stage c4-context      C: Before any boxes inside it, the system in its context. 
 key core              V: The core is <N> things: <…>.   N: <what was graded in this chapter>.
 
 ## 2 Estimates                                         chapter(2, …)
-plain table ×2–3      C: <topic>.  [+] C: <arithmetic from the scale line>. That rules out <X> and forces <Y>.  (one row per [+])
-dia budget            C: <the budget, stage by stage, and what the spare is for>.
+estimate ×5–7         C: <the question this number answers>.  [+] C: <calculation from the scale line>.  [+] C: <the threshold,
+                      named and labelled; "not crossed" is allowed>.  [+] C: <the naive design and exactly how it breaks here>.
+                      [+] C: <what it forces>.  [+] C: <where you will see it again>.   (ref=…, kind="contention" | "budget")
+dia budget            C: <the budget by subtraction from the NFR, and what the spare is for>.
+plain summary         one number · arithmetic · decision per [+]
 
 ## 3 API and data model                                chapter(3, …)
-plain code            C: <endpoint>, serving FR<n>. <the fields that matter: idempotency key, status codes>.
-plain table           one endpoint per [+], tagged by FR
-dia erd               one table per [+]; end on the rule the keys enforce
-dia state             one state or transition per [+]  (when the core entity has a lifecycle)
+subchapter 3.1        N: one journey per functional requirement.
+stage journey (seq)   C: FR<n>: <the actor>.  [+] one message per step, saying what is known there and what must happen next.
+api_build             C: <why this method, path, sync or async: an NFR or a number>.  [+] one field group per step, with what
+                      needs it (FR, property, consumer).  End on the response.
+plain / cards         a number that decides a contract choice (polling vs push); the field audit: one cut field per [+], said aloud
+plain table           the interfaces, one per [+]
+subchapter 3.2        N: which things, how they relate, why each is called what it is.
+stage erd-concept     one entity or relationship per [+]; end on the cardinality that is the protected property
+plain naming          one boundary per [+] (hot/cold, mutable/static, contended, owner, store); end on the name it earns
+subchapter 3.3        N: the same physical model, a few columns at a time.
+stage erd step ×2–3   [+] one column group per step, each with the journey step, transition or rule that needs it
+dia state             one state or transition per [+]: only what the FRs need (the timers come with their challenge)
 
 ## 4 The design, driven by challenges                  chapter(4, …)
 stage v1              C: Version one, in the order a request travels.  [+] one box per step.  End: why it is correct.
 stage flow-v1         C: The happy path, numbered, once.  [+] One: …  (one arrow per step)
 tech ×1–2             ST.say("<id>")   (cards for V1's containers)
 
-challenge(n, T, "<title>", "<the interviewer's question>", ["N: <one-sentence intro>"])
+challenge(n, T, "<title>", "<the interviewer's question>", ["N: <one-sentence intro>"], crux=…, race=…)
 trace                 C: The trace.  [+] one event per step, concrete IDs and numbers.  Last line: why the naive answer fails.
 dia/stage break       [+] C: <view>. <component> is marked.  [+] C: The naive answer: …  [+] C: But …   (pill, then the two strips)
+plain options         C: <N> options.  [+] one per row; the rivals that fail on one obvious axis in one sentence; the pick "to be earned"
+runner_up ×1–2        view: [+] one box per step in request order, then the RUNNER-UP pills · how: [+] one step per row ·
+                      breaks: [+] one failing event per row, then [+] the chapter-2 number · keeps: [+] keeps  [+] adds
 mech_slide            C: The mechanism.  [+] C: It protects ps(…).  [+] how  [+] rules out  [+] costs
 stage/dia sequence    one message per [+]   (when the mechanism is a protocol)
 stage vN | dia fix    C: <delta>.  [+] new box or FIX pill per step.  [+] C: one level down …  [+] covers / does not  [+] C: Rejected: <tool>. <why>.
 plain pseudo          C: As pseudocode, key lines marked.  C: Line n: …  C: Why it works: …
+stage erd delta       C: <what this mechanism needs in the store>.  [+] one NEW column group or table per step
+api_build delta       C: <what changes on the wire>.  [+] one NEW field per step (delta=True; known lines as "old")
 tech                  ST.say("<id>")   (the first time this container matters)
 push                  I: <what if the fix fails / 10× / replay / the checker is wrong>?
 cards | dia           the second fix or the honest limit, one card per [+]
@@ -56,6 +72,7 @@ key crossover         C: <the arithmetic from chapter 2>.   V: Below <N>, I'd sh
 
 ## 6 Recap                                             chapter(6, …)
 stage recap           C: The final design.  [+] one mechanism badge per step.
+stage erd-physical    C: the whole physical model, once (reveal="none"), and which challenge added what.
 stage recap-<comp> ×n C: One level down, inside <container>.  [+] one component badge per step.  (every component view a
                       challenge opened; ref_solution.py deck refuses a recap without them)
 plain stack           ST.summary_say()  + N: naming a product is not the signal …

@@ -168,6 +168,55 @@
         "trips"
       ]
     },
+    "ru-redis": {
+      "slot": "stage",
+      "box": [
+        300,
+        170
+      ],
+      "grid": [
+        "rider   api    lock ",
+        "  .     geo    trips",
+        "driver  gw      .   "
+      ],
+      "steps": [
+        "rider",
+        "api",
+        "geo",
+        "lock",
+        "trips",
+        "driver",
+        "gw"
+      ],
+      "runner_up": [
+        "api",
+        "lock"
+      ]
+    },
+    "ru-cas": {
+      "slot": "stage",
+      "box": [
+        300,
+        170
+      ],
+      "grid": [
+        "rider   api    trips",
+        "  .     geo     .  ",
+        "driver  gw      .  "
+      ],
+      "steps": [
+        "rider",
+        "api",
+        "geo",
+        "trips",
+        "driver",
+        "gw"
+      ],
+      "runner_up": [
+        "api",
+        "trips"
+      ]
+    },
     "v2": {
       "from": "containers",
       "slot": "stage",

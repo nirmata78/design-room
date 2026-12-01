@@ -1,0 +1,38 @@
+{
+  "key": "ru-cas",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:rider",
+    "e:driver",
+    "e:api",
+    "e:gw",
+    "e:geo",
+    "e:trips"
+  ],
+  "edge_keys": [
+    "l:rider-api",
+    "l:driver-gw",
+    "l:gw-geo",
+    "l:api-geo",
+    "l:api-gw",
+    "l:api-trips"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:ru-cas",
+  "full": false,
+  "source": "ru-cas",
+  "overflow": [],
+  "renderer": "native"
+}

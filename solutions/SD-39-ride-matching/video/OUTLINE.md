@@ -1,7 +1,7 @@
 # SD-39 · Nearby / ride matching (geo) — reference-solution outline (six-chapter, C4-first format)
 
-Target level: staff (manager layer as one follow-up) · Format: GUIDELINES 2026-11-28 · Target 45–58 min · Word budget 6,000–7,200 ·
-6 challenges. The slides and narration are `src/*.py`; the C4 views are `../workspace.dsl` + `../views.json`; the technologies
+Format: derivation-first (issue #18, GUIDELINES 2026-12-01) · Target level: staff (manager layer as one follow-up) ·
+Target 90–110 min (60–120 typical, hard limit 300) · ~10,000–12,000 words · 6 challenges, 2 runner-ups on the crux. The slides and narration are `src/*.py`; the C4 views are `../workspace.dsl` + `../views.json`; the technologies
 `../stack.json`. Every number below is illustrative.
 
 ## Thesis and hook
@@ -39,39 +39,68 @@ the evening rush** (2,100 ride requests/s globally), and **one large city on New
 - **C4 context (L1)**: Rider → Ride matching (`[HTTPS]`) · Driver → Ride matching (`[gRPC]`) · Ride matching → Routing / ETA (`[gRPC]`, synchronous matrix call) · Ride matching → Trip lifecycle (`[Kafka]`, asynchronous trip and breadcrumb events).
 - **The core is three things**: a lossy, overwrite-only in-memory cell index per city; one matcher per city making fenced conditional claims in a regional transactional store; and time-bounded leases on every offer and accepted trip.
 
-## 2 · Back-of-the-envelope
+## 2 · Back-of-the-envelope — the causal chain (GUIDELINES §3.3)
 
-| Number | From (scale line) | Arithmetic | Label | The constraint it forces (rules out · requires) |
+Every major number in four beats: calculation → threshold (named, labelled) → the naive design and how it breaks → what it
+forces, and where it is used later (`used_in`, checked by `gen.py`). Seven numbers (the cap), then one summary table.
+
+| Ref | Number | From | Arithmetic | Threshold (labelled) | Naive design and how it breaks | Forces | Used in |
+|---|---|---|---|---|---|---|---|
+| E-loc | 1.25 M writes/s | 5 M drivers, 4 s | 5,000,000 ÷ 4 s; × 100 B = 125 MB/s | one relational primary ~10–50 k small durable indexed writes/s (illustrative): 25–125 × over | `drivers(lat, lng)` + spatial index: row + WAL + index entry per report, vacuum falls behind, a 4 s-lagged replica serves dead positions | positions in RAM, overwrite-only, lossy; durable 1 s history batches only | V1, C4, ch5 |
+| E-mem | ~1 GB | 5 M drivers | 5 M × 200 B | one server 64–256 GB: **not crossed** | one global index fits, but one crash or deploy blinds every city | shard by city for blast radius, not capacity | V1, C4 |
+| E-req | 2,100 req/s | 900 M/month, 3 × peak; NYE city 10 × | 350/s × 2 × 3; one city 210/s × 10 | one PostgreSQL primary ~10–50 k tx/s: **not crossed** | nothing breaks on volume; the danger is two writers on one row | claims as durable conditional writes; 4,200 per tick fit one process per city | C1, V2 |
+| E-contention | ~15 pairs / cell / tick | NYE city, 2 s tick | 4,200 per tick × 30 % ÷ 17 cells ≈ 74 per cell vs ~180 drivers; 74 × 73 ÷ 2 ÷ 180 ≈ 15 | `S1-one-trip-per-driver` allows 0 | nearest-available-wins: ~1 in 5 requests loses its first choice | an atomic claim; retries or one writer per city | C1, R2 |
+| E-density | 180 vs 0.5 per cell | 3,000 drivers in 2 km; suburb | 3,000 ÷ 17 res-8 cells | the ranker wants ~20 candidates | one fixed cell: 0 at an edge, 300+ downtown | k-rings 1 → 3 to 20; res 9 for cells > 300 | C3 |
+| E-eta | 42,000 pairs/s | 2,100 req/s | × 20 shortlisted (6.3 M/s without) | a routing call: a few thousand pairs in 100–300 ms | route every nearby driver: 150 × the work | shortlist 20, one ETA matrix per tick, cell-pair cache | C5 |
+| E-budget | 2 s window | NFR 5 s p95 | 5 − 0.5 push − 0.7 lookup/ETA/claim = 3.8 s | `L1-offer-within-5s` | a 4 s window fits once; one slow ETA or lost claim goes past 5 s | window ≤ 2 s, 1.8 s spare for one retry | R2, C5 |
+
+Budget bar (`budget.svg`): 0.5 s push + 0.7 s lookup, ETA, claim + 2 s window = 3.2 s; **1.8 s spare: one retry**.
+
+## 3 · API contracts and the data model, derived
+
+### 3.1 Journeys → API (one journey per core FR; every field tagged, untagged fields cut aloud)
+
+| Journey | Sequence | Endpoint and why | Fields (tag) | Cut aloud |
 |---|---|---|---|---|
-| Location writes | 5 M drivers ÷ 4 s | 5,000,000 ÷ 4 s = **1.25 M writes/s**; × 100 B = 125 MB/s | given / illustrative | rules out durable row updates on the hot path; requires in-memory overwrite-only storage |
-| If written durably | location writes | 1.25 M/s × 86,400 s ≈ **1.1 × 10¹¹ rows/day** ≈ 11 TB/day | illustrative | rules out a relational or quorum database for live positions; batch history off the hot path |
-| Live index memory | 5 M drivers | 5,000,000 × 200 B ≈ **1 GB** across all cities | illustrative | fits in memory easily; shard by city for fault isolation, not memory capacity |
-| Gateway pods | 5 M drivers | 5,000,000 streams ÷ 50,000 streams/pod = **100 pods** | initial target | persistent bidirectional gRPC streams; driver → pod routing table for offers |
-| Ride requests | 900 M trips/month, 3 × peak | (30 M ÷ 86,400 s ≈ 350/s) × 2 attempts × 3 peak = **2,100 req/s** | illustrative | claims are 600 × fewer than location writes; a regional PostgreSQL handles the claims |
-| One city on NYE | peak (10 % city × 10) | 210 req/s × 10 = **2,100 req/s** in one city for 10 min | illustrative | one single-leader matcher per city (4,200 req per 2 s tick) still fits on one node |
-| Downtown density | 3,000 drivers in 2 km | 3,000 ÷ 17 H3 res-8 cells (0.74 km²) ≈ **180/cell**; busiest > 300 | illustrative | rules out scanning a single coarse cell; split cells > 300 drivers to H3 res 9 (0.1 km²) |
-| Suburb density | quiet hour | ~0.5 drivers per res-8 cell; k = 2 ring = **19 cells** (~14 km²) | illustrative | expand k-rings (k = 1, 2, 3) until 20 candidates are found |
-| ETA pairs | 2,100 req/s | 2,100/s × 20 candidates = **42,000 pairs/s** (vs 6.3 M without shortlist) | illustrative | rules out all-pairs routing; shortlist 20 by haversine, batch per tick, cache by cell pair |
+| FR2 request | `j-request` | `POST /v1/rides` → `202`: matching takes seconds (`L1`) | `Authorization` (FR2, identity not in the body) · `Idempotency-Key` (`S2`) · `pickup` (FR2) · `202 Accepted` (`L1`) · `ride_id`, `state` (FR2) · `events_url` (FR4) | `dropoff`, `product` (pricing and classes OUT), vehicle/plate (onboarding), heading/speed |
+| — | — | stream, not polling: 1,050 trips/s × 300 s ≈ 315 k waiting; polling 2 s ≈ 160 k req/s | — | — |
+| FR1 report | `j-report` | `StreamDriver` gRPC: 1.25 M/s POSTs would re-auth every 4 s; the same stream carries offers | `lat`, `lng` (FR1) · `ts_ms` (`L3`) | `driver_id` (from stream auth), heading, speed; `seq` arrives in C4 |
+| FR3 accept | `j-accept` | the same stream, down and up | `Offer{ride_id, pickup, eta_s}` (FR3) · `Accept{ride_id}` (FR3, `S2`) · `Decline` (FR3) | `driver_version` (C1), `offer_id`, `expires_at` (C2) |
+| FR4 track | `j-track` | `GET /v1/rides/{id}/events` as SSE | `Accept: text/event-stream`, `Last-Event-ID` (FR4) · `matched` (FR2) · `car` (FR4) | — |
 
-Budget bar (`budget.svg`, 5 s p95 request-to-offer): 2.0 s batch window + 0.7 s k-ring index, ETA matrix, min-cost solve and conditional claim + 0.5 s gRPC offer push = **3.2 s of 5.0 s** (1.8 s spare for slow ETA fallback or claim retry).
+| Field | Needed by | Introduced in |
+|---|---|---|
+| `Idempotency-Key` | `S2-one-trip-per-accept` | 3.1 |
+| `ts_ms` | `L3-fresh-positions-only` | 3.1 |
+| `driver_version` (Offer, Accept) | `S1-one-trip-per-driver` | Challenge 1 (NEW) |
+| `offer_id`, `expires_at`; `Accept{offer_id}` | `L2-ghost-drivers-released`, `S2` | Challenge 2 (NEW) |
+| `seq` (LocationReport) | `L3-fresh-positions-only` | Challenge 4 (NEW) |
 
-## 3 · API contracts and the data model
+### 3.2 Entities and names
 
-| Endpoint / event | Serves | Idempotency key · status codes | What the response says |
+Conceptual (`erd-concept`, Chen): RIDER —REQUESTS (1:N)— TRIP —SERVED BY (N:1)— DRIVER; the note: at most one ACTIVE trip per
+driver is the `S1` cardinality. Naming slide: a driver is three things at three temperatures — profile (cold, onboarding, OUT),
+state (warm, durable, contended: `driver_state`), position (hot, 1.25 M/s, RAM). Hence `driver_state`, not `driver`.
+
+### 3.3 Physical model, column group by column group (`erdsvg` stages `3a 3b C1 C2 C3 C4`, `since=` per column)
+
+| Step | Slide / figure | Adds | Because |
 |---|---|---|---|
-| `POST /v1/rides` | FR2 | `Idempotency-Key` (client request UUID) · `202 Accepted` (`200` on retry) | `ride_id`, `state: "matching"`, poll/stream URL |
-| `gRPC StreamDriver(LocationReport ↔ DriverEvent)` | FR1, FR3 | monotonic `seq` per driver; `Accept(offer_id, driver_version)` | locations every 4 s up; `Offer(offer_id, expires_at)` and `TripAssigned` down |
-| `GET /v1/rides/{id}/events` (SSE / stream) | FR2, FR4 | resume by `Last-Event-ID` · `200 OK` | `matched` (driver, vehicle, ETA) then smoothed car coordinates every 4 s |
-| `ride.events` & `location.batches` (Kafka) | lifecycle | keyed by `trip_id` / `city_id` | `trip.started`, `trip.reassigned`, and 1 s batches of location breadcrumbs |
+| 1 | 3.3 trip (`erd-3a`) | `trip(trip_id PK)` | identity |
+| 2 | | `+ rider_id, pickup` | FR2 |
+| 3 | | `+ client_key` UK with `rider_id` | the Idempotency-Key |
+| 4 | | `+ state` | lifecycle (`state-trip-v1`) |
+| 5 | 3.3 driver state (`erd-3b`) | `driver_state(driver_id PK, state)` | the contended row |
+| 6 | | `trip.driver_id FK`, `driver_state.trip_id` | the assignment; one active trip |
+| 7 | | `driver_state.city_id IX` | clarification 4: cities independent |
+| 8 | | `driver_pos` in memory (`driver_id, cell8, lat, lng, seen_at`) | FR1 + the 12 s freshness NFR |
+| C1 | `erd-c1` | `driver_state.version`; `city_lease(city_id, epoch, leader_id)` | compare-and-set; fencing a deposed leader |
+| C2 | `erd-c2` | `offer(offer_id, trip_id, driver_id, expires_at, outcome)`; `driver_state.lease_until` | several offers per ride; the 15 s and 30 s timers |
+| C3 | `erd-c3` | `driver_pos.cell9` | hot-cell split |
+| C4 | `erd-c4` | `driver_pos.seq` | out-of-order fixes |
+| recap | `erd-physical` | the whole model, once | |
 
-Physical tables (`erd-physical.svg`):
-- `driver_state` (regional PostgreSQL, focus table: `driver_id PK`, `city_id IX`, `state: available | offered | on_trip`, `trip_id`, `version`, `lease_until`) — claims are one conditional `UPDATE` here.
-- `trip` (regional PostgreSQL: `trip_id PK`, `rider_id IX`, `client_key UQ`, `city_id`, `driver_id`, `state`, `pickup_lat_lng`).
-- `offer` (regional PostgreSQL: `offer_id PK`, `trip_id FK`, `driver_id FK`, `expires_at`, `outcome: pending | accepted | expired | declined`).
-- `city_lease` (regional PostgreSQL mirror of etcd leader lease: `city_id PK`, `epoch`, `leader_id`, `expires_at`) — fences deposed matchers.
-- `city_index_memory` (in-memory Go maps per city shard: `driver_id → cell, lat, lng, seq, seen_at` and `h3_cell → set(driver_id)`).
-
-Lifecycle (`state-trip.svg`): `Matching` → `Offered` (15 s timer; decline/expiry returns to `Matching` and releases driver) → `Accepted` (30 s heartbeat lease) → `Arriving` (30 s heartbeat lease; lapse returns trip to `Matching`) → `On trip` (pickup, handed to trip lifecycle), plus `Cancelled / No drivers` exit.
+Lifecycle: `state-trip-v1` in 3.3 (matching → offered → accepted → on trip; decline back); the timers (`state-trip`) in Challenge 2.
 
 ## 4 · The design, driven by challenges
 
@@ -81,12 +110,21 @@ Technology cards shown with V1: `api` (Ride API), `geo` (Location index).
 
 | # | Challenge | Break | Mechanism | Fix (view) | Rejected | Version | Push → second fix |
 |:-:|---|---|---|---|---|---|---|
-| 1 | Two riders, one driver (crux) | `v1-break` (`api`, `trips`) | M1 single city matcher + fenced conditional claim; options A–E; `seq-claim` | `v2` (adds `match`); SQL `UPDATE`; tech: `match`, `trips` | Redis `SETNX` as the claim | **V2** | PostgreSQL primary fails over on NYE → synchronous standby; claims pause 10–30 s, never double-assign |
-| 2 | The driver who vanishes | `comp-match`, `vanish-break` (`offer`) | M2 time-bounded offer & heartbeat leases + idempotent accept; `seq-vanish` | `vanish-fix` (`offer`); lease table; tech: `gw` | A long fixed offer timeout | zoom | Phone returns after 40 s saying "on my way" → store `version` wins; app told `trip_reassigned` |
-| 3 | Boundaries and hot cells | `comp-geo`, `cell-break` (`query`) | M3 hexagonal k-rings + adaptive res-9 split; `kring` figure; cell systems table | `cell-fix` (`split`, `query`); k-ring pseudocode | Geohash prefixes alone | zoom | Stadium exit: 20,000 riders, 400 drivers → pickup-zone FIFO queue, surge signal, honest wait |
-| 4 | A location shard dies | `shard-break` (`dtab`) | M4 soft state: refill from 4 s reports, monotonic `seq`, 12 s expiry | `shard-fix` (`ing`, `exp`); replication table; ingest pseudocode; tech: `log` | Replicating the index synchronously | zoom | 4 s of "no drivers" on NYE → hold city batch one extra tick; async warm standby for top cities |
+| 1 | Two riders, one driver (crux, race) | `v1-break` (`api`, `trips`) | options A–F → **R1, R2** → M1 single city matcher + fenced conditional claim; `seq-claim` | `v2` (adds `match`); SQL `UPDATE`; `erd-c1`; API delta `driver_version`; tech: `match`, `trips` | Redis `SETNX` as the claim | **V2** | PostgreSQL primary fails over on NYE → synchronous standby; claims pause 10–30 s, never double-assign |
+| 2 | The driver who vanishes | `comp-match`, `vanish-break` (`offer`) | M2 time-bounded offer & heartbeat leases + idempotent accept; `seq-vanish` | `vanish-fix` (`offer`); lease table; `erd-c2`; API delta `offer_id`, `expires_at`; `state-trip`; tech: `gw` | A long fixed offer timeout | zoom | Phone returns after 40 s saying "on my way" → store `version` wins; app told `trip_reassigned` |
+| 3 | Boundaries and hot cells | `comp-geo`, `cell-break` (`query`) | M3 hexagonal k-rings + adaptive res-9 split; `kring` figure; cell systems table | `cell-fix` (`split`, `query`); k-ring pseudocode; `erd-c3` | Geohash prefixes alone | zoom | Stadium exit: 20,000 riders, 400 drivers → pickup-zone FIFO queue, surge signal, honest wait |
+| 4 | A location shard dies | `shard-break` (`dtab`) | M4 soft state: refill from 4 s reports, monotonic `seq`, 12 s expiry | `shard-fix` (`ing`, `exp`); replication table; ingest pseudocode; `erd-c4`; API delta `seq`; tech: `log` | Replicating the index synchronously | zoom | 4 s of "no drivers" on NYE → hold city batch one extra tick; async warm standby for top cities |
 | 5 | Nearest is not closest | `eta-break` (`cand`, `assign`) | M5 distance shortlist, road ETA matrix, windowed min-cost batch matching | `v3` (adds `eta`) + `eta-fix` (`batch`, `rank`, `assign`); greedy vs batch table; tick pseudocode | Straight-line distance | **V3** | Routing service down for 10 min → 300 ms timeout falls back to `haversine × detour`, marked |
 | 6 | "No drivers" next to idle drivers | trace | synthetic probe trips + gateway-vs-index passive cross-check + `driver_state` audit | `v4` (adds `probe`); cards; symptom pairs; SLIs | Request success rate | **V4** | Probe passes while riders fail → passive per-pod stale share + per-cell idle-next-to-no check |
+
+### Runner-ups (GUIDELINES §4.2) — Challenge 1, after the matrix and before the mechanism
+
+| Id | Rival | View (`runner_up`) | How it works | Where it breaks | Number | The pick keeps / adds |
+|---|---|---|---|---|---|---|
+| R1 | Redis lock per driver (the one interviewers name) | `ru-redis` (`api`, `lock`) | `SET lock:d NX PX 15000` → write trip → push offer | async replication loses the lock on failover → two riders, one driver; two stores, no atomic write (orphan lock); no fencing token after a GC pause | E-contention | keeps the TTL idea (→ `offer.expires_at`); adds the claim in the durable row behind a sync standby |
+| R2 | Stateless pods + SQL compare-and-set, no leader (the closest; the Ch. 5 shape) | `ru-cas` (`api`, `trips`) | the same `UPDATE … WHERE state='available' AND version=$v` from any pod | safety holds; ~15 collisions per hot cell per tick → ~1 in 5 retries, two retries eat the 1.8 s spare; greedy first-come quality (→ C5) | E-contention, E-budget | keeps the CAS exactly; adds one writer per city and the epoch fence |
+
+Options matrix A–F: A all in one SQL DB · B nearest wins (V1) · C Redis lock (R1) · D one global solver · F stateless CAS (R2) · E the pick.
 
 ## 5 · When you don't need all this
 
@@ -132,13 +170,14 @@ One regional service and one **PostgreSQL + PostGIS** database (`alt`, ALTERNATE
 | Surge pricing and supply imbalance | dismissed aloud as pricing's lever (ch 1 scope; ch 4.3 stadium push; ch 6 follow-up 3) |
 | Cross-city matching | dismissed aloud in ch 1 Q4: cities are independent |
 
-## Budget
+## Budget (derivation-first: guidance, not caps)
 
-| Chapter | Minutes | Words | Logical slides |
+| Chapter | Minutes | Words (gen.py) | Logical slides |
 |---|---|---|---|
-| 1 · Prompt + context | 6–8 | ~1,000 | 18 |
-| 2 · Estimates | 4–5 | ~550 | 5 |
-| 3 · API + data | 4–5 | ~520 | 5 |
-| 4 · Design + challenges | 28–34 | ~4,100 | 58 |
-| 5 · Alternate | 2–3 | ~220 | 3 |
-| 6 · Recap | 4–5 | ~600 | 8 |
+| 1 · Prompt + context | 6–8 | 1,005 | 17 |
+| 2 · Estimates (7 causal chains + bar + summary) | 10–14 | 1,281 | 10 |
+| 3 · API + data (3.1 journeys, 3.2 entities, 3.3 physical) | 12–16 | 1,508 | 20 |
+| 4 · Design + challenges (incl. R1, R2 and the deltas) | 45–55 | 5,418 | 102 |
+| 5 · Alternate | 2–3 | 178 | 4 |
+| 6 · Recap | 6–7 | 730 | 9 |
+| **Total** | **≈ 85–100 (pending render)** | **10,120** | **162** |

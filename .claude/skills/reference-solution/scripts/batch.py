@@ -19,7 +19,7 @@ import ref_solution as rs
 
 KIT, REPO, PY, paths = rs.KIT, rs.REPO, rs.PY, rs.paths
 CORES = os.cpu_count() or 4
-SOFT_MINUTES, HARD_MINUTES = (40, 60), 90          # GUIDELINES §3
+SOFT_MINUTES, HARD_MINUTES = (60, 120), 300        # GUIDELINES §3 (issue #18: derivation clarity before length)
 # a change here changes every video, so --changed then means every ready solution
 SHARED = (".claude/skills/reference-solution/kit/", "theory/video/say.py", "pdf-kit/")
 

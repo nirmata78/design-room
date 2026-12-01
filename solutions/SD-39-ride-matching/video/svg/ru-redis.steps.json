@@ -1,0 +1,36 @@
+[
+  [
+    "e:rider"
+  ],
+  [
+    "e:api",
+    "l:rider-api"
+  ],
+  [
+    "e:geo",
+    "l:api-geo"
+  ],
+  [
+    "e:lock",
+    "l:api-lock"
+  ],
+  [
+    "e:trips",
+    "l:api-trips"
+  ],
+  [
+    "e:driver"
+  ],
+  [
+    "e:gw",
+    "l:driver-gw",
+    "l:gw-geo",
+    "l:api-gw"
+  ],
+  [
+    "p:alternate:api"
+  ],
+  [
+    "p:alternate:lock"
+  ]
+]
