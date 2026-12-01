@@ -6,7 +6,7 @@ used), the API is derived from one journey per requirement field by field, the d
 every later column arriving in the challenge that needs it, and challenge 1 deep-dives its two closest runner-ups (a Redis lock
 per driver; stateless pods with a SQL compare-and-set) before the pick. The 2026-11-30 cut (64:18) is in git history.
 
-**Length:** pending render · 162 logical slides, 609 frames · about 10,100 spoken words (candidate 84 %) · 1080p, sidecar captions.
+**Length:** 90:00 · 162 logical slides, 609 frames · about 10,100 spoken words (candidate 84 %) · 1080p, sidecar captions.
 The extra ~30 minutes are derivation: chapter 2 grew from 422 to ~1,280 words (seven causal chains, the contention estimate and
 the derived 2 s window), chapter 3 from 469 to ~1,510 (four journeys, four contracts built field by field, the field audit, the
 conceptual model, the naming slide, the physical model in steps), and challenge 1 gained the two runner-ups plus the ERD and API
@@ -18,16 +18,23 @@ deltas.
 
 ## Chapters
 
-Pending render (the times come from the MP4).
-
-| Chapter | Words | Logical slides |
-|---|---|---|
-| 1 Prompt, questions and context | 1,005 | 17 |
-| 2 Estimates (seven causal chains, the budget bar, the summary) | 1,281 | 10 |
-| 3 API and data model (3.1 journeys → API · 3.2 entities and names · 3.3 the physical model) | 1,508 | 20 |
-| 4 Design, driven by challenges (V1 → V4, runner-ups R1 and R2, ERD and API deltas) | 5,418 | 102 |
-| 5 When you don't need all this | 178 | 4 |
-| 6 Recap (with the whole physical model once) | 730 | 9 |
+| Time | Chapter | Words | Logical slides |
+|---|---|---|---|
+| 0:00 | 1 Prompt, questions and context | 1,005 | 17 |
+| 9:00 | 2 Estimates (seven causal chains, the budget bar, the summary) | 1,281 | 10 |
+| 19:17 | 3 API and data model | 1,508 | 20 |
+| 19:40 | 3.1 Journeys → API | | |
+| 28:03 | 3.2 Entities and names | | |
+| 29:49 | 3.3 The physical model | | |
+| 32:02 | 4 Design, driven by challenges (V1) | 5,418 | 102 |
+| 35:24 | 4.1 Challenge 1: Two riders, one driver (runner-ups R1, R2) → V2 | | |
+| 49:52 | 4.2 Challenge 2: The driver who vanishes | | |
+| 58:23 | 4.3 Challenge 3: Boundaries and hot cells | | |
+| 64:36 | 4.4 Challenge 4: A location shard dies | | |
+| 70:50 | 4.5 Challenge 5: Nearest is not closest → V3 | | |
+| 76:42 | 4.6 Challenge 6: “No drivers” next to idle drivers → V4 | | |
+| 81:02 | 5 When you don't need all this | 178 | 4 |
+| 82:44 | 6 Recap (with the whole physical model once) | 730 | 9 |
 
 ## Challenges
 
@@ -64,7 +71,13 @@ python3 .claude/skills/reference-solution/scripts/ref_solution.py batch SD-39   
   symptom-pair tables, the stack and follow-ups tables; kept, the tables are the content).
 - Looked at as 1080p frames: an estimate, `POST /v1/rides` built field by field, the API delta of challenge 1, runner-up R1's
   view and its breaking trace, the physical model's second step; the recap sheet front and back as PNGs.
-- Render: pending (`ref_solution.py batch SD-39`).
+- Rendered 2026-12-01 with `ref_solution.py batch SD-39` in 7 min 52 s (390 new TTS sentences, 609 frames, 145 of 163 segments
+  encoded): H.264 + AAC, 1920 × 1080, 15 chapters, 90.0 min, 197 MB; automated caption and stream QA passed with no warnings
+  (90 min is inside the new 60–120 range).
+- Frames sampled from the MP4 at 14:30, 22:40, 31:00, 38:30 and 41:30 (an estimate, the stream-vs-polling slide, the second
+  physical-model step, runner-up R1's view, R1's breaking trace): read cleanly.
+- Not yet done: the pronunciation check on 20 excerpts, watching it end to end, and the issue's reproduction test (a
+  `practice SD-39` round with help `light`, at least three days after watching).
 
 ## Canon check
 

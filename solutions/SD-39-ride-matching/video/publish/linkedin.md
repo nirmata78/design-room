@@ -7,7 +7,7 @@ Post from a computer, after the YouTube video is public. The link is still pendi
 ```text
 Every ride-matching answer draws a geohash. Then two riders get the same driver, and the geohash can't help.
 
-I've published a 64-minute reference solution for nearby drivers and ride matching at the Staff bar: the design starts as one C4 container view and evolves through six interviewer challenges, on 126 numbered slides.
+I've published a 90-minute reference solution for nearby drivers and ride matching at the Staff bar: the design starts as one C4 container view and evolves through six interviewer challenges, on 162 numbered slides.
 
 The idea that unlocks it: two problems, two stores. Where drivers are is 1.25 million writes a second of soft state, kept in memory and allowed to be lost. Who gets which driver is one conditional, fenced write per claim, owned by one matcher per city.
 
