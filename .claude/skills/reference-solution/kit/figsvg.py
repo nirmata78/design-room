@@ -4,7 +4,7 @@
     from figsvg import budget_bar, svgdoc, T, R, L
     budget_bar("svg/budget.svg", [("SDK batching", 1.0, "client"), ("query", 1.0, "data")], total=10, unit="s", title="…")
 
-Ported from the retired slide-video-kit basesvg.py (2026-11-28, issue #5); C4 boxes are drawn by c4-structurizr, never here.
+Ported from the retired slide-video-kit basesvg.py (2026-11-28, issue #5); C4 boxes are drawn by c4-diagrams, never here.
 """
 import html, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))

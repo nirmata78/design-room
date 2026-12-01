@@ -651,7 +651,7 @@ def _header_pt(kicker, title):
 
 
 def stage(kicker, title, svg, say, cap=None, vtag=None, extra="", name="", steps=True, q=False, red=False):
-    """A diagram-only slide for a C4 view or a delta of it (c4-structurizr slot "stage"): the kicker-over-title header every
+    """A diagram-only slide for a C4 view or a delta of it (c4-diagrams slot "stage"): the kicker-over-title header every
     slide has, in its compact size, and the figure fills the rest of the frame. The caption is not drawn on the frame; it becomes the figure's alt text in the Markdown.
     The header must fit on one line (a wrapped header pushes the figure down and reads as a mistake): shorten the title."""
     if _header_pt(kicker, title) > HEADER_PT:
@@ -914,7 +914,7 @@ def write_reference_markdown(path, figdir="video/svg/", lab=None):
     body += ["", "## Implementation Lab & Reproducible Workspace", "",
              "Everything in this design is reproducible from files in this folder:", "",
              "| File | What it is |", "|---|---|",
-             "| [`workspace.dsl`](workspace.dsl) | the one Structurizr workspace behind every C4 picture (context, containers, components) |",
+             "| [`workspace.dsl`](workspace.dsl) | the one C4 workspace (`c4-diagrams`) behind every C4 picture (context, containers, components) |",
              "| [`views.json`](views.json) | every version (V1 … Vn), flow, challenge break/fix zoom and the recap, derived from that workspace |",
              "| [`stack.json`](stack.json) | each container's technology, how it is built, the rivals rejected and why |",
              "| [`video/src/`](video/src/) | the slides and narration this document and the video are both generated from |", ""]

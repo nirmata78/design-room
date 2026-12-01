@@ -1,5 +1,5 @@
 {
-  "_doc": "Every C4 picture of SD-03, drawn by c4-structurizr's native renderer from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view instead of cropping it, so the viewer always sees where in the pipeline a challenge is.",
+  "_doc": "Every C4 picture of SD-03, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view instead of cropping it, so the viewer always sees where in the pipeline a challenge is.",
   "views": {
     "c4-context": {
       "slot": "stage",

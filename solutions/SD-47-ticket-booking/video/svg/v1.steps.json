@@ -1,0 +1,26 @@
+[
+  [
+    "e:fan"
+  ],
+  [
+    "e:cdn",
+    "l:fan-cdn"
+  ],
+  [
+    "e:inv",
+    "l:cdn-inv"
+  ],
+  [
+    "e:db",
+    "l:inv-db"
+  ],
+  [
+    "e:ord",
+    "l:cdn-ord",
+    "l:ord-db"
+  ],
+  [
+    "e:psp",
+    "l:ord-psp"
+  ]
+]

@@ -1,0 +1,63 @@
+{
+  "mp4": "trending-leaderboard-reference.mp4",
+  "teaser_chapter": null,
+  "thumbnail": {
+    "kicker": "Staff reference solution",
+    "title": "Precompute on write.<br><em>Sum</em> before Top-K.",
+    "sub": "Sliding windows, 50M-key sketches, and 1M reads/s without a stampede.",
+    "id": "design-room · SD-02",
+    "chips": ["100k events/s", "1M reads/s", "10-min window", "50M UGC keys"]
+  },
+  "youtube": {
+    "title": "Trending Now / Top-K Leaderboard System Design: Staff Reference (Sliding Windows, Count-Min Sketch)",
+    "playlist": "System design reference solutions · design-room (create it once, reuse it)",
+    "tags": [
+      "system design",
+      "system design interview",
+      "top k system design",
+      "trending leaderboard",
+      "heavy hitters",
+      "count min sketch",
+      "sliding window",
+      "apache flink",
+      "redis caching",
+      "stream processing",
+      "staff engineer",
+      "distributed systems"
+    ],
+    "title_alternatives": [
+      "Design a Real-Time Top-10 Trending Leaderboard: Staff System Design (SD-02)",
+      "Top-K Heavy Hitters at 1 Million Reads/s: Sliding Windows & Count-Min Sketch",
+      "Why Merging Partition Top-10 Lists Fails: Trending Leaderboard System Design"
+    ],
+    "description_top": [
+      "A Top-10 trending carousel sounds like GROUP BY and ORDER BY LIMIT 10. In an interview, three traps break the naive design: merging local Top-10 lists across partitions drops a national hit ranked #11 everywhere, expanding from 100k studio shows to 50M user-generated clips blows exact window state from 6 GB to 3 TB, and a well-cached read path makes a frozen stream job look identical to a quiet evening. A Staff-bar (L6/L7) reference solution run like a real round: one C4 container view evolving V1 → V4 through six interviewer challenges. {DURATION} minutes, {SLIDES} numbered slides.",
+      "The thesis: reads outnumber writes ten to one and leaderboard updates twenty-five thousand to one, so never sort on read — precompute a sliding window of ten-second sub-buckets on the write path, sum across partitions before taking a Top-K heap, bound fifty million keys with a windowed Count-Min Sketch plus a heavy-hitter heap, and serve an immutable snapshot blob whose freshness is proved by a live canary.",
+      "IN THIS VIDEO\n• Estimates from one scale line: 100k view-starts/s, 1M leaderboard reads/s, 25,000:1 read asymmetry, 6 GB exact vs 3 TB naive vs 6.06 GB sketched across 200 regions\n• V1 → V2 → V3 → V4 on one C4 container view, with component zooms of the Flink window counter and Leaderboard API\n• Six challenges: sliding-window expiry & retries, partial counts & a 20k/s finale, 50M UGC clips, 200 regional + national lists, 1M reads/s + instant rights takedowns, and silent staleness\n• Mechanisms where they are needed: 60-slot ring buffers, 1-s local combiners, damped ClickHouse velocity z-scores, windowed Count-Min Sketches with Top-1,000 exact promotion, virtual region 201, Top-25 immutable blobs, pulsed canary decay",
+      "HOW TO USE IT\nRun the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first."
+    ],
+    "description_bottom": [
+      "LINKS\nWritten reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-02-trending-leaderboard/SD-02_Trending_Leaderboard_Reference_Design.md\nRun this round yourself, with an AI interviewer: https://github.com/nirmata78/design-room\nAll videos: https://github.com/nirmata78/design-room/blob/main/solutions/VIDEOS.md",
+      "ABOUT THIS VIDEO\nThis is a scripted walkthrough, not a recording of a real interview, and the interviewer, candidate and coach are not real people. The voices are synthetic (Kokoro-82M, generated locally). Script, diagrams and the written design were produced with Claude Code. Numbers are back-of-the-envelope estimates for the exercise, labelled as given, illustrative or initial targets, not any company's real figures, and this is not any company's actual design. The technical content has not been reviewed by a person.",
+      "#SystemDesign #SoftwareEngineering #DistributedSystems"
+    ]
+  },
+  "linkedin": {
+    "post": [
+      "\"Have each Kafka partition emit its Top 10, then merge the lists\" is the classic trap in the Top-K leaderboard interview.",
+      "I've published a {DURATION}-minute Staff-level reference solution for Trending Now / Top-K Leaderboard (SD-02), run like a real round: one C4 container diagram evolving through six interviewer challenges across {SLIDES} slides.",
+      "If a documentary ranks #11 on all 32 partitions (28,800 views), every local Top-10 drops it — and a 1,000-view show on one partition wins. Top-K does not commute with addition: you must combine locally, shuffle by title, and sum completely before taking a heap.",
+      "What it goes into:\n→ O(1) sliding expiry with a 60 × 10-s ring buffer and ±60-s clock clamp\n→ Expanding from 100k shows to 50M UGC clips (3 TB → 6 GB via windowed Count-Min Sketches + Top-1,000 exact rings)\n→ 1,000,000 reads/s collapsed to 50 Redis polls/s, with < 2 s emergency rights takedowns\n→ Telling a silently frozen leaderboard apart from a steady Sunday night",
+      "Best on a second pass: pause after each interviewer challenge and answer it first.",
+      "▶ {YOUTUBE_URL}",
+      "Scripted walkthrough with synthetic voices, built from design-room, my open-source system design simulator.",
+      "How does your Top-K pipeline prove that old views are actually expiring at 2 a.m.?",
+      "#SystemDesign #SoftwareEngineering #DistributedSystems"
+    ],
+    "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-02-trending-leaderboard/SD-02_Trending_Leaderboard_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room",
+    "document": {
+      "pdf": "../../SD-02_Trending_Leaderboard_Reference_Design.pdf",
+      "title": "Trending now and Top-K leaderboard: a Staff-level reference design"
+    }
+  }
+}

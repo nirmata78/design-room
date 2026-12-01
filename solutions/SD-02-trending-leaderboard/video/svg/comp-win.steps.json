@@ -1,0 +1,33 @@
+[
+  [
+    "e:log",
+    "e:src",
+    "e:dedup",
+    "e:ckpt",
+    "l:src-log",
+    "l:src-dedup",
+    "l:dedup-ckpt"
+  ],
+  [
+    "e:comb",
+    "e:ring",
+    "l:dedup-comb",
+    "l:comb-ring"
+  ],
+  [
+    "e:cms",
+    "e:heap",
+    "l:ring-cms",
+    "l:ring-heap",
+    "l:cms-heap"
+  ],
+  [
+    "e:sink",
+    "e:cache",
+    "e:hist",
+    "l:heap-sink",
+    "l:sink-cache",
+    "l:sink-hist",
+    "l:heap-hist"
+  ]
+]

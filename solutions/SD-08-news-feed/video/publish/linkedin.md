@@ -1,29 +1,29 @@
-# LinkedIn kit: News Feed System Design: Staff-Level Reference Solution (Fan-out, Celebrities, Ranking)
+# LinkedIn kit: News Feed System Design: Staff-Level Reference Solution (Hybrid Fan-out, Celebrities, Ranking)
 
 Post from a computer, after the YouTube video is public. The link is still pending: rerun with --youtube-url.
 
-**Post** (1262/3000; hook 111 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
+**Post** (1348/3000; hook 117 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
 
 ```text
-Every news feed answer says "hybrid push and pull". The grade is on the line between them, and nobody draws it.
+Every news feed answer says "hybrid push and pull". The Staff grade is on the line between them, and nobody draws it.
 
-I've published a 92-minute reference solution for the news feed question at the Staff bar: theory, a three-version design, eight challenges, and the build cost, on 586 numbered slides.
+I've re-cut a 82-minute Staff-level reference solution for News Feed / Home Timeline (SD-08) in the six-chapter C4 format: one C4 diagram evolving through six interviewer challenges across 122 slides.
 
-The idea that unlocks it: one celebrity post is a hundred million writes, about fifteen minutes of a whole fan-out fleet. So the line is set from both sides of the arithmetic, crossing it needs no backfill, and correctness (deletes, blocks) lives on the read path, never in the copies.
+One 110M-follower post is 15 minutes of an entire fan-out fleet, while pure pull at 90,000 opens/s is 18 million author-index reads/s. Deriving the threshold from both sides—and keeping deletes and blocks on the read path—holds the whole design together.
 
 What it goes into:
-→ Where the threshold sits, and the account that crosses it overnight
-→ Why a delete is one write, not a fan-out
-→ A lost cache shard, and the rebuild that can become the outage
-→ How you'd know the feed got worse with every dashboard green
+→ Three fan-out tiers (10k / 100k with hysteresis) that need zero backfill on crossing
+→ Why a delete is one write + cache invalidation, never a 3-million-timeline chase
+→ Surviving a lost Redis shard (340k reads/s stampede) and a 300 ms ranker inside a 200 ms SLO
+→ Catching a bug that silently drops 30% of mid-tier creators while every dashboard is green
 
 Best on a second pass: pause after each question and answer it first.
 
 ▶ [YouTube link: rerun publish_kit.py with --youtube-url]
 
-It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.
+Scripted walkthrough with synthetic voices, built from design-room, my open-source system design simulator.
 
-Where would you put the push/pull line for your product, and how would you measure it?
+Where would you set the push/pull threshold, and what happens when a creator crosses it overnight?
 
 #SystemDesign #SoftwareEngineering #DistributedSystems
 ```
@@ -36,5 +36,4 @@ Written reference design, stage by stage: https://github.com/nirmata78/design-ro
 Run this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room
 ```
 
-**Media: attach the reference design.** In the post composer, More (+) → Add a document → `../../SD-08_News_Feed_Reference_Design.pdf` (35 pages, 2.2 MB; limit 300 pages, 100 MB).
-Document title, shown on the viewer: **The news feed: a Staff-level reference design**. A post carries one attachment, so the video stays a link in the text, and the document is what shows in the feed.
+**Media.** The full video is too long to upload natively (about 15 minutes at most, from a computer), so it goes by link, and its preview shows the thumbnail.

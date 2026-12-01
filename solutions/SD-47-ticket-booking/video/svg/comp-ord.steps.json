@@ -1,0 +1,29 @@
+[
+  [
+    "e:cdn",
+    "e:chk",
+    "e:inv",
+    "e:db",
+    "l:cdn-chk",
+    "l:chk-inv",
+    "l:chk-db"
+  ],
+  [
+    "e:psp_c",
+    "e:psp",
+    "e:wh",
+    "l:chk-psp_c",
+    "l:psp_c-psp",
+    "l:psp-wh"
+  ],
+  [
+    "e:rec",
+    "e:iss",
+    "l:rec-db",
+    "l:rec-psp_c",
+    "l:wh-iss",
+    "l:rec-iss",
+    "l:iss-inv",
+    "l:iss-db"
+  ]
+]

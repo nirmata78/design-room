@@ -1,0 +1,6 @@
+Ride Matching System Design: Staff-Level Reference Solution (Geo Index, Fenced Claims, Leases)
+
+A/B alternatives:
+Design Uber-Style Ride Matching: Fast Where, Exact Who (Staff System Design)
+System Design Interview: Nearby Drivers at 1.25 Million Location Writes a Second
+Two Riders, One Driver: Ride Matching System Design (Staff L6/L7)

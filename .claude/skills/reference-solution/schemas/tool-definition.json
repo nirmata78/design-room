@@ -41,7 +41,7 @@
     "type": "function",
     "function": {
       "name": "ref_solution_render_diagrams",
-      "description": "Render video/svg/: every C4 view (context, containers, components, version deltas V1..Vn, flows, challenge break/fix zooms, recap badges) from workspace.dsl + views.json through c4-structurizr, plus sequences, ERDs, state machines and figures from video/diagrams.py. Fails on the 1080p legibility gate or an unknown alias. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py diagrams <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
+      "description": "Render video/svg/: every C4 view (context, containers, components, version deltas V1..Vn, flows, challenge break/fix zooms, recap badges) from workspace.dsl + views.json through c4-diagrams (c4-diagrams@dev-standards), plus sequences, ERDs, state machines and figures from video/diagrams.py. Fails on the 1080p legibility gate or an unknown alias. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py diagrams <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
       "parameters": {
         "type": "object",
         "properties": {

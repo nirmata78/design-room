@@ -1,0 +1,26 @@
+[
+  [
+    "e:cdn",
+    "e:verify",
+    "e:access",
+    "e:meta",
+    "l:cdn-verify",
+    "l:verify-access",
+    "l:access-meta"
+  ],
+  [
+    "e:resolve",
+    "e:blob",
+    "e:resize",
+    "l:access-resolve",
+    "l:resolve-blob",
+    "l:resolve-resize",
+    "l:resize-blob"
+  ],
+  [
+    "e:queue",
+    "e:purge",
+    "l:purge-queue",
+    "l:purge-cdn"
+  ]
+]

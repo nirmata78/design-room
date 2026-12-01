@@ -1,0 +1,79 @@
+{
+  "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-11): what to re-read the evening before. Short forms of chapters 1-4; the pictures are video/svg/recap.svg, recap-api.svg and erd-physical.svg. <b>, <i>, <code>, <br> allowed.",
+  "id": "SD-11",
+  "title": "Photo & video sharing (Instagram-like)",
+  "level": "Staff L6/L7",
+  "thesis": "Bytes and facts travel separately: bytes go phone → object store → CDN and never through our servers; our services only sign, record and decide. Then the bill, not the traffic, shapes the rest.",
+  "scale": [
+    ["3 B / month", "photos uploaded · 100 M a day"],
+    ["3 MB", "average original · 9 PB a month"],
+    ["3 T / month", "image views · 1,000 per photo"],
+    ["forever", "retention: ~128 PB a year with sizes"],
+    ["3 × · 10 ×", "evening peak · New Year's Eve for an hour"]
+  ],
+  "fr": [
+    ["FR1 Upload", "acknowledged once durable; a retry changes nothing"],
+    ["FR2 View", "the size the screen needs, worldwide"],
+    ["FR3 List", "a user's photos, newest first"],
+    ["FR4 Delete", "delete or go private; unserved within 10 min"]
+  ],
+  "out": "feed ranking and fan-out (SD-08), comments, search, moderation models, ads; video for now.",
+  "nfr": [
+    ["3,500/s", "uploads at peak; 11,600/s for an hour"],
+    ["≤ 5 s", "visible to followers after finalize, p99"],
+    ["≤ 200 ms", "first byte of an image, p99, worldwide"],
+    ["11 nines", "for an acknowledged original"],
+    ["10 min · 30 d", "a delete unserved · its bytes gone"]
+  ],
+  "estimates": [
+    ["10 GB/s", "3,500/s × 3 MB", "no server of ours in the byte path"],
+    ["42,000 open", "3,500/s × ~12 s on mobile", "direct, resumable upload to the store"],
+    ["300 PB/day", "100 B views × 3 MB original", "never serve the original (~$45 M/month)"],
+    ["10 PB/day", "100 B × ~100 KB sizes", "sizes per screen; 95 % CDN hits"],
+    ["128 PB/year", "300 TB + 48 TB a day", "storage grows forever: tier by age"],
+    ["$12.8 M/month", "640 PB × $20/TB by year 5", "originals cold at 30 d → ~$4.1 M"],
+    ["9,000 cores", "3,500/s × (0.6 + 2.0) CPU-s", "AVIF (77 %) in a lane that may lag"],
+    ["36 TB/year", "100 M rows × 1 KB a day", "shard by owner; ID carries the shard"]
+  ],
+  "api": [
+    ["POST /v1/uploads + Idempotency-Key", "201 session + signed resumable URL; retry → 200, same", "FR1"],
+    ["PUT to the signed URL (the store)", "200, or 308 with the stored range: resume", "FR1"],
+    ["POST /v1/uploads/{id}:finalize", "201 photo_id, processing; retry → 200; 409 if missing", "FR1"],
+    ["GET /v1/users/{id}/photos", "IDs, URL templates with token, blur preview", "FR3"],
+    ["GET img…/p/{id}/{token}/{size}.webp", "via CDN; immutable; Surrogate-Key photo-{id}", "FR2"],
+    ["DELETE /v1/photos/{id}", "202; unserved within 10 min", "FR4"]
+  ],
+  "view": "recap",
+  "v1": "Phone opens a session at the photo API, PUTs bytes straight to the object store with a signed URL, finalizes; rows in sharded PostgreSQL; the CDN fills from the bucket. Bytes and facts apart; serves the original.",
+  "challenges": [
+    ["thirty photos on a slow phone", "originals: 90 MB a grid, 300 PB/day", "<b>sizes off a log, publish on ready</b>: media events + image workers", "V2"],
+    ["a train, a tunnel, three retries", "a new session per retry: duplicates, orphans", "<b>idempotent resumable session</b>; conditional finalize; <b>outbox</b>", "zoom"],
+    ["New Year's Eve, 4 h behind", "one FIFO: AVIF ahead of what publishing needs", "<b>two lanes</b>, scale on oldest age; <b>resize on miss</b> at an origin", "V3"],
+    ["the storage bill, year three", "one hot class for 86 % unread originals", "<b>lifecycle: cold at 30 d</b>; AVIF lazily at the origin", "zoom"],
+    ["deleted, still on the CDN", "immutable for a year; nothing can say no", "<b>tombstone + purge by key</b>; origin 410; rotate token", "zoom"],
+    ["grey squares, green dashboards", "a bad encoder; every server 200", "<b>image prober</b>: device beacons as SLI, canaries, conservation", "V4"]
+  ],
+  "back": {
+    "component": "recap-api",
+    "component_title": "Photo API",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Open, resume, finalize (FR1)",
+        "POST /v1/uploads   Idempotency-Key: c9a1…\n→ 201 {upload_id: s-77, url: <signed, resumable>}\nPUT <url>  Content-Range: */12 MB  → 308 0–9.6 MB\nPOST /v1/uploads/s-77:finalize → 201 {photo_id: 7311}"
+      ],
+      [
+        "Finalize: one transaction on the owner's shard",
+        "UPDATE upload_session SET state='done'\n  WHERE id='s-77' AND state='pending';  -- 0 rows: done\nINSERT INTO photo (...) VALUES (7311, ...);\nINSERT INTO outbox (photo_id, type) VALUES (7311, 'uploaded');"
+      ],
+      [
+        "The image URL and its headers (FR2)",
+        "GET img…/p/7311/k3f9…/1080.webp\nCache-Control: public, max-age=31536000, immutable\nSurrogate-Key: photo-7311   (one purge, every size)"
+      ],
+      [
+        "Delete (FR4)",
+        "DELETE /v1/photos/7311 → 202\ntombstone + outbox 'deleted' (one txn) → purger:\npurge photo-7311 on both CDNs until confirmed\norigin miss on a tombstone → 410 Gone"
+      ]
+    ]
+  }
+}

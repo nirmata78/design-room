@@ -1,0 +1,21 @@
+[
+  [
+    "e:player"
+  ],
+  [
+    "e:tr",
+    "l:player-tr"
+  ],
+  [
+    "e:viewer",
+    "l:viewer-tr"
+  ],
+  [
+    "e:cat",
+    "l:tr-cat"
+  ],
+  [
+    "e:ops",
+    "l:tr-ops"
+  ]
+]

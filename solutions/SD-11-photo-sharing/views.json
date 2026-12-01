@@ -1,0 +1,378 @@
+{
+  "_doc": "Every C4 picture of SD-11, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view instead of cropping it.",
+  "views": {
+    "c4-context": {
+      "slot": "stage",
+      "box": [
+        380,
+        170
+      ],
+      "grid": [
+        "  .     up     .   ",
+        "  .     ps    down ",
+        "  .   viewer   .   "
+      ],
+      "steps": [
+        "up",
+        "ps",
+        "viewer",
+        "down"
+      ]
+    },
+    "containers": {
+      "slot": "stage",
+      "box": [
+        236,
+        176
+      ],
+      "grid": [
+        "up      api     meta    queue   down",
+        " .      blob    proc     .       .  ",
+        "viewer  cdn     origin  prober   .  "
+      ]
+    },
+    "alt": {
+      "slot": "stage",
+      "box": [
+        360,
+        170
+      ],
+      "grid": [
+        "up      web   meta",
+        "viewer  cdn   blob"
+      ],
+      "alternate": [
+        "web"
+      ]
+    },
+    "comp-api": {
+      "slot": "stage",
+      "box": [
+        290,
+        140
+      ],
+      "grid": [
+        "up     sess    sign    proc ",
+        "blob   fin     track    .   ",
+        "meta    .      outb    queue"
+      ],
+      "steps": [
+        [
+          "up",
+          "sess",
+          "sign"
+        ],
+        [
+          "blob",
+          "fin",
+          "meta"
+        ],
+        [
+          "proc",
+          "track"
+        ],
+        [
+          "outb",
+          "queue"
+        ]
+      ],
+      "hide": [
+        "proc->blob",
+        "proc->queue"
+      ]
+    },
+    "comp-origin": {
+      "slot": "stage",
+      "box": [
+        300,
+        150
+      ],
+      "grid": [
+        "cdn     verify   access   meta",
+        " .      resize   resolve  blob",
+        "queue   purge     .        .  "
+      ],
+      "steps": [
+        [
+          "cdn",
+          "verify",
+          "access",
+          "meta"
+        ],
+        [
+          "resolve",
+          "blob",
+          "resize"
+        ],
+        [
+          "queue",
+          "purge"
+        ]
+      ],
+      "hide": [
+        "cdn->blob"
+      ]
+    },
+    "v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "queue",
+        "proc",
+        "origin",
+        "prober",
+        "down"
+      ],
+      "steps": [
+        "up",
+        "api",
+        "meta",
+        "blob",
+        "viewer",
+        "cdn"
+      ]
+    },
+    "flow-v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "queue",
+        "proc",
+        "origin",
+        "prober",
+        "down"
+      ],
+      "flow": [
+        "up->api",
+        "up->blob",
+        "api->meta",
+        "viewer->api",
+        "viewer->cdn",
+        "cdn->blob"
+      ]
+    },
+    "v1-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "queue",
+        "proc",
+        "origin",
+        "prober",
+        "down"
+      ],
+      "breaks": [
+        "cdn",
+        "blob"
+      ]
+    },
+    "v2": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "origin",
+        "prober"
+      ],
+      "new": [
+        "queue",
+        "proc",
+        "down"
+      ]
+    },
+    "lag-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "origin",
+        "prober"
+      ],
+      "breaks": [
+        "queue",
+        "proc"
+      ]
+    },
+    "v3": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "prober",
+        "cdn->blob"
+      ],
+      "new": [
+        "origin"
+      ]
+    },
+    "cost-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "prober",
+        "cdn->blob"
+      ],
+      "breaks": [
+        "blob"
+      ]
+    },
+    "cost-fix": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "prober",
+        "cdn->blob"
+      ],
+      "fix": [
+        "blob",
+        "proc"
+      ]
+    },
+    "v4": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "cdn->blob"
+      ],
+      "new": [
+        "prober"
+      ]
+    },
+    "recap": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "cdn->blob"
+      ],
+      "badges": {
+        "api": "sessions + outbox",
+        "meta": "sharded by owner",
+        "queue": "two lanes",
+        "blob": "classes by age",
+        "proc": "publish on ready",
+        "cdn": "immutable URLs",
+        "origin": "resize on miss",
+        "prober": "canaries + RUM"
+      }
+    },
+    "recap-api": {
+      "from": "comp-api",
+      "slot": "stage",
+      "badges": {
+        "sess": "idempotency key",
+        "sign": "scoped, expiring",
+        "fin": "conditional commit",
+        "track": "publish on ready",
+        "outb": "outbox"
+      },
+      "hide": [
+        "proc->blob",
+        "proc->queue"
+      ]
+    },
+    "recap-origin": {
+      "from": "comp-origin",
+      "slot": "stage",
+      "badges": {
+        "verify": "token in the URL",
+        "access": "refuses tombstones",
+        "resize": "resize on miss",
+        "purge": "purge by key"
+      },
+      "hide": [
+        "cdn->blob"
+      ]
+    },
+    "up-break": {
+      "from": "comp-api",
+      "slot": "stage",
+      "keep": [
+        "sess",
+        "sign",
+        "fin"
+      ],
+      "breaks": [
+        "sess",
+        "fin"
+      ],
+      "hide": [
+        "proc->blob",
+        "proc->queue"
+      ]
+    },
+    "up-fix": {
+      "from": "comp-api",
+      "slot": "stage",
+      "keep": [
+        "sess",
+        "sign",
+        "fin"
+      ],
+      "fix": [
+        "sess",
+        "fin"
+      ],
+      "hide": [
+        "proc->blob",
+        "proc->queue"
+      ]
+    },
+    "outbox-fix": {
+      "from": "comp-api",
+      "slot": "stage",
+      "keep": [
+        "fin",
+        "track",
+        "outb"
+      ],
+      "fix": [
+        "outb"
+      ],
+      "hide": [
+        "proc->blob",
+        "proc->queue"
+      ]
+    },
+    "resize-fix": {
+      "from": "comp-origin",
+      "slot": "stage",
+      "keep": [
+        "resolve",
+        "resize"
+      ],
+      "fix": [
+        "resize"
+      ],
+      "hide": [
+        "cdn->blob"
+      ]
+    },
+    "del-break": {
+      "from": "comp-origin",
+      "slot": "stage",
+      "keep": [
+        "verify",
+        "access",
+        "resolve"
+      ],
+      "breaks": [
+        "access"
+      ],
+      "hide": [
+        "cdn->blob"
+      ]
+    },
+    "del-fix": {
+      "from": "comp-origin",
+      "slot": "stage",
+      "keep": [
+        "access",
+        "purge"
+      ],
+      "fix": [
+        "access",
+        "purge"
+      ],
+      "hide": [
+        "cdn->blob"
+      ]
+    }
+  }
+}

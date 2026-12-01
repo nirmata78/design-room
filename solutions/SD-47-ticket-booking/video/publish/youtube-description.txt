@@ -1,36 +1,29 @@
-A seat looks like a row with a boolean. The hard part is everything around it: a million people reaching it in the same second, a human who needs three minutes to pay, and a payment provider that sometimes does not answer. This is a full reference solution at the Staff bar (L6/L7): theory, a three-version design, eight challenges that break it, and the build cost. 104 minutes, 652 numbered slides, with an interviewer, a candidate and a coach.
+A seat looks like a boolean: available or sold. Anyone can write that in an afternoon. What this interview actually grades is everything around that row: a million fans hitting fifty thousand seats in sixty seconds, a human who needs three minutes to enter a card, and an external payment provider that times out ambiguously right as the five-minute hold expires. A Staff-bar (L6/L7) reference solution run like a real round: one C4 container view evolving V1 → V4 through six interviewer challenges. 81 minutes, 117 numbered slides.
 
-The thesis: this is not a booking system, it is a rejection system. Fifty thousand seats cannot be shared with a million people, so the design converts a stampede into a stream, and gives every seat one place where its state lives and one atomic way to change it.
+The thesis: this is not a booking system, it is a rejection system — 98% of fans leave empty-handed, so convert a stampede into a stream at the edge, and give every seat one authoritative row and one atomic conditional way to change it.
 
 IN THIS VIDEO
-• Estimates as arithmetic: 2 % of fans get a ticket, 33,000 contended writes a second without a line, 2,000 admissions a minute from Little's law, a 6.25 KB seat map
-• Theory: safety and liveness (a seat sold twice, and a seat stuck in limbo), seven mechanisms, an options matrix with a pick
-• Eight challenges: two fans on one seat, a hold that outlives its owner, a hold that expires while the payment succeeds, a million at the door, a fair line and bots, the seat map, requirements that arrive mid-sale, and how you would know it is broken
-• The build cost, in people and months (marked AUX, the manager layer)
+• Estimates from one scale line: 20,000 winning orders (2%), 33,300 unqueued writes/s, 100k polls/s collapsed to ~200/s at the CDN, R = 2,000 admissions/min from Little's law, 6.25 KB seat-map bitmap
+• V1 → V2 → V3 → V4 on one C4 container view, with component zooms of Inventory and Order services
+• Six challenges: two fans one seat + dead sweeper, hold expiring mid-payment, 1M fans & T0 bots, 10k browsers refreshing the map, +5,000 seats mid-sale & waitlists, and green servers with a frozen line
+• Mechanisms where they are needed: sorted FOR UPDATE NOWAIT + lazy/SKIP LOCKED expiry, UNIQUE ticket guard, fenced PAYMENT_PENDING freeze + UNKNOWN reconciler, Redis ZADD NX lobby lottery, AIMD admission dial, outbox-driven 1 Hz bitmaps, conservation prober
 
 HOW TO USE IT
-Run the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first. Slides badged AUX are the manager layer: skip them in a Staff round.
+Run the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first.
 
 CHAPTERS
-0:00 0 Cold open
-3:11 1 Requirements and scope
-8:09 2 Estimates
-14:44 3 Theory
-23:53 4 API and entities
-30:42 5 High-level design
-40:44 5.1 Components and technologies
-53:42 6 Bridge
-54:27 7 Challenges
-54:47 7.1 Challenge 1: Two fans, one seat
-59:17 7.2 Challenge 2: The hold that outlives its owner
-1:04:07 7.3 Challenge 3: The hold expires, then the payment succeeds
-1:10:36 7.4 Challenge 4: A million at the door
-1:16:40 7.5 Challenge 5: A fair line, and the bots
-1:21:23 7.6 Challenge 6: The seat map for ten thousand shoppers
-1:26:07 7.7 Challenge 7: Requirements that arrive mid-sale
-1:32:07 7.8 Challenge 8: How would you know it is broken?
-1:37:40 8 Build cost
-1:40:12 9 Recap
+0:00 1 Prompt, questions and context
+10:32 2 Estimates
+13:46 3 API and data model
+19:04 4 Design, driven by challenges
+22:48 4.1 Challenge 1: Two fans, one seat — and an abandoned hold
+33:21 4.2 Challenge 2: The hold expires while payment is in flight
+42:53 4.3 Challenge 3: A million fans at the door at 10:00:00
+50:12 4.4 Challenge 4: Ten thousand shoppers refreshing the seat map
+58:09 4.5 Challenge 5: Release 5,000 more seats mid-sale — and a waitlist
+1:04:04 4.6 Challenge 6: Green dashboards, frozen line
+1:10:18 5 When you don't need all this
+1:12:29 6 Recap
 
 LINKS
 Written reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-47-ticket-booking/SD-47_Ticket_Booking_Reference_Design.md

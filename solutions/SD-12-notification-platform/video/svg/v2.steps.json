@@ -1,0 +1,16 @@
+[
+  [
+    "e:gov",
+    "p:new:gov",
+    "l:api-gov",
+    "l:gov-store",
+    "l:gov-bus"
+  ],
+  [
+    "e:cache",
+    "p:new:cache",
+    "l:api-cache",
+    "l:gov-cache",
+    "l:disp-cache"
+  ]
+]

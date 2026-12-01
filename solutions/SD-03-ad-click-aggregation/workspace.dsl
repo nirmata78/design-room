@@ -1,7 +1,7 @@
 workspace "SD-03 · Event counting and billing rollups" "Count ad impressions and clicks once: live for the dashboard, exact and versioned for the bill." {
 
-    # One workspace for every C4 picture of SD-03 (video and Markdown). Drawn by .claude/skills/c4-structurizr (native renderer;
-    # placement is the "grid" of each view in views.json, so the autoLayout lines below only matter to Structurizr tools):
+    # One workspace for every C4 picture of SD-03 (video and Markdown). Drawn by c4-diagrams (c4-diagrams@dev-standards;
+    # placement is the "grid" of each view in views.json; autoLayout sets the fallback rank direction):
     #   render_c4.py --dsl workspace.dsl --spec views.json --out video/svg
     # Version deltas (V1 … V4), flows, challenge break/fix views and the recap are all derived in views.json from the
     # one master container view below, so every box keeps its pixel position from V1 to the recap.

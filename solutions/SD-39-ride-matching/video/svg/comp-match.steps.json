@@ -1,0 +1,32 @@
+[
+  [
+    "e:api",
+    "e:batch",
+    "e:cand",
+    "e:geo",
+    "l:api-batch",
+    "l:batch-cand",
+    "l:cand-geo"
+  ],
+  [
+    "e:rank",
+    "e:eta",
+    "e:assign",
+    "l:cand-rank",
+    "l:rank-eta",
+    "l:rank-assign"
+  ],
+  [
+    "e:claim",
+    "e:trips",
+    "l:assign-claim",
+    "l:claim-trips"
+  ],
+  [
+    "e:offer",
+    "e:gw",
+    "l:claim-offer",
+    "l:offer-gw",
+    "l:offer-trips"
+  ]
+]

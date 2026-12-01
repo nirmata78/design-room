@@ -926,7 +926,7 @@ Everything in this design is reproducible from files in this folder:
 
 | File | What it is |
 |---|---|
-| [`workspace.dsl`](workspace.dsl) | the one Structurizr workspace behind every C4 picture (context, containers, components) |
+| [`workspace.dsl`](workspace.dsl) | the one C4 workspace (`c4-diagrams`) behind every C4 picture (context, containers, components) |
 | [`views.json`](views.json) | every version (V1 … Vn), flow, challenge break/fix zoom and the recap, derived from that workspace |
 | [`stack.json`](stack.json) | each container's technology, how it is built, the rivals rejected and why |
 | [`video/src/`](video/src/) | the slides and narration this document and the video are both generated from |

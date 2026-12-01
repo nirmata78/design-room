@@ -1,4 +1,7 @@
-# Status · Plan 03 (`c4-structurizr` skill & progressive video bake-off)
+# Status · Plan 03 (Historical — Superseded by `c4-diagrams@dev-standards`)
+
+> [!NOTE]
+> **Superseded (2026-12-01):** The containerized Structurizr CLI/JointJS pipeline below was retired in issues `#5` and `#12` in favour of a zero-dependency pure-Python C4 parser and grid renderer (`c4draw.py`), and promoted out of `design-room` to [`nirmata78/dev-standards`](https://github.com/nirmata78/dev-standards) as the **`c4-diagrams`** plugin (`c4-diagrams@dev-standards`).
 
 Plan: [`03-c4-structurizr-skill-and-progressive-video.md`](03-c4-structurizr-skill-and-progressive-video.md)
 

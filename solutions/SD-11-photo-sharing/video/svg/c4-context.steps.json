@@ -1,0 +1,17 @@
+[
+  [
+    "e:up"
+  ],
+  [
+    "e:ps",
+    "l:up-ps"
+  ],
+  [
+    "e:viewer",
+    "l:viewer-ps"
+  ],
+  [
+    "e:down",
+    "l:down-ps"
+  ]
+]

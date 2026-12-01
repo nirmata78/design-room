@@ -1,0 +1,44 @@
+{
+  "key": "recap-fanout",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:graph",
+    "e:events",
+    "e:cons",
+    "e:tier",
+    "e:pager",
+    "e:act",
+    "e:pipe",
+    "e:cwrite",
+    "e:timelines"
+  ],
+  "edge_keys": [
+    "l:cons-events",
+    "l:cons-tier",
+    "l:tier-pager",
+    "l:tier-cwrite",
+    "l:pager-graph",
+    "l:pager-act",
+    "l:act-pipe",
+    "l:pipe-timelines",
+    "l:cwrite-timelines"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-fanout",
+  "full": false,
+  "source": "comp-fanout",
+  "overflow": [],
+  "renderer": "native"
+}

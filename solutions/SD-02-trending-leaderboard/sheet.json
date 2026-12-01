@@ -1,0 +1,75 @@
+{
+  "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-02): what to re-read the evening before. Short forms of chapters 1-4; the pictures are video/svg/recap.svg, recap-win.svg and erd-physical.svg. <b>, <i>, <code>, <br> allowed.",
+  "id": "SD-02",
+  "title": "Trending now / Top-K leaderboard",
+  "level": "Staff L6/L7",
+  "thesis": "Reads outnumber writes 10:1 and list updates 25,000:1, so never sort on read: precompute a 60 × 10-s sliding window on write, sum across partitions before Top-K, bound 50M keys with windowed Count-Min Sketches + a heavy-hitter heap, and serve immutable blobs proved fresh by a canary.",
+  "scale": [
+    ["100 B / month", "view-start beacons · 1 T reads/month"],
+    ["10 min · 30 d", "live window (60 × 10 s) · minute baselines"],
+    ["100 k/s · 1 M/s", "Sunday 9 p.m. writes · leaderboard reads"],
+    ["20,000 / s", "one premiere finale on a single title"],
+    ["100 k → 50 M", "studio shows → UGC clips across 200 regions"]
+  ],
+  "fr": [
+    ["FR1 Ingest", "5-s dwell beacons with UUIDv7; Geo-IP; 202 on log ack"],
+    ["FR2 Window", "10-min sliding Top-10; O(1) expiry + velocity lift"],
+    ["FR3 Serve", "national + 200 regional Top-10s pre-joined (< 20 ms)"],
+    ["FR4 Scale", "50M UGC keys in ≤ 8 GB; < 5 s emergency takedowns"]
+  ],
+  "out": "personalized recommendations, video encoding/DRM/media CDN, billing and royalties, deep ML bot classifiers.",
+  "nfr": [
+    ["100 k/s · 30 ms", "peak beacon ingest · ack p99"],
+    ["1 M/s · 20 ms", "peak leaderboard reads · edge p99"],
+    ["≤ 5 s", "end-to-end staleness budget, p99"],
+    ["≤ 8 GB", "window state at 50M keys × 200 regions"],
+    ["99.99 %", "read availability across stream restarts"]
+  ],
+  "estimates": [
+    ["16 MB/s", "100k/s × 160 B (48 MB/s ×3)", "32 Kafka partitions; no DB write per view"],
+    ["25,000 : 1", "1 M reads/s vs 0.5 writes/s/region", "precompute on write; serve immutable blob"],
+    ["6 GB", "200 reg × 100k titles × 300 B", "exact 60-slot ring fits studio catalog"],
+    ["3 TB", "200 reg × 50M clips × 300 B", "rules out exact maps; forces Count-Min Sketch"],
+    ["6.06 GB", "201 × 60 × 512 KB + Top-1k rings", "4×32,768 CMS per 10-s slot bounds 50M keys"],
+    ["32 deltas/s", "20k/s finale ÷ 1-s local combine", "event-ID log + 1-s combine prevents hot task"],
+    ["400 KB", "201 regions × 2 KB Top-25 blob", "every API pod caches all 201 lists in RAM"]
+  ],
+  "api": [
+    ["POST /v1/views", "batched 5-s dwell beacons (UUIDv7); Geo-IP; 202 Accepted", "FR1"],
+    ["GET /v1/trending?region=US-NY&limit=10", "200 Top-10 JSON + as_of + lift_z; max-age=2, SWR=3", "FR2·3"],
+    ["POST /v1/catalog/takedowns (gRPC)", "playable=false broadcast; filtered from Top-25 in < 2 s", "FR4"]
+  ],
+  "view": "recap",
+  "v1": "Players POST 5-s beacons to stateless Go collector → 32-partition Kafka log → Flink window counter joins Catalog metadata and SETs Top-25 JSON blobs in Redis every 2 s → Go API serves cached blobs.",
+  "challenges": [
+    ["how counts expire + retries", "60M raw timestamps or tumbling blank-out", "<b>60 × 10-s ring buffer</b> + 2-min RocksDB UUIDv7 dedup + ±60 s clamp", "zoom"],
+    ["32 tasks + 20k/s finale", "merging local Top-10s drops #11 everywhere", "<b>1-s local combiner</b> → shuffle by title → sum before Top-K; <b>ClickHouse lift</b>", "V2"],
+    ["50M UGC clips × 200 regions", "exact rings jump from 6 GB to 3 TB", "<b>60 × 10-s Count-Min Sketches</b> (4×32,768) + <b>Top-1,000 exact rings</b>", "zoom"],
+    ["200 regions + national Top-10", "summing regional Top-10s drops 200k hit", "<b>dual-key combiner emit</b>: NATIONAL as virtual region 201 (+30.3 MB)", "zoom"],
+    ["1M reads/s + legal takedowns", "ZSET overload, 5-s TTL stampede, 10-m lag", "<b>Top-25 blob SET EX 60</b> + 1-s API RAM poll + takedown filter + <b>2-s CDN</b>", "V3"],
+    ["silently frozen leaderboard", "cache serves 200 OK; finale looks static", "<b>edge as_of SLI</b> + pulsed <code>__canary__</code> decay + shadow SQL recount", "V4"]
+  ],
+  "back": {
+    "component": "recap-win",
+    "component_title": "Flink Window Counter",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Beacon intake & cached read (FR1–FR3)",
+        "POST /v1/views  {event_id: uuid7, title_id: \"show_4219\", dwell_ms: 5200}\n→ 202 Accepted  (Kafka acks=all, server Geo-IP)\nGET /v1/trending?region=US-NY&limit=10\n→ 200 OK  Cache-Control: public, max-age=2, stale-while-revalidate=3\n  {as_of, stale: false, items: [{rank, title_id, views_10m, lift_z}]}"
+      ],
+      [
+        "O(1) 60-slot ring buffer expiry (M1)",
+        "s = (ts // 10) % 60\nwhile ring.head != s:\n  h = (ring.head + 1) % 60\n  ring.rolling_sum -= ring.bucket[h]; ring.bucket[h] = 0; ring.head = h\nring.bucket[s] += delta; ring.rolling_sum += delta"
+      ],
+      [
+        "Windowed Count-Min Sketch expiry (M3)",
+        "for r in 0..3:  c = hash(r, title) & 32767\n  B[reg][s][r][c] += d; S_tot[reg][r][c] += d\nif min_cell >= heap[reg].min(): promote_exact(reg, title)\n-- on 10-s tick, expire slot old_s in 131,072 int ops:\nS_tot[reg][r][c] -= B[reg][old_s][r][c]"
+      ],
+      [
+        "Damped velocity lift & instant takedown (V2, M5)",
+        "lift_z = (views_10m - mean_7d) / sqrt(mean_7d + 500)\n-- API pod 1-s single-flight MGET of 201 Top-25 blobs (400 KB):\ntop10 = [x for x in blob.top25 if playable[x.title_id]][:10]"
+      ]
+    ]
+  }
+}

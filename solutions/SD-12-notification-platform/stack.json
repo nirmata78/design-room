@@ -1,0 +1,227 @@
+{
+  "_doc": "Single source for SD-12's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py (tech cards in chapter 4, the matrix in chapter 6). Container technologies on the C4 boxes live in workspace.dsl. Text is Markdown-lite: `code` and **bold** only. Prices are illustrative.",
+  "stack": [
+    {
+      "id": "api",
+      "heading": "Notification API: a stateless Go intake and inbox service",
+      "kicker": "Technology · notification API",
+      "title": "A stateless Go API that validates intents at the door and never calls a vendor",
+      "pick": "Go on Kubernetes, stateless, behind a layer-7 gateway with per-tenant mTLS",
+      "why": "Intake must survive a 116,000/s campaign spike and a downstream provider brownout without blocking a product team's caller thread.",
+      "how": "It authenticates the calling tenant, validates variables against the template's compiled schema, checks the tenant's admission token bucket, records the intent, and returns 202 Accepted.",
+      "detail": "Every `POST /v1/notifications` call requires an `Idempotency-Key` and a registered `template_id`. Priority is read from the template row, never from a caller header, so a team cannot promote a marketing blast to the critical lane. Read endpoints serve the user's in-app inbox and write preference or device-token updates straight through to the store and state cache.",
+      "rejected": [
+        [
+          "Calling APNs, FCM or Twilio synchronously in the request",
+          "Couples twenty internal services' tail latency and error rate to external vendors and fails every burst."
+        ],
+        [
+          "Accepting raw, untemplated body text from callers",
+          "Bypasses localisation, priority governance, and compile-time variable validation."
+        ]
+      ],
+      "summary": [
+        "Notification API",
+        "Go, schema-checked intake",
+        "sync vendor calls, raw text",
+        "202 intake decoupled from vendors"
+      ],
+      "course": "building-blocks course, part 11 §11.10 (idempotent writes) and part 13 §13.3 (admission control)",
+      "parts": "11 §11.10, 13 §13.3"
+    },
+    {
+      "id": "store",
+      "heading": "Notification store: Cassandra for the ledger and inbox, PostgreSQL for control",
+      "kicker": "Technology · notification store",
+      "title": "Cassandra partitioned by user and day for the 45 TB ledger; PostgreSQL for templates",
+      "pick": "Cassandra (RF 3, local quorum) for ledger, inbox and tokens; PostgreSQL for templates and campaigns",
+      "why": "One billion rows a day is 45 TB over 90 days, always queried by user ID and time; templates and campaign state are small and need relational transactions.",
+      "how": "Cassandra partitions the ledger and in-app inbox by `(user_id, day_bucket)` with clustering by `notif_id` newest first and a 90-day TTL. PostgreSQL holds templates, tenant quotas, and campaign status.",
+      "detail": "At 116,000 writes a second during a campaign, Cassandra appends across shard nodes with no cross-partition locks, and a user opening their in-app inbox reads one partition. User preferences and device tokens live in a Cassandra table keyed by `user_id` without a TTL, cached in Redis on read and written through on update. Campaign cancel updates one row in PostgreSQL and broadcasts to Redis.",
+      "rejected": [
+        [
+          "One unsharded PostgreSQL cluster for the 90-day ledger",
+          "45 TB of high-churn rows and 116,000 writes/s overwhelm vacuum and single-primary IOPS."
+        ],
+        [
+          "Elasticsearch as the primary delivery ledger",
+          "Inverted-index overhead on 1 B rows a day is five times the hardware for queries that only need user ID and time."
+        ]
+      ],
+      "summary": [
+        "Ledger store",
+        "Cassandra + PostgreSQL",
+        "single Postgres, ES ledger",
+        "45 TB write ledger + fast user inbox"
+      ],
+      "course": "building-blocks course, part 5 §5.4 (LSM storage) and part 6 §6.1 (partitioning by user and time)",
+      "parts": "5 §5.4, 6 §6.1"
+    },
+    {
+      "id": "gov",
+      "heading": "Governance engine: stateless Go evaluators for dedup, consent, quiet hours and caps",
+      "kicker": "Technology · governance engine",
+      "title": "Central policy gate: whether, when and where an intent fires",
+      "pick": "Stateless Go workers evaluating policy against Redis and cached templates",
+      "why": "Putting dedup, consent, quiet hours and frequency caps in one place guarantees twenty teams cannot spam one user.",
+      "how": "Each intent passes five gates: 72-hour idempotency lock, channel consent, quiet-hour clock, rolling 24-hour cap, and template render.",
+      "detail": "Compiled templates live in worker memory, so rendering 116,000 messages/s is pure CPU assembly. Non-critical quiet-hour intents route to 08:00 local wake topics instead of dropping; critical security alerts bypass quiet hours and caps by template policy.",
+      "rejected": [
+        [
+          "Caller-side SDKs enforcing caps in each team's service",
+          "Team A's SDK cannot see that Team B and Team C already sent two promos to the same user today."
+        ],
+        [
+          "SQL joins per notification at evaluation time",
+          "116,000 evaluations a second across preferences and history would melt a relational primary."
+        ]
+      ],
+      "summary": [
+        "Policy gate",
+        "Go pipeline, RAM templates",
+        "caller SDKs, SQL joins",
+        "one gate for dedup, consent and caps"
+      ],
+      "course": "building-blocks course, part 13 §13.2 (rate limiting and quotas) and part 11 §11.10 (idempotency)",
+      "parts": "13 §13.2, 11 §11.10"
+    },
+    {
+      "id": "cache",
+      "heading": "State cache: Redis Cluster sharded by user ID for atomic dedup, caps and kill flags",
+      "kicker": "Technology · state cache",
+      "title": "Redis Cluster: one atomic round-trip per intent for dedup, caps, prefs and campaign halts",
+      "pick": "Redis Cluster, 64 shards with replicas, hash-tagged by `{user_id}`, plus pub/sub for campaign kill flags",
+      "why": "At 116,000 intents a second, dedup and per-user frequency capping must be an atomic sub-millisecond check-and-increment on one shard.",
+      "how": "A single Lua script on the `{user_id}` shard checks `SET notif:dedup:{user}:{key} NX EX 259200`, reads cached channel consent, and increments the user's rolling 24-hour counter if under the cap.",
+      "detail": "Working set is 192 GB for 72 hours of dedup keys, 16 GB for rolling 24-hour user counters, and ~200 GB of hot user preference profiles—comfortable across 64 memory shards. Campaign kill switches write `halt:{campaign_id}` to Redis and publish on a pub/sub channel so every dispatcher worker caches the halt bit locally within one second. If a Redis shard fails over, dedup falls back to Cassandra's unique attempt check.",
+      "rejected": [
+        [
+          "Memcached",
+          "No multi-key atomic Lua script for check-dedup-and-increment-cap, and no pub/sub for kill-switch fan-out."
+        ],
+        [
+          "Database transactions for rolling per-user counters",
+          "Row-level lock contention and disk fsyncs on 116,000 checks/s add tens of milliseconds."
+        ]
+      ],
+      "summary": [
+        "State cache",
+        "Redis Lua on {user_id}",
+        "Memcached, SQL counters",
+        "atomic 72h dedup + 24h cap < 1 ms"
+      ],
+      "course": "building-blocks course, part 9 §9.4 (cache consistency) and part 13 §13.2 (atomic token and window counters)",
+      "parts": "9 §9.4, 13 §13.2"
+    },
+    {
+      "id": "bus",
+      "heading": "Priority queues: Kafka with isolated topics per priority and channel",
+      "kicker": "Technology · priority queues",
+      "title": "Kafka: physically separate critical, high and bulk topics so a 400 M blast never delays 2FA",
+      "pick": "Kafka (RF 3, `acks=all`): `notif.critical`, `notif.high`, `notif.bulk`, per-channel retry and quiet-hour delay buckets",
+      "why": "A single FIFO queue puts 400 million marketing messages in front of a password reset; separate topics give critical traffic its own partitions and consumer fleet.",
+      "how": "The governance engine routes by the template's priority class into `critical`, `high` or `bulk`, keyed by `user_id`. Quiet-hour deferrals go to 15-minute wake-window topics drained when their window opens.",
+      "detail": "Keying by `user_id` keeps a single user's notifications ordered within a lane. The critical topic has 128 partitions and a dedicated dispatcher pool that never reads bulk partitions. The bulk topic has 512 partitions and is drained at the rate our provider token buckets allow. Seven-day retention lets us replay after a total vendor outage without losing accepted intents.",
+      "rejected": [
+        [
+          "A single FIFO queue with a priority column",
+          "Kafka consumers read sequentially per partition; 400 M bulk records still block everything behind them."
+        ],
+        [
+          "In-memory queues without disk durability",
+          "A broker restart during a 400 M campaign or provider outage loses millions of accepted intents."
+        ]
+      ],
+      "summary": [
+        "Priority queues",
+        "Kafka, 3 priority lanes",
+        "1 FIFO queue, RAM broker",
+        "400M bulk jobs never block 2FA"
+      ],
+      "course": "building-blocks course, part 10 §10.1 (logs vs queues) and §10.9 (priority lanes and head-of-line isolation)",
+      "parts": "10 §10.1, §10.9"
+    },
+    {
+      "id": "disp",
+      "heading": "Channel dispatchers: Go adapter pools with rate limiters, circuit breakers and CAS fallback",
+      "kicker": "Technology · channel dispatchers",
+      "title": "Per-channel Go dispatchers: long-lived HTTP/2 pools, vendor circuit breakers, and receipt-gated fallback",
+      "pick": "Go worker fleets per (priority lane, channel), with persistent HTTP/2 connections and dual-vendor adapters",
+      "why": "APNs, FCM, SES and Twilio have different protocols, rate limits and failure modes; one brown provider must not stall other channels or cause duplicate fallback sends.",
+      "how": "Before every send, the worker checks its local campaign kill-switch cache, acquires a provider token-bucket slot, and dispatches over a warm connection pool with the intent's idempotency ID.",
+      "detail": "APNs and FCM adapters keep thousands of multiplexed HTTP/2 streams warm per region. Each provider has a sliding-window circuit breaker: if 5xx errors or receipt timeouts breach threshold, email fails over from SES to SendGrid and SMS from Twilio to Sinch. Channel fallback runs only on a permanent failure (such as `410 Unregistered`) or after the receipt timer expires, guarded by an atomic compare-and-swap on the intent's state.",
+      "rejected": [
+        [
+          "One shared worker pool calling every channel and priority",
+          "A slow SMS carrier socket starves push threads, and a marketing burst starves password resets."
+        ],
+        [
+          "Immediate fallback to SMS on any push HTTP timeout",
+          "An ambiguous timeout often still delivers the push; immediate SMS fallback duplicates the message and explodes the bill."
+        ]
+      ],
+      "summary": [
+        "Dispatchers",
+        "Go pools + circuit breakers",
+        "shared pool, instant fallback",
+        "isolates slow vendors; CAS fallback"
+      ],
+      "course": "building-blocks course, part 13 §13.5 (circuit breakers, retries with jitter) and §13.8 (bulkheads)",
+      "parts": "13 §13.5, §13.8"
+    },
+    {
+      "id": "hook",
+      "heading": "Webhook receiver: closed-loop receipts, bounce suppression and STOP opt-outs",
+      "kicker": "Technology · webhook receiver",
+      "title": "Stateless edge receiver for receipts, bounces and STOP opt-outs",
+      "pick": "Go edge service verifying provider HMAC signatures and publishing receipts and opt-outs",
+      "why": "Provider HTTP 200 only means queued; delivery truth, dead tokens, bounces and STOP replies arrive asynchronously.",
+      "how": "Verifies vendor HMAC signatures, writes STOP opt-outs and hard bounces through to Redis and Cassandra, and streams receipts.",
+      "detail": "An SMS `STOP` or one-click unsubscribe updates the durable consent row and flips the Redis bit via pub/sub in under a second. SES hard bounces enter global suppression and APNs `410` revokes the token immediately, protecting sender reputation across all twenty teams.",
+      "rejected": [
+        [
+          "Fire-and-forget delivery with no webhook ingestion",
+          "Blind to carrier blackholes, hammers 30 % dead tokens, and hits the 5 % email bounce cliff."
+        ],
+        [
+          "Batch-processing opt-outs and bounces once a night",
+          "Messages unsubscribed users for hours and lets one bad list ruin domain reputation before midnight."
+        ]
+      ],
+      "summary": [
+        "Webhook ingest",
+        "Go HMAC + write-through",
+        "fire-and-forget, nightly batch",
+        "<1s STOP opt-out, bounce hygiene"
+      ],
+      "course": "building-blocks course, part 10 §10.7 (asynchronous feedback loops) and part 11 §11.10 (idempotent callbacks)",
+      "parts": "10 §10.7, 11 §11.10"
+    }
+  ],
+  "challenges": {
+    "1": [
+      "Leaving dedup and frequency caps to each calling team's SDK",
+      "twenty independent services cannot coordinate a per-user daily cap or quiet hours without a shared central gate."
+    ],
+    "2": [
+      "One FIFO Kafka topic with a priority integer in the payload",
+      "consumers still read partitions sequentially, so 400 million marketing messages sit ahead of a password reset."
+    ],
+    "3": [
+      "Deleting 320 M pending messages out of Kafka",
+      "Kafka logs are append-only; an in-memory dispatcher cancel bit halts sends in < 5 s."
+    ],
+    "4": [
+      "Immediate email/SMS fallback on a push timeout",
+      "timeouts are ambiguous; immediate fallback duplicates sends and burns $500k in SMS."
+    ],
+    "5": [
+      "One shared email domain and IP pool across all lanes",
+      "a 6 % marketing bounce rate blacklists the domain and blocks password resets."
+    ],
+    "6": [
+      "Alerting only on queue lag and provider HTTP 200 response rates",
+      "an aggregator returns 200 while a regional carrier drops every SMS; only receipt-completion SLIs and synthetic canaries catch it."
+    ]
+  }
+}

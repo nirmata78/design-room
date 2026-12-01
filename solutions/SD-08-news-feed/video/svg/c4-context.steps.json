@@ -1,1 +1,21 @@
-[["n:au"], ["n:rd"], ["n:fs", "e:0", "e:1"], ["n:rk", "e:2"], ["n:gr", "e:3"], ["n:md", "e:4"]]
+[
+  [
+    "e:author"
+  ],
+  [
+    "e:nf",
+    "l:author-nf"
+  ],
+  [
+    "e:reader",
+    "l:reader-nf"
+  ],
+  [
+    "e:graph",
+    "l:nf-graph"
+  ],
+  [
+    "e:ranker",
+    "l:nf-ranker"
+  ]
+]

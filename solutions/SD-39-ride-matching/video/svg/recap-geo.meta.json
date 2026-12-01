@@ -1,0 +1,44 @@
+{
+  "key": "recap-geo",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:gw",
+    "e:ing",
+    "e:cell",
+    "e:dtab",
+    "e:ctab",
+    "e:exp",
+    "e:query",
+    "e:match"
+  ],
+  "edge_keys": [
+    "l:gw-ing",
+    "l:ing-cell",
+    "l:ing-dtab",
+    "l:cell-ctab",
+    "l:dtab-ctab",
+    "l:exp-dtab",
+    "l:exp-ctab",
+    "l:match-query",
+    "l:query-ctab",
+    "l:query-dtab"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-geo",
+  "full": false,
+  "source": "comp-geo",
+  "overflow": [],
+  "renderer": "native"
+}

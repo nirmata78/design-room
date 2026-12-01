@@ -1,0 +1,30 @@
+[
+  [
+    "e:team"
+  ],
+  [
+    "e:api",
+    "l:team-api"
+  ],
+  [
+    "e:store",
+    "l:api-store"
+  ],
+  [
+    "e:bus",
+    "l:api-bus"
+  ],
+  [
+    "e:disp",
+    "l:disp-bus",
+    "l:disp-store"
+  ],
+  [
+    "e:prov",
+    "l:disp-prov"
+  ],
+  [
+    "e:user",
+    "l:user-api"
+  ]
+]

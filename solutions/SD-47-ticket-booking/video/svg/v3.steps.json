@@ -1,0 +1,18 @@
+[
+  [
+    "e:bus",
+    "p:new:bus",
+    "l:inv-bus"
+  ],
+  [
+    "e:map",
+    "p:new:map",
+    "l:cdn-map",
+    "l:map-bus"
+  ],
+  [
+    "e:noti",
+    "p:new:noti",
+    "l:noti-bus"
+  ]
+]

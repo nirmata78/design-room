@@ -1,8 +1,11 @@
-# Plan 03 · Containerized Structurizr C4 Skill & Progressive Video Bake-Off
+# Plan 03 · Containerized Structurizr C4 Skill & Progressive Video Bake-Off *(Historical / Superseded)*
+
+> [!NOTE]
+> **Superseded:** The Docker + Structurizr CLI + JointJS normalizer architecture in this initial plan was retired in issues `#5` and `#12` and replaced by a zero-dependency pure-Python C4 renderer (`c4draw.py` + `render_c4.py`), now published standalone as **`c4-diagrams@dev-standards`** in [`nirmata78/dev-standards`](https://github.com/nirmata78/dev-standards).
 
 **Shared rules:** [`00-shared-rules-and-sources.md`](00-shared-rules-and-sources.md). Read it first in every session.  
 **Visual standard:** [`.claude/skills/reference-solution/DESIGN-TOKENS.md`](../.claude/skills/reference-solution/DESIGN-TOKENS.md) and `~/.claude/skills/slide-video-kit/STANDARD.md` (`1920×1080` frames, `>= 22 px` slide text, `>= 18 px` diagram labels, Google palette & offline OFL fonts).  
-**Skill location (current):** `.claude/skills/c4-structurizr/` inside `design-room` (structured for zero-rewrite promotion to `nirmata78/dev-standards`).  
+**Skill location (promoted):** `c4-diagrams@dev-standards` (`nirmata78/dev-standards/plugins/c4-diagrams`).  
 **Status file:** `plans/STATUS-03.md` (create in Subtask Card 1 from the table in §6.1).  
 **Target AI Agents:** Claude (Claude Code), Gemini (Antigravity / Gemini CLI), and Grok (xAI Function Calling / CLI).
 

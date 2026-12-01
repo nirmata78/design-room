@@ -1,7 +1,7 @@
 workspace "SD-25 · Rate limiter (distributed)" "Per-customer quotas enforced across 500 API servers in three regions, in under a millisecond." {
 
-    # One workspace for every C4 picture of SD-25 (video and Markdown). Drawn by .claude/skills/c4-structurizr (native renderer;
-    # placement is the "grid" of each view in views.json, so the autoLayout lines below only matter to Structurizr tools):
+    # One workspace for every C4 picture of SD-25 (video and Markdown). Drawn by c4-diagrams (c4-diagrams@dev-standards;
+    # placement is the "grid" of each view in views.json; autoLayout sets the fallback rank direction):
     #   render_c4.py --dsl workspace.dsl --spec views.json --out video/svg
     # Version deltas (V1 … V4), flows, challenge break/fix views and the recap are all derived in views.json from the
     # one master container view below, so every box keeps its pixel position from V1 to the recap.

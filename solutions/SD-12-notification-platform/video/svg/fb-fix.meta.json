@@ -1,0 +1,50 @@
+{
+  "key": "fb-fix",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:prov",
+    "e:store",
+    "e:cache",
+    "e:bus",
+    "e:guard",
+    "e:pace",
+    "e:adapt",
+    "e:fall",
+    "e:hyg",
+    "e:ledg",
+    "e:hook"
+  ],
+  "edge_keys": [
+    "l:guard-bus",
+    "l:guard-cache",
+    "l:guard-pace",
+    "l:pace-adapt",
+    "l:adapt-prov",
+    "l:adapt-ledg",
+    "l:adapt-fall",
+    "l:fall-cache",
+    "l:fall-bus",
+    "l:hook-hyg",
+    "l:hyg-cache",
+    "l:hyg-store",
+    "l:ledg-store"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-disp",
+  "full": false,
+  "source": "comp-disp",
+  "overflow": [],
+  "renderer": "native"
+}

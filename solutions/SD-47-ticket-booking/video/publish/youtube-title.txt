@@ -1,0 +1,6 @@
+Ticket Booking System Design (Seat Reservation Under Contention): Staff-Level Reference Solution
+
+A/B alternatives:
+Design Ticketmaster: 50,000 Seats, 1 Million Fans, Zero Oversell (Staff L6/L7)
+Ticket & Seat Booking Under Contention: Holds, Fencing Tokens & Waiting Rooms
+When the Hold Expires Mid-Payment: Staff Ticket Booking System Design (SD-47)

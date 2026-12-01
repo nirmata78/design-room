@@ -1,93 +1,74 @@
-# SD-47 · Ticket / seat booking under contention: reference-solution video
+# SD-47 · Ticket / seat booking under contention — reference-solution video
 
-Staff bar (L6/L7), manager layer marked AUX. **Length 86:46**, 18 chapters, **169 numbered slides**, **11,198 spoken words** (candidate 86.9 %, interviewer 3.0 %, key line 6.3 %, coach 3.8 %). Scripted walkthrough with synthetic voices; figures are illustrative, not any company's numbers. **The technical content has not been reviewed by a person, and the video has not been watched end to end.** Reworked 2026-11-21 from the 38-minute mock-round video (v2) into the reference-solution format; the written companion is [`../SD-47_Ticket_Booking_Reference_Design.md`](../SD-47_Ticket_Booking_Reference_Design.md).
+**Re-cut 2026-12-01 in the 2026-11-28 format** (issue #5): six chapters, the design as one C4 container view that evolves
+V1 → V4 through six interviewer challenges, every C4 picture from `../workspace.dsl` + `../views.json`, the technologies from
+`../stack.json`, and the written design generated from the same sources as the video. The older ten-chapter cut (2026-11-21,
+104 min) is in git history.
+
+**Length:** pending render · 117 logical slides, 416 frames · 9,200 spoken words (candidate 80 %; estimated ≈ 77 min) · 1080p,
+sidecar captions.
+**Files (local, gitignored, after Phase 2):** `ticket-reference.mp4`, `.srt` (upload to YouTube), `.vtt`.
+**Written design:** [`../SD-47_Ticket_Booking_Reference_Design.md`](../SD-47_Ticket_Booking_Reference_Design.md) (generated).
+**Recap sheet:** `../SD-47_Ticket_seat_booking_under_contention_Recap_Sheet.pdf` (local) · previews `publish/recap-sheet.png`,
+`publish/recap-sheet-back.png`. **Publish data:** `publish/meta.json` (the rest of the kit is written by Phase 2).
 
 ## Chapters
 
-| Time | Chapter |
+Times are pending render.
+
+| Chapter | Words |
 |---|---|
-| 00:00 | 0 Cold open |
-| 03:11 | 1 Requirements and scope |
-| 08:09 | 2 Estimates |
-| 14:44 | 3 Theory |
-| 23:53 | 4 API and entities |
-| 30:42 | 5 High-level design |
-| 40:44 | 5.1 Components and technologies |
-| 53:42 | 6 Bridge |
-| 54:27 | 7 Challenges |
-| 54:47 | 7.1 Challenge 1: Two fans, one seat |
-| 59:17 | 7.2 Challenge 2: The hold that outlives its owner |
-| 1:04:07 | 7.3 Challenge 3: The hold expires, then the payment succeeds |
-| 1:10:36 | 7.4 Challenge 4: A million at the door |
-| 1:16:40 | 7.5 Challenge 5: A fair line, and the bots |
-| 1:21:23 | 7.6 Challenge 6: The seat map for ten thousand shoppers |
-| 1:26:07 | 7.7 Challenge 7: Requirements that arrive mid-sale |
-| 1:32:07 | 7.8 Challenge 8: How would you know it is broken? |
-| 1:37:40 | 8 Build cost |
-| 1:40:12 | 9 Recap |
+| 1 Prompt, questions and context | 1,226 |
+| 2 Estimates | 428 |
+| 3 API and data model | 619 |
+| 4 Design, driven by challenges (V1 → V4) | 5,776 |
+| 5 When you don't need all this | 251 |
+| 6 Recap | 900 |
 
-## The eight challenges
+## Challenges
 
-| # | Challenge | The fix |
-|---|---|---|
-| 1 | Two fans, one seat | One conditional update (the check and the change), rows locked in order, all or nothing; a unique ticket constraint as the second guard |
-| 2 | The hold that outlives its owner | Lazy expiry inside the claim plus a sweeper; a dead sweeper costs staleness, not oversell |
-| 3 | The hold expires, then the payment succeeds | Freeze before the call, authorize then capture, unknown is not failed, a reconciler; the residual case is owned |
-| 4 | A million at the door | A waiting room admitting at a rate from shop capacity (Little's law), a controller driven by health, one cached answer for everyone |
-| 5 | A fair line, and the bots | A lottery among everyone present at the start, signed tokens, verified accounts, limits per card; a product decision |
-| 6 | The seat map for ten thousand shoppers | An immutable layout on the edge, a versioned bitmap from the event log, a 304 when nothing changed |
-| 7 | Requirements that arrive mid-sale | New rows and a layout version, a waitlist as a consumer, an allocator, cells for a tour; say what changes and what does not |
-| 8 | How would you know it is broken? | Indicators tied to promises, a synthetic fan, a load test, a plan to degrade |
+1. Two fans, one seat — and an abandoned hold (the transactional crux): Inventory Service component view; options a–e; sorted
+   `FOR UPDATE NOWAIT` + one conditional `UPDATE` with lazy expiry and a monotonic `fencing_token`, paired with a 5-s `SKIP
+   LOCKED` sweeper (`seq-claim`, SQL); push: endpoint bug or primary failover → independent `UNIQUE (event_id, seat_id)` on
+   `ticket` + synchronous standby.
+2. The hold expires while payment is in flight (the payment saga crux): Order Service component view; fenced freeze from `HELD`
+   to `PAYMENT_PENDING` (+10 min) before calling the PSP, authorize-then-capture, and an explicit `UNKNOWN` state reconciled by
+   webhook + status polling (`seq-payment`, SQL); push: 1-hour PSP outage → 10-min freeze deadline with explicit `void` before
+   releasing + checkout circuit breaker.
+3. A million fans at the door at 10:00:00 (overload & fairness): V2 adds the Virtual Waiting Room and AIMD Admission Controller;
+   Little's law `R ≈ 2,000/min`, 1-s CDN-collapsed `/queue/state`, local Ed25519 JWT check; push: bots at T0 → pre-sale lobby
+   lottery (`ZADD NX` random score) + FIFO after T0 + verified-account and per-card 4-ticket caps.
+4. Ten thousand shoppers refreshing the seat map (read/write split): V3 adds the Seat Event Log (outbox → Kafka) and Seat-Map
+   Cache (1 Hz 6.25 KB bitmap keyed by Kafka offset + HTTP `304`, `seq-seatmap`); push: 60-s stream lag or builder cold start →
+   409 inline fresh bitmap, monotonic offset version, 15-ms replica bootstrap.
+5. Release 5,000 more seats mid-sale + waitlist (live extensibility): bump `layout_v` in `/queue/state`, clear two-stage
+   `sold_out`, run waitlist as a Kafka consumer of `SeatsReleased` creating targeted holds; push: 20-date stadium tour →
+   pre-warmed event-scoped cells from the calendar + per-event PSP quota budget.
+6. Green dashboards, frozen line (observability): V4 adds the Sale Prober; 10-s conservation check (`tickets == SOLD`), state-age
+   SLIs (oldest expired hold, frozen `PAYMENT_PENDING`, `R < 200/min`), 10-s synthetic canary fan, symptom pairs; push: canary
+   passes while real cards fail → rolling admitted-to-confirmed conversion SLI + 48-h 2× game-day load test.
 
 ## Rebuild
 
 ```bash
-solutions/SD-47-ticket-booking/video/build-video.sh            # diagrams -> slides + script -> frames -> ticket-reference.mp4
-solutions/SD-47-ticket-booking/video/build-video.sh --frames   # stop after the frames
-solutions/SD-47-ticket-booking/build-sd-booklet.sh SD-47_Ticket_Booking_Reference_Design   # the written reference design (PDF)
-python3 ~/.claude/skills/slide-video-kit/scripts/publish_kit.py solutions/SD-47-ticket-booking/video/publish/meta.json   # the publish kit
+python3 .claude/skills/reference-solution/scripts/ref_solution.py author SD-47     # phase 1 gates, ~3 s, no TTS
+python3 .claude/skills/reference-solution/scripts/ref_solution.py batch SD-47      # phase 2: MP4 + .srt/.vtt + publish kit
 ```
 
-The slides and the script are generated together from `video/src/*.py`: edit the sources, not `video-slides.html` or the script. Every frame has exactly one cue. `video/OUTLINE.md` is the outline the sources follow. Needs the slide-video-kit, Kokoro TTS, pandoc, xelatex, plantuml, rsvg-convert. The MP4, `frames/` and the booklet PDF are gitignored.
+## QA done (2026-12-01, Phase 1)
 
-## QA done
-
-- `ffprobe`: H.264 1920x1080, AAC, a chapter data stream (18 chapters); no subtitle stream, no `.srt` beside the MP4. Length 86:46, under the 90-minute target.
-- Audio intelligibility (`check_audio.py`, 22 excerpts of 45 s across the length): Whisper confidence -0.14 to -0.31; 26 differences, all homophones or splits (write/right, writer/rider, queue/Q, trace/trays, bot/bought, cached/cashed, Redis heard as a possessive); nothing mangled enough to respell.
-- Sync probe at 78:20: the transcribed audio ("Map version lag rising with hold latency flat. The pipeline, which is staleness...") is followed, 2 s after the clip ends, by the next scripted line on the burned caption, as it should be.
-- Frames: all slides read on contact sheets before the build (fixed: wire-format badge overlapping the first comment line, dimmed nodes leaking below a cropped figure, two code lines past the right edge, a tiny V1 picture, a truncated note); the slide added afterwards (challenge 7's trace) and eight frames sampled from the finished MP4 were checked.
-- Booklet: `build-sd-booklet.sh` builds (62 pages); three pages spread across it read as images (theory options matrix, V3 and a flow, challenge 3 with its figure).
-- **Not watched end to end.**
+- `ref_solution.py author SD-47`: ok (outline, diagrams, deck, Markdown, sheet, meta-check).
+- c4-diagrams: 21 C4 views and 7 kit figures (28 SVGs); every label ≥ 18 px at 1080p.
+- Layout gate: 118 slides, **0 failures**, no redraw warning; 22 density warnings (technology cards, graded table, options,
+  symptom pairs, stack and mistakes tables).
+- Recap sheet front and back generated cleanly (`sheet.py` gate ok).
+- Phase 2 (pending terminal batch): MP4, sidecar captions, chapter timestamps, frame sampling, audio QA, thumbnail.
 
 ## Canon check
 
-For the video README, not for the screen.
-
-| Canonical point | Covered at (chapter / slide) or dismissed because |
-| --- | --- |
-| Three-state seat, atomic conditional claim (not read-then-write) | Ch. 3 mechanism 1 and the options matrix; V2; **C1** |
-| A hold with a TTL, not a lock through checkout | Ch. 1 question 3; ch. 3 mechanism 2; **C1, C2** |
-| A virtual waiting room admitting at a serviceable rate; the queue as a product (position, estimate) | Ch. 2 estimates 2 to 5; V3; **C4** |
-| Sweeper plus lazy expiry | **C2** |
-| Hold expired, payment succeeded: take a position | **C3** (freeze, authorize then capture, unknown, residual) |
-| Seat-map read path split; a stale click is acceptable and graceful | Ch. 2 estimate 6; **C6** |
-| Fairness discussed explicitly, including bots; a lottery over strict first-come | Ch. 1 question 4; **C5**. What changed since older write-ups: strict first-come at the start is now widely seen as bot-friendly; verified-fan registration is standard for flagship events |
-| Idempotent purchase | Ch. 4 (idempotency key on holds and orders); **C3** |
-| Adjacent seats ("best available") | **C7** (an allocator that hands different fans different seats) |
-| A pre-event load test and an SLO for the opening | **C8**; ch. 8 |
-| A distributed lock per seat (a cache key with a lease) | **Dismissed aloud** in the options matrix: a second system to run, and a lease can expire mid-transaction |
-| Optimistic locking with a version column | In the options matrix; a multi-seat claim ends in one conditional update anyway |
-| "Exactly-once" payment | Corrected in **C3**: at-least-once with idempotent effects, by key |
-| Multi-region | **C7**: each event homed in one region with a single writer; no multi-master writes on seats |
-
-## Retrofit, 2026-11-22
-
-Brought to the current standard by `RETROFIT.md`: the Google theme (`video.css`, `google-theme.css`), progressive reveal (every table row,
-card, trace event and figure step appears as it is spoken), sidecar captions (`.srt` and `.vtt` beside the MP4, nothing burned in), the
-technology chapter **5.1** generated from `../stack.json` (container view with technologies, one slide per technology with its rejected
-alternatives, the stack on one slide, the drill interlude) and a **Rejected** line on every challenge's fix slide.
-
-**109 of the 182 slides were written before reveal markers existed; their markers were placed automatically** (`dsl.META["automark"]`:
-the narration is cut at sentences and dealt to the reveal units by word overlap). Watch those slides and move a marker by hand where one
-lands badly. Not done in this pass: the C4 context moved to the end of chapter 1, a mechanism map in the theory chapter, extra sequences per
-requirement, component views. The previous sources are kept in `.v1-retrofit-2026-11-22/` until the author has watched this version.
+See `OUTLINE.md` § Canon check: three-state seat model (`AVAILABLE`/`HELD`/`SOLD` + `PAYMENT_PENDING`), atomic conditional claim
+with deadlock-free lock ordering, holds as data rather than open DB transactions, dual-path expiry (lazy + `SKIP LOCKED`
+sweeper), fencing tokens across hold-to-payment, idempotent async PSP checkout with `UNKNOWN` reconciliation, virtual waiting
+room with Little's-law AIMD rate control and CDN-collapsed polling, pre-sale lottery vs T0 bots, immutable venue geometry +
+6.25 KB availability bitmask, mid-sale releases + log-driven waitlist, and state-machine conservation probing are all covered;
+search, dynamic pricing ML, secondary resale UI and mobile rendering are dismissed aloud.

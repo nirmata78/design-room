@@ -1,0 +1,197 @@
+{
+  "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-39): what to re-read the evening before. Short forms of chapters 1-4; the picture is video/svg/recap.svg. <b>, <i>, <code>, <br> allowed.",
+  "id": "SD-39",
+  "title": "Nearby drivers & ride matching (geo)",
+  "level": "Staff L6/L7",
+  "thesis": "Keep where drivers are as fast, overwrite-only, lossy memory, and keep who gets which driver as one exact, fenced conditional write, owned by one matcher per city.",
+  "scale": [
+    [
+      "900 M",
+      "trips a month · 30 M a day"
+    ],
+    [
+      "5 M · 4 s",
+      "active drivers at peak · one report each every 4 s"
+    ],
+    [
+      "30 days",
+      "breadcrumb history; live positions in memory only"
+    ],
+    [
+      "3 ×",
+      "evening rush · 2,100 requests/s worldwide"
+    ],
+    [
+      "10 ×",
+      "one city on New Year's Eve · 3,000 drivers in 2 km"
+    ]
+  ],
+  "fr": [
+    [
+      "FR1 Report",
+      "a location + monotonic seq from every online driver every 4 s"
+    ],
+    [
+      "FR2 Match",
+      "a request becomes an offer to one nearby driver, ranked by road ETA, in ≤ 5 s"
+    ],
+    [
+      "FR3 Accept",
+      "accept or decline; an accepted offer becomes a trip, exactly once"
+    ],
+    [
+      "FR4 Track",
+      "stream the approaching car to the rider until pickup"
+    ]
+  ],
+  "out": "surge pricing, fares and payment, the routing engine (SD-40), fraud, onboarding, pooled rides (a seat count in the same claim).",
+  "nfr": [
+    [
+      "0",
+      "drivers assigned to two active trips"
+    ],
+    [
+      "≤ 5 s",
+      "request to offer on the driver's phone, p95"
+    ],
+    [
+      "≤ 12 s",
+      "oldest location eligible for a match"
+    ],
+    [
+      "99.95 %",
+      "matching availability per city"
+    ],
+    [
+      "isolated",
+      "one city's outage never touches another"
+    ]
+  ],
+  "estimates": [
+    [
+      "1.25 M writes/s",
+      "5 M drivers ÷ 4 s; × 100 B = 125 MB/s",
+      "in memory, overwrite-only; no disk on the hot path"
+    ],
+    [
+      "11 TB/day",
+      "1.25 M/s × 86,400 s if written durably",
+      "no relational or quorum database for live GPS"
+    ],
+    [
+      "~1 GB",
+      "5 M drivers × 200 B",
+      "fits in RAM; shard by city for isolation, not size"
+    ],
+    [
+      "2,100 req/s",
+      "350/s avg × 2 tries × 3 peak",
+      "600 × fewer than location writes: claims fit one regional PostgreSQL"
+    ],
+    [
+      "4,200 / tick",
+      "one city: 210/s × 10 on NYE, 2 s batches",
+      "one leader per city still copes"
+    ],
+    [
+      "~180 / cell",
+      "3,000 drivers ÷ 17 res-8 cells (0.74 km²)",
+      "split cells > 300 drivers to res 9"
+    ],
+    [
+      "42,000 pairs/s",
+      "2,100 req/s × 20 shortlisted",
+      "shortlist by distance first; one ETA matrix per tick"
+    ]
+  ],
+  "api": [
+    [
+      "POST /v1/rides + Idempotency-Key",
+      "202 {ride_id, state: matching, events_url}; retry → 200, same ID",
+      "FR2"
+    ],
+    [
+      "StreamDriver ↑ every 4 s",
+      "{driver_id, lat, lng, seq} → overwrites the city shard",
+      "FR1"
+    ],
+    [
+      "StreamDriver ↓ Offer · ↑ Accept",
+      "Offer(offer_id, expires_at +15 s) · Accept(offer_id, driver_version)",
+      "FR3"
+    ],
+    [
+      "GET /v1/rides/{id}/events",
+      "SSE: matched (driver, ETA), then the car every 4 s",
+      "FR2, FR4"
+    ],
+    [
+      "location.batches (Kafka)",
+      "keyed by city_id; 1 s batches of ~2,000 fixes, never read by matching",
+      "history"
+    ]
+  ],
+  "view": "recap",
+  "v1": "Ride API queries an in-memory H3 location index per city (fed by the driver gateway's gRPC streams) for the nearest driver, writes the trip in regional PostgreSQL and pushes the offer; breadcrumbs batch to Kafka.",
+  "challenges": [
+    [
+      "two riders, one driver",
+      "API pods read, then write unguarded",
+      "<b>city matcher (etcd epoch) + fenced conditional UPDATE</b>",
+      "V2"
+    ],
+    [
+      "driver accepts, then vanishes",
+      "rider stranded, driver row leaked",
+      "<b>15 s offer, 30 s lease renewed by reports</b>",
+      "zoom"
+    ],
+    [
+      "cell edges, 3,000-driver cells",
+      "misses a car 50 m away; floods ranker",
+      "<b>k-rings 1 → 3 to 20; res-9 split</b>",
+      "zoom"
+    ],
+    [
+      "a location shard dies",
+      "RAM lost; old fix overwrites new",
+      "<b>soft state</b>: refill 4 s, seq, 12 s expiry",
+      "zoom"
+    ],
+    [
+      "across a river; greedy steals",
+      "straight-line, one at a time",
+      "<b>ETA matrix + 2 s min-cost batch</b>",
+      "V3"
+    ],
+    [
+      "“no drivers” next to idle ones",
+      "a fast HTTP 200; dashboards green",
+      "<b>probe trips + per-pod conservation</b>",
+      "V4"
+    ]
+  ],
+  "back": {
+    "component": "recap-match",
+    "component_title": "Matcher (one leader per city)",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "The claim: the whole safety guarantee is one WHERE clause",
+        "UPDATE driver_state SET state = 'offered',\n       trip_id = $2, version = version + 1\n WHERE driver_id = $1 AND state = 'available'\n   AND version = $3 AND $4 >= city_lease.epoch\nRETURNING version;  -- 0 rows: retry next tick"
+      ],
+      [
+        "One matcher tick, every 2 s",
+        "cands = {r: geo.top20(r.pickup) for r in batch}\neta = ranker.matrix(cands, timeout_ms=300)  # or detour\nfor r, d in min_cost_bipartite(batch, cands, eta):\n    v = claim_sql(d.id, r.id, d.version, epoch)\n    send_offer(d, r, ttl=15) if v else requeue(r)"
+      ],
+      [
+        "Ingest: the latest sequence wins",
+        "if cur and seq <= cur.seq: return   # old fix\ndrivers[d] = Entry(cell, lat, lng, seq, now)\nsweeper: evict if now - seen_at > 12 s"
+      ],
+      [
+        "Leases on every non-terminal state",
+        "offered:  expires_at = now + 15 s → matching\naccepted: lease_until = now + 30 s, renewed per report"
+      ]
+    ]
+  }
+}

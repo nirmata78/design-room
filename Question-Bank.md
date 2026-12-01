@@ -13,7 +13,7 @@ question anchored as `### SD-nn`.
 **Candidates: don't read the cue sheets before a round** — they contain the answer. This index is safe.
 
 **Reference solutions** — full stage-by-stage answer keys — exist for the rows marked
-**solution**: SD-08, SD-09, SD-15, SD-24, SD-25, SD-26, SD-44, SD-47 ([index](solutions/README.md)). Run the round first,
+**solution**: SD-02, SD-03, SD-08, SD-09, SD-11, SD-12, SD-15, SD-24, SD-25, SD-26, SD-39, SD-44, SD-47 ([index](solutions/README.md)). Run the round first,
 read the solution after. The building blocks they rely on are in [Theory](theory/README.md).
 
 ## How the bank is organised — four ways to slice it
@@ -45,7 +45,7 @@ minutes (`levels.md` §3).
 | ID | Question | T | Kind | Domain | Levels | Asked by | Loads |
 |---|---|:-:|---|---|---|---|---|
 | SD-01 | Real-time audience metrics (approximate unique counts) | 1 | Build | data media | Sr St EM | G M A | streaming, approximation, lambda split |
-| SD-02 | Trending now / Top-K leaderboard | 1 | Build | social media | Sr St EM | G★ M★ | read/write asymmetry, sliding windows, heavy hitters |
+| SD-02 | Trending now / Top-K leaderboard · [**solution**](solutions/SD-02-trending-leaderboard/SD-02_Trending_Leaderboard_Reference_Design.md) · [**reference video**](solutions/SD-02-trending-leaderboard/video/README.md) | 1 | Build | social media | Sr St EM | G★ M★ | read/write asymmetry, sliding windows, heavy hitters |
 | SD-03 | Event counting & billing rollups (ad clicks, views, API usage) · [**solution**](solutions/SD-03-ad-click-aggregation/SD-03_Ad_Click_Aggregation_Reference_Design.md) · [**reference video**](solutions/SD-03-ad-click-aggregation/video/README.md) | 1 | Build | data | St EM | G★ M★ A | idempotent counting, event time, one code run twice, hot keys, versioned corrections |
 | SD-04 | Metrics & monitoring pipeline | 2 | Build | infra data | Sr St EM | G M A MS | time-series storage, cardinality, downsampling |
 | SD-05 | Log search & distributed tracing backend | 2 | Build | infra | St EM | G A N | inverted index at volume, sampling, retention tiers |
@@ -57,11 +57,11 @@ minutes (`levels.md` §3).
 
 | ID | Question | T | Kind | Domain | Levels | Asked by | Loads |
 |---|---|:-:|---|---|---|---|---|
-| SD-08 | News feed / home timeline · [**solution**](solutions/SD-08-news-feed.md) · [**reference video**](solutions/SD-08-news-feed/video/README.md) | 1 | Build | social | Sr St EM | M★ G | fan-out write vs read, the celebrity problem, ranking |
+| SD-08 | News feed / home timeline · [**solution**](solutions/SD-08-news-feed/SD-08_News_Feed_Reference_Design.md) · [**reference video**](solutions/SD-08-news-feed/video/README.md) | 1 | Build | social | Sr St EM | M★ G | fan-out write vs read, the celebrity problem, ranking |
 | SD-09 | Chat / messaging (1:1 + groups) · [**solution**](solutions/SD-09-chat-messaging.md) | 1 | Build | social | Sr St EM | M★ MS★ | connection state, ordering, delivery receipts, offline |
 | SD-10 | Live comments & reactions on a live stream | 2 | Build | social media | Sr St | M★ | pub/sub fan-out, backpressure, shedding |
-| SD-11 | Photo & video sharing (Instagram-like) | 2 | Build | social media | Sr EM | M★ | blob + metadata split, thumbnails, CDN |
-| SD-12 | Notification & push platform | 1 | Build | social | Sr St EM | M A MS | multi-channel fan-out, dedup, preferences, rate control |
+| SD-11 | Photo & video sharing (Instagram-like) · [**solution**](solutions/SD-11-photo-sharing/SD-11_Photo_Sharing_Reference_Design.md) · [**reference video**](solutions/SD-11-photo-sharing/video/README.md) | 2 | Build | social media | Sr EM | M★ | blob + metadata split, thumbnails, CDN |
+| SD-12 | Notification & push platform · [**solution**](solutions/SD-12-notification-platform/SD-12_Notification_Platform_Reference_Design.md) · [**reference video**](solutions/SD-12-notification-platform/video/README.md) | 1 | Build | social | Sr St EM | M A MS | multi-channel fan-out, dedup, preferences, rate control |
 | SD-13 | Presence & online status | 2 | Build | social | Sr | M MS | heartbeat scale, fan-out cost, staleness budget |
 | SD-14 | Social graph store (friends, follows, FoF) | 2 | Build | social | St Pr | M★ G | graph sharding, adjacency caching, bidirectional writes |
 
@@ -125,7 +125,7 @@ See also archetype **I** for AI & LLM systems — SD-42 is the serving prerequis
 | SD-44 | Payment processing & double-entry ledger · [**solution**](solutions/SD-44-payments-ledger.md) · [**reference**](solutions/SD-44-payments-ledger/) | 1 | Build | fintech | Sr St EM | A★ G MS | idempotency, exactly-once effects, sagas, reconciliation |
 | SD-45 | Payment gateway integration (multi-PSP) | 2 | Build | fintech commerce | Sr St EM | A MS | adapter design, retries against third parties, webhooks |
 | SD-46 | Digital wallet & balance transfers | 2 | Build | fintech | Sr St | A G | atomic balance moves, hot accounts, holds, audit |
-| SD-47 | Ticket / seat booking under contention · [**solution**](solutions/SD-47-ticket-booking/SD-47_Ticket_Booking_Reference_Design.md) · [video](solutions/SD-47-ticket-booking/video/README.md) | 1 | Build | commerce | Sr St EM | A★ G MS | holds vs locks, oversell, fairness, expiry |
+| SD-47 | Ticket / seat booking under contention · [**solution**](solutions/SD-47-ticket-booking/SD-47_Ticket_Booking_Reference_Design.md) · [**reference video**](solutions/SD-47-ticket-booking/video/README.md) | 1 | Build | commerce | Sr St EM | A★ G MS | holds vs locks, oversell, fairness, expiry |
 | SD-48 | Inventory & order management at scale | 1 | Build | commerce | St EM | A★ | reservation vs availability, distributed inventory, sagas |
 | SD-49 | Delivery dispatch & order lifecycle | 2 | Build | mobility commerce | St EM | U★ A | long-lived state machines, assignment, real-time tracking |
 | SD-50 | Subscription billing & usage metering | 2 | Build | saas fintech | St EM | A MS G | metering accuracy, proration, idempotent invoicing |

@@ -1,335 +1,227 @@
 {
-  "_doc": "Single source for SD-47's technology choices; see SD-08/stack.json for the format. `how` is spoken, so it carries no code; keep summary cells under 36 characters.",
-  "c4": {
-    "wr": [
-      "Waiting room",
-      "Go, stateless",
-      "join, queue/me, admit."
-    ],
-    "redis": [
-      "Queue store",
-      "Redis, Lua scripts",
-      "Lobby set, pointer."
-    ],
-    "ac": [
-      "Admission controller",
-      "Go control loop",
-      "Turns the R dial."
-    ],
-    "gw": [
-      "API gateway",
-      "Envoy, JWT check",
-      "Local signature check."
-    ],
-    "map": [
-      "Seat-map service",
-      "Go, version keyed",
-      "Bitmap by version."
-    ],
-    "snap": [
-      "Snapshot cache",
-      "Redis",
-      "6.25 KB per event."
-    ],
-    "kafka": [
-      "Seat events",
-      "Kafka",
-      "Outbox relay."
-    ],
-    "inv": [
-      "Inventory & holds",
-      "Go, one statement",
-      "The atomic claim."
-    ],
-    "idb": [
-      "Inventory DB",
-      "PostgreSQL 16",
-      "event_seat, hold, outbox."
-    ],
-    "noti": [
-      "Notifications",
-      "Kafka consumer",
-      "Tickets by email."
-    ],
-    "ord": [
-      "Order service",
-      "Go, checkout saga",
-      "Freeze, charge, confirm."
-    ],
-    "odb": [
-      "Order DB",
-      "PostgreSQL",
-      "Orders, tickets."
-    ],
-    "exp": [
-      "Hold expirer",
-      "Go sweeper",
-      "Expiry and reconcile."
-    ]
-  },
+  "_doc": "Single source for SD-47's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py (tech cards in chapter 4, the matrix in chapter 6). Container technologies on the C4 boxes live in workspace.dsl. Text is Markdown-lite: `code` and **bold** only.",
   "stack": [
     {
-      "id": "inventory-db",
-      "heading": "Inventory DB: PostgreSQL, one conditional statement",
-      "kicker": "Technology · inventory database",
-      "title": "One statement is the check and the change",
-      "pick": "PostgreSQL 16, primary and synchronous standby, read committed",
-      "why": "Selling a seat once is a conditional update on a row, in a transaction with the hold and the outbox. Row locks and constraints are the tools that make it true.",
-      "how": "Each seat of each event is a row with a state. A claim is one update statement that names the state it expects: set held where the seat is free. A second fan's identical statement matches no row and learns the seat is taken. The hold row and the outbox row commit in the same transaction. Read committed is enough because the check and the change are the same statement.",
-      "detail": "The database is partitioned by event, so a hot on-sale loads one partition.",
+      "id": "db",
+      "heading": "Booking DB: PostgreSQL 16, one conditional statement",
+      "kicker": "Technology · booking database",
+      "title": "PostgreSQL 16: seat row, hold, ticket and outbox commit together",
+      "pick": "PostgreSQL 16, partitioned by event, primary + sync standby, Read Committed",
+      "why": "Selling a seat once is a conditional update on one row, in the same transaction as the hold, ticket and outbox row.",
+      "how": "Each seat is a row with dense ID 0..49,999, state, hold ID, fencing token and expiry. Read Committed is enough because the UPDATE's WHERE clause re-evaluates after acquiring the row lock.",
+      "detail": "Range-partitioned by `event_id` so a flagship sale fits in memory on one primary. A partial index on `expires_at WHERE state = 'HELD'` keeps the sweeper scan tiny, and `UNIQUE (event_id, seat_id)` on `ticket` is the independent second guard.",
       "rejected": [
         [
-          "Read the seat, then update it",
-          "Two fans both read free and both write. The conditional update closes the gap in one statement."
+          "Redis TTL keys as the authoritative hold",
+          "Failover is async and keys can desynchronize from order rows, violating no-double-sale."
         ],
         [
-          "Redis for the hold",
-          "A key can expire or vanish while the database still says held. The hold belongs in the same transaction as the seat."
-        ],
-        [
-          "A distributed lock per seat",
-          "One more system, and a lock without a token has the stale-holder failure."
+          "A distributed lock service per seat",
+          "A second system whose lease can expire mid-transaction while the DB still commits."
         ]
       ],
       "summary": [
-        "Inventory DB",
-        "PostgreSQL, conditional update",
-        "Read then write; Redis hold",
-        "Check and change are one statement"
+        "Booking DB",
+        "PostgreSQL 16 + standby",
+        "Redis TTL, lock service",
+        "claim, token & outbox in 1 txn"
       ],
-      "course": "theory/03 (partitioning and storage) and theory/07 (correctness under failure)",
-      "parts": "03, 07",
-      "drill": [
-        "Ten thousand fans click the same seat in the same second. What does the database do?",
-        "Ten thousand identical conditional updates queue on one row; the first matches, the other 9,999 match nothing and return taken. The trap is a read-then-write in the application.",
-        "one conditional update; the losers match nothing"
-      ]
+      "course": "building-blocks course, part 3 (partitioning) and part 7 (correctness)",
+      "parts": "3, 7"
     },
     {
-      "id": "waiting-room",
-      "heading": "Waiting room: Redis with Lua",
-      "kicker": "Technology · waiting room",
-      "title": "A line held in memory, advanced by a pointer",
-      "pick": "Redis, a sorted set for the lobby, a pointer, Lua scripts for the atomic steps",
-      "why": "A million fans arriving at once cannot all reach the shop. The line is a data structure that must be fast and atomic.",
-      "how": "A fan joins the lobby and receives a position. An admission pointer advances at the rate the controller sets. A Lua script moves a batch from the lobby into the admitted set and mints their tokens in one atomic step, so no fan is admitted twice. Polling for position is served from a cached snapshot, not from Redis.",
-      "detail": "Persistence to disk is on, and the line can be rebuilt from the join log if the node is lost.",
+      "id": "cdn",
+      "heading": "CDN & edge gateway: shared state cached, JWTs checked locally",
+      "kicker": "Technology · CDN and edge gateway",
+      "title": "A CDN and layer-7 gateway that collapse polling and verify passes",
+      "pick": "Commercial CDN with WAF and Envoy layer-7 gateway verifying Ed25519 JWTs",
+      "why": "A million waiting fans polling every 10 s is 100,000 requests/s; the shop can only admit ~33 shoppers/s.",
+      "how": "The CDN caches the venue layout for a year and `/queue/state` for 1 s with request collapsing, turning 100,000 polls/s into ~200 origin hits. The gateway verifies the 10-minute admission JWT locally.",
+      "detail": "Because `/queue/state` returns `{admitted_up_to, rate_per_min, sold_out, layout_v}` with no user identity, every fan gets identical bytes from their edge POP and computes their wait locally. `stale-if-error=30` hides brief origin blips.",
       "rejected": [
         [
-          "The relational database as the queue",
-          "A million inserts in a minute onto the inventory primary: the line would take the booking path down with it."
+          "Per-user position queries to the origin",
+          "100,000 uncacheable lookups a second saturate the origin before a ticket is sold."
         ],
         [
-          "Kafka as the queue",
-          "Good for ordering, awkward for a position the fan can poll and a pointer that advances."
+          "A Redis session lookup on every shop call",
+          "Turns the session store into a shared bottleneck on every click and refresh."
+        ]
+      ],
+      "summary": [
+        "CDN & gateway",
+        "1s cache, local JWT",
+        "user poll, session DB",
+        "100k/s polls → ~200/s origin"
+      ],
+      "course": "building-blocks course, part 5 (caching) and part 8 (admission control)",
+      "parts": "5, 8"
+    },
+    {
+      "id": "inv",
+      "heading": "Inventory service: sorted NOWAIT claims and dual-path expiry",
+      "kicker": "Technology · inventory service",
+      "title": "A Go service where claiming, sweeping and freezing are single statements",
+      "pick": "Go service with sorted FOR UPDATE NOWAIT claims and a SKIP LOCKED sweeper",
+      "why": "Multi-seat claims must never deadlock, losers must fail in ms, and expired holds must never stay stuck.",
+      "how": "A hold sorts seat IDs ascending, locks with `FOR UPDATE NOWAIT`, and updates where `state = 'AVAILABLE'` or `expires_at < now()`, minting a fencing token. A 5 s loop runs `FOR UPDATE SKIP LOCKED` in batches of 500.",
+      "detail": "Lazy expiry inside the claim predicate means correctness never waits for the sweeper; the sweeper frees untouched rows so the bitmap and waitlist catch up. Every `409 Conflict` returns the latest 6.25 KB bitmap inline.",
+      "rejected": [
+        [
+          "Application read-then-write or unsorted locks",
+          "Two readers both see available, and unsorted multi-seat locks deadlock."
         ],
         [
-          "A third-party waiting room product",
-          "A real option; we show the design, and buy if the team cannot run it."
+          "Sweeper-only expiry without lazy predicate",
+          "A crashed sweeper leaves expired seats unclaimable and violates no-seat-in-limbo."
+        ]
+      ],
+      "summary": [
+        "Inventory",
+        "Go, NOWAIT, dual expiry",
+        "read-write, cron-only",
+        "0 deadlocks; lazy + sweeper TTL"
+      ],
+      "course": "building-blocks course, part 7 (transactions, lock ordering and leases)",
+      "parts": "7"
+    },
+    {
+      "id": "ord",
+      "heading": "Order service: fenced freeze and UNKNOWN reconciliation",
+      "kicker": "Technology · order service",
+      "title": "A checkout saga that freezes seats before calling the PSP",
+      "pick": "Go order service and reconciler, async 202 checkout, idempotent PSP keys",
+      "why": "The payment provider takes 2–10 s and can time out ambiguously; holding a DB connection across it empties the pool.",
+      "how": "On `POST /v1/orders`, it checks the fencing token and moves seats from `HELD` to `PAYMENT_PENDING` (+10 min) before returning `202 Accepted`. On a 10 s PSP timeout, the order enters `UNKNOWN` and is resolved by webhook or backoff poll.",
+      "detail": "Because expiry only touches `HELD` rows, a frozen `PAYMENT_PENDING` seat cannot be stolen while the PSP is thinking. Money is authorized first and captured only after `SOLD` and `ticket` rows commit.",
+      "rejected": [
+        [
+          "Keeping a DB transaction open across the PSP call",
+          "250 payments in flight for up to 10 s pins every connection on the primary."
+        ],
+        [
+          "Treating a PSP timeout as a failed payment",
+          "The provider may have approved the charge, causing a double sale or unfulfilled charge."
+        ]
+      ],
+      "summary": [
+        "Order service",
+        "Go saga, fenced freeze",
+        "DB txn on PSP, fail=drop",
+        "freeze pre-PSP; reconcile UNKNOWN"
+      ],
+      "course": "building-blocks course, part 7 (sagas, fencing tokens and idempotency)",
+      "parts": "7"
+    },
+    {
+      "id": "wait",
+      "heading": "Waiting room: Redis sorted-set lottery and AIMD dial",
+      "kicker": "Technology · waiting room",
+      "title": "An in-memory lobby and a controller that matches admissions to health",
+      "pick": "Go waiting room, Redis Cluster with `{event_id}` hash tags, Lua scripts, AIMD loop",
+      "why": "A million arrivals in a minute must be absorbed in memory and converted into a ~33/s stream governed by shop health.",
+      "how": "Pre-T0 joins run `ZADD lobby:{e} NX score user` with a server-drawn random score; post-T0 joins run `INCR next:{e}`. Every second, the AIMD leader checks hold p99 and advances `admitted_up_to:{e}` in Lua.",
+      "detail": "All Redis keys for an event share `{event_id}` so one Lua script updates them atomically on one shard while different events spread across the cluster. Calling `/admit` twice returns the same 10-minute JWT.",
+      "rejected": [
+        [
+          "Queueing fans in PostgreSQL rows",
+          "50,000 joins/s at T0 would overwhelm the transactional database protecting seats."
+        ],
+        [
+          "A fixed admission rate without feedback",
+          "When the payment provider slows down, shoppers pile up inside and swamp the core."
         ]
       ],
       "summary": [
         "Waiting room",
-        "Redis, sorted set, Lua",
-        "Database; Kafka",
-        "Fast and atomic admission"
+        "Redis {event}, Lua, AIMD",
+        "SQL queue, fixed rate",
+        "fair lottery; rate tracks health"
       ],
-      "course": "theory/05 (caching) and theory/09 (real-time and connections)",
-      "parts": "05, 09",
-      "drill": [
-        "The Redis node holding the line fails. What happens to the million fans waiting?",
-        "A replica is promoted and the line is rebuilt from the replicated state and the join log; positions may shift slightly but nobody is admitted twice, because admission is a single script. The trap is losing the line.",
-        "a replica; rebuild from the log; admission is atomic"
-      ]
+      "course": "building-blocks course, part 5 (in-memory structures) and part 8 (AIMD)",
+      "parts": "5, 8"
     },
     {
-      "id": "admission",
-      "heading": "Admission: a dial and a signed token",
-      "kicker": "Technology · admission",
-      "title": "A controller that turns one dial, and a token the gateway checks locally",
-      "pick": "A Go control loop, a signed token, a gateway that verifies without a database call",
-      "why": "The shop can serve only so many shoppers. The dial sets how many enter per second, and a signed pass proves they were let in.",
-      "how": "The admission controller watches the shop's load and turns the rate dial down or up. A fan reaching the pointer gets a short-lived signed token, a JWT valid for ten minutes. Every shop call carries it. The gateway verifies the signature and expiry locally, so the check costs no database call.",
-      "detail": "A bot farm can hold many tokens; per-fan limits sit behind the gateway.",
+      "id": "bus",
+      "heading": "Seat event log: transactional outbox into Kafka",
+      "kicker": "Technology · seat event log",
+      "title": "An outbox relay and Kafka log that decouple claims from readers",
+      "pick": "Transactional `outbox` table in PostgreSQL relayed to Kafka, keyed by `event_id`",
+      "why": "Every claim, release or sale must reach the map builder, emailer and waitlist without slowing claims or losing events.",
+      "how": "The claim, sweeper or confirm transaction inserts an `outbox` row alongside the seat change. A relay tails the outbox in commit order and publishes to Kafka keyed by `event_id`.",
+      "detail": "The Kafka partition offset is the seat-map version number, so versions only move forward even if the builder restarts. Adding a waitlist is a new consumer group with zero changes to the booking transaction.",
       "rejected": [
         [
-          "Rate limiting at the gateway only",
-          "It rejects fans instead of queueing them: a fair line becomes a race of retries."
+          "Dual-writing to Kafka after the database commit",
+          "A crash between commit and publish leaves the seat map and waitlist out of sync."
         ],
         [
-          "A session lookup per request",
-          "The session store becomes the bottleneck of the shop."
+          "Downstream services polling `event_seat`",
+          "Every consumer adds read load to the hot primary during the opening spike."
         ]
       ],
       "summary": [
-        "Admission",
-        "Rate dial; signed token",
-        "Gateway limit only; sessions",
-        "Check without a database"
+        "Seat event log",
+        "Outbox → Kafka",
+        "dual-write, DB poll",
+        "atomic outbox; offset = version"
       ],
-      "course": "theory/08 (reliability and operations)",
-      "parts": "08"
+      "course": "building-blocks course, part 6 (transactional outbox and log streams)",
+      "parts": "6"
     },
     {
-      "id": "seat-events",
-      "heading": "Seat events: Kafka with the outbox",
-      "kicker": "Technology · seat events",
-      "title": "Every change to a seat is an event that others can consume",
-      "pick": "Outbox in the inventory transaction, Kafka partitioned by event",
-      "why": "The seat map, notifications and any later consumer need to know what changed. The event must exist if and only if the claim committed.",
-      "how": "Each claim, release and sale writes an outbox row in the same transaction as the seat change. A relay publishes the rows to Kafka in commit order, partitioned by event, at least once. The seat-map builder, notifications and a future waitlist are separate consumer groups, each deduplicating.",
-      "detail": "A waitlist, for example, is just a new consumer of this log.",
+      "id": "map",
+      "heading": "Seat-map cache: 6.25 KB versioned bitmaps in Redis",
+      "kicker": "Technology · seat-map cache",
+      "title": "A snapshot builder that turns seat events into a 6.25 KB bitmap at 1 Hz",
+      "pick": "Go snapshot builder and Redis storing the latest versioned bitmap per event",
+      "why": "Ten thousand shoppers polling every 2 s is 5,000 reads/s; scanning 50,000 rows in PostgreSQL would starve claims.",
+      "how": "Dense seat IDs `0..49,999` pack into 50,000 bits (6.25 KB). The builder folds Kafka seat events in memory and writes a new version to Redis at 1 Hz keyed by the Kafka offset. Unchanged `?v=offset` polls get `304`.",
+      "detail": "The static venue layout lives on the CDN for a year under `layout/v{n}`. Only the 6.25 KB bitmask moves during the sale, cutting map bandwidth from 31 MB/s to 1.5 MB/s with zero database reads.",
       "rejected": [
         [
-          "Publishing after the commit",
-          "A crash between the two loses a seat change for ever."
+          "Querying `SELECT seat_id, state` on PostgreSQL per shopper",
+          "5,000 scans of 50,000 rows/s contend with claims for locks and connections."
         ],
         [
-          "Consumers reading the database",
-          "Every consumer adds load to the inventory primary during the sale."
+          "Pushing every seat click over WebSockets to 1 M browsers",
+          "Huge connection state and fan-out storm for 98 % of users not even in the shop."
         ]
       ],
       "summary": [
-        "Seat events",
-        "Outbox into Kafka",
-        "Publish after; poll the DB",
-        "A waitlist is a new consumer"
+        "Seat-map cache",
+        "6.25 KB bitmap + 304",
+        "SQL scan, 1M WebSockets",
+        "0 DB reads; 1.5 MB/s with 304s"
       ],
-      "course": "theory/06 (messaging and streams)",
-      "parts": "06",
-      "drill": [
-        "Product wants a waitlist added mid-sale. What changes in the booking path?",
-        "Nothing. The waitlist is a new consumer group reading the seat events, and it acts on a released seat. The trap is rewriting booking.",
-        "a new consumer of the log; booking is untouched"
-      ]
-    },
-    {
-      "id": "cdn",
-      "heading": "CDN: the queue state and the layout",
-      "kicker": "Technology · CDN and WAF",
-      "title": "The edge absorbs what is the same for everyone",
-      "pick": "A CDN with a WAF, one-second lifetimes, request collapsing",
-      "why": "Ten thousand shoppers asking for the same seat map should cost one origin request, not ten thousand.",
-      "how": "The CDN caches the immutable venue layout for a long time and the queue state for a second. When many requests for an expired object reach one point of presence, request collapsing sends one request to the origin. The WAF rejects obvious bot traffic and scripted floods before they reach the waiting room.",
-      "detail": "Per-fan data, like a position, is not cached at the edge; it goes through a short cached snapshot at the origin.",
-      "rejected": [
-        [
-          "Serving everything from the origin",
-          "The origin would carry the whole stampede."
-        ],
-        [
-          "A long edge lifetime for seat state",
-          "Fans would see seats as free that are gone, and click into failures."
-        ]
-      ],
-      "summary": [
-        "CDN and WAF",
-        "One-second lifetime, collapsing",
-        "Origin only; long lifetime",
-        "Shared answers cost one request"
-      ],
-      "course": "theory/05 (caching)",
-      "parts": "05"
-    },
-    {
-      "id": "seat-map",
-      "heading": "Seat map: layout and a versioned bitmap",
-      "kicker": "Technology · seat map",
-      "title": "An immutable layout and a bitmap built from the event log",
-      "pick": "A Go service, an immutable layout object, a bitmap snapshot per event version in Redis",
-      "why": "Ten thousand shoppers want to see which seats are free. That must not touch the inventory primary.",
-      "how": "The venue layout is immutable and cached for ever. A builder consumes the seat events and writes a compact bitmap of seat states, about six kilobytes per event, to the snapshot cache under a version number. The seat-map service serves the layout plus the latest bitmap, and the client shows a fresh-as-of time.",
-      "detail": "A stale map can show a taken seat as free; the claim is what decides, so staleness costs a retry, not an oversell.",
-      "rejected": [
-        [
-          "Querying the seat table per shopper",
-          "Ten thousand readers on the primary during the sale."
-        ],
-        [
-          "Pushing every seat change to every browser",
-          "A fan-out of every claim to ten thousand screens."
-        ]
-      ],
-      "summary": [
-        "Seat map",
-        "Layout plus bitmap by version",
-        "Query per shopper; push all",
-        "Reads never touch the primary"
-      ],
-      "course": "theory/05 (caching)",
-      "parts": "05",
-      "drill": [
-        "The map says a seat is free and the fan clicks it, but it is gone. Is that an oversell?",
-        "No. The claim, one conditional update, decides, and answers taken; the map is a hint. The client refetches. The trap is treating the map as the truth.",
-        "the claim decides; the map is only a hint"
-      ]
-    },
-    {
-      "id": "orders",
-      "heading": "Order service and the hold expirer",
-      "kicker": "Technology · orders and holds",
-      "title": "A checkout saga, and a sweeper that frees what nobody paid for",
-      "pick": "Go order service, an idempotent payment call, a hold expirer, a reconciler",
-      "why": "A hold must end, whether the fan pays, abandons or the payment goes quiet. Both outcomes must be safe.",
-      "how": "The order service runs a saga: freeze the hold so it cannot expire mid-payment, call the payment provider with an idempotency key, then confirm the sale or release. The hold expirer sweeps holds past their time and releases them; the claim itself also expires an old hold when it finds one. A reconciler asks the provider about payments that went silent.",
-      "detail": "Two paths each cover the other's gap: the sweeper catches what no claim touches, and the claim catches what the sweeper has not reached.",
-      "rejected": [
-        [
-          "A TTL on a Redis key as the hold",
-          "The key and the database can disagree. The hold belongs with the seat."
-        ],
-        [
-          "Releasing the hold the moment it expires",
-          "If the payment succeeded in that instant, we have taken money for a seat we resold."
-        ]
-      ],
-      "summary": [
-        "Orders and holds",
-        "Saga; sweeper; reconciler",
-        "Redis TTL; release at expiry",
-        "Freeze before the call"
-      ],
-      "course": "theory/07 (correctness under failure)",
-      "parts": "07",
-      "drill": [
-        "The hold expires, then the payment succeeds. Who gets the seat?",
-        "The fan who paid, because the hold was frozen before the call. A reconciler resolves a silent payment by asking the provider, and only then releases. The trap is releasing at expiry.",
-        "freeze before the call; reconcile silence"
-      ]
+      "course": "building-blocks course, part 5 (materialized read models and HTTP 304)",
+      "parts": "5"
     }
   ],
   "challenges": {
     "1": [
-      "Read the seat, then update it",
-      "two fans both see free; one statement is the check and the change."
+      "Holding seats with a Redis TTL or sweeper-only expiry",
+      "Redis can desync from orders, and a dead sweeper leaves seats stuck without lazy expiry."
     ],
     "2": [
-      "Holding seats in Redis with a TTL",
-      "the key and the database can disagree; two paths cover each other's gap."
+      "Releasing the hold at expiry or treating a PSP timeout as a decline",
+      "the provider may approve a second later; freeze with a fencing token and reconcile silence."
     ],
     "3": [
-      "Releasing the hold at the moment it expires",
-      "the payment may have succeeded in that instant; freeze before the call and reconcile silence."
+      "Autoscaling the database and API fleet for a million simultaneous fans",
+      "more servers do not make a row lock shorter; queue at the edge and dial R by shop health."
     ],
     "4": [
-      "Autoscaling the shop to a million at the door",
-      "scale lags the spike; a line in front and a dial behind it."
+      "Querying the seat table for every shopper's map refresh",
+      "5,000 scans/s starve claims; split the immutable layout from a 6.25 KB versioned bitmap."
     ],
     "5": [
-      "First-come at the gate",
-      "bots with faster connections win; a lottery for everyone present, then first-come."
+      "Stopping the sale or rewriting claims to add seats or a waitlist",
+      "insert rows with a bumped layout version and clear `sold_out`; waitlist consumes `SeatsReleased`."
     ],
     "6": [
-      "Querying the seat table per shopper",
-      "ten thousand readers on the primary; an immutable layout and a versioned bitmap."
-    ],
-    "7": [
-      "Rewriting booking to add a waitlist",
-      "a waitlist is a new consumer of the seat events, not a redesign."
-    ],
-    "8": [
-      "Alerting on server health",
-      "the servers can be fine while seats sell twice; measure the promise, not the machine."
+      "Alerting only on server CPU, latency and HTTP 5xx",
+      "frozen `PAYMENT_PENDING` seats stop admissions while servers look idle; probe conservation."
     ]
   }
 }

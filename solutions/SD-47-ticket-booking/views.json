@@ -1,0 +1,364 @@
+{
+  "_doc": "Every C4 picture of SD-47, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap.",
+  "views": {
+    "c4-context": {
+      "slot": "stage",
+      "box": [
+        380,
+        170
+      ],
+      "grid": [
+        "  .    prom   .  ",
+        "fan    tb    psp ",
+        "  .    noti   .  "
+      ],
+      "steps": [
+        "fan",
+        "tb",
+        "prom",
+        "psp",
+        "noti"
+      ]
+    },
+    "containers": {
+      "slot": "stage",
+      "box": [
+        236,
+        176
+      ],
+      "grid": [
+        "fan   cdn    wait   map    noti",
+        " .    inv    db     bus     .  ",
+        " .    probe  ord     .     psp "
+      ]
+    },
+    "alt": {
+      "slot": "stage",
+      "box": [
+        340,
+        170
+      ],
+      "grid": [
+        "fan   cdn   app   db",
+        " .     .    psp   . "
+      ],
+      "alternate": [
+        "app"
+      ]
+    },
+    "comp-inv": {
+      "slot": "stage",
+      "box": [
+        290,
+        145
+      ],
+      "grid": [
+        "cdn    claim   layout   db ",
+        "prom   sweep    .       .  ",
+        "ord    freeze  outb     bus"
+      ],
+      "steps": [
+        [
+          "cdn",
+          "claim",
+          "db"
+        ],
+        [
+          "sweep"
+        ],
+        [
+          "ord",
+          "freeze"
+        ],
+        [
+          "prom",
+          "layout",
+          "outb",
+          "bus"
+        ]
+      ],
+      "hide": [
+        "cdn->ord",
+        "ord->db"
+      ]
+    },
+    "comp-ord": {
+      "slot": "stage",
+      "box": [
+        290,
+        145
+      ],
+      "grid": [
+        "cdn   chk    iss    inv",
+        " .    rec    psp_c  db ",
+        "psp   wh      .      . "
+      ],
+      "steps": [
+        [
+          "cdn",
+          "chk",
+          "inv",
+          "db"
+        ],
+        [
+          "psp_c",
+          "psp",
+          "wh"
+        ],
+        [
+          "rec",
+          "iss"
+        ]
+      ],
+      "hide": [
+        "cdn->inv",
+        "inv->db"
+      ]
+    },
+    "v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "wait",
+        "bus",
+        "map",
+        "noti",
+        "probe"
+      ],
+      "steps": [
+        "fan",
+        "cdn",
+        "inv",
+        "db",
+        "ord",
+        "psp"
+      ]
+    },
+    "flow-v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "wait",
+        "bus",
+        "map",
+        "noti",
+        "probe"
+      ],
+      "flow": [
+        "fan->cdn",
+        "cdn->inv",
+        "inv->db",
+        "cdn->ord",
+        "ord->psp",
+        "ord->db"
+      ]
+    },
+    "v1-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "wait",
+        "bus",
+        "map",
+        "noti",
+        "probe"
+      ],
+      "breaks": [
+        "cdn",
+        "inv",
+        "db"
+      ]
+    },
+    "v2": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "bus",
+        "map",
+        "noti",
+        "probe"
+      ],
+      "new": [
+        "wait"
+      ]
+    },
+    "map-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "bus",
+        "map",
+        "noti",
+        "probe"
+      ],
+      "breaks": [
+        "inv",
+        "db"
+      ]
+    },
+    "v3": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "probe"
+      ],
+      "new": [
+        "bus",
+        "map",
+        "noti"
+      ]
+    },
+    "v4": {
+      "from": "containers",
+      "slot": "stage",
+      "new": [
+        "probe"
+      ]
+    },
+    "recap": {
+      "from": "containers",
+      "slot": "stage",
+      "badges": {
+        "cdn": "1 s state + JWT",
+        "wait": "lottery + AIMD",
+        "inv": "NOWAIT + sweeper",
+        "db": "fenced + UQ ticket",
+        "ord": "freeze + reconcile",
+        "bus": "outbox relay",
+        "map": "6 KB bitmap + 304",
+        "probe": "synthetic fan"
+      }
+    },
+    "recap-inv": {
+      "from": "comp-inv",
+      "slot": "stage",
+      "badges": {
+        "claim": "sorted NOWAIT + lazy",
+        "sweep": "SKIP LOCKED 500s",
+        "freeze": "fenced +10 min",
+        "layout": "versioned release",
+        "outb": "commit-order relay"
+      },
+      "hide": [
+        "cdn->ord",
+        "ord->db"
+      ]
+    },
+    "recap-ord": {
+      "from": "comp-ord",
+      "slot": "stage",
+      "badges": {
+        "chk": "freeze before PSP",
+        "psp_c": "auth then capture",
+        "wh": "HMAC + event dedup",
+        "rec": "backoff + 10m void",
+        "iss": "idempotent confirm"
+      },
+      "hide": [
+        "cdn->inv",
+        "inv->db"
+      ]
+    },
+    "claim-break": {
+      "from": "comp-inv",
+      "slot": "stage",
+      "keep": [
+        "claim",
+        "sweep"
+      ],
+      "breaks": [
+        "claim",
+        "sweep"
+      ],
+      "hide": [
+        "cdn->ord",
+        "ord->db"
+      ]
+    },
+    "claim-fix": {
+      "from": "comp-inv",
+      "slot": "stage",
+      "keep": [
+        "claim",
+        "sweep",
+        "outb"
+      ],
+      "fix": [
+        "claim",
+        "sweep"
+      ],
+      "hide": [
+        "cdn->ord",
+        "ord->db"
+      ]
+    },
+    "mid-break": {
+      "from": "comp-inv",
+      "slot": "stage",
+      "keep": [
+        "layout",
+        "claim"
+      ],
+      "breaks": [
+        "layout"
+      ],
+      "hide": [
+        "cdn->ord",
+        "ord->db"
+      ]
+    },
+    "mid-fix": {
+      "from": "comp-inv",
+      "slot": "stage",
+      "keep": [
+        "layout",
+        "claim",
+        "outb"
+      ],
+      "fix": [
+        "layout",
+        "outb"
+      ],
+      "hide": [
+        "cdn->ord",
+        "ord->db"
+      ]
+    },
+    "pay-break": {
+      "from": "comp-ord",
+      "slot": "stage",
+      "keep": [
+        "chk",
+        "psp_c"
+      ],
+      "breaks": [
+        "chk",
+        "psp_c"
+      ],
+      "hide": [
+        "cdn->inv",
+        "inv->db"
+      ]
+    },
+    "pay-fix": {
+      "from": "comp-ord",
+      "slot": "stage",
+      "keep": [
+        "chk",
+        "psp_c",
+        "wh",
+        "rec",
+        "iss"
+      ],
+      "fix": [
+        "chk",
+        "rec",
+        "iss"
+      ],
+      "hide": [
+        "cdn->inv",
+        "inv->db"
+      ]
+    }
+  }
+}

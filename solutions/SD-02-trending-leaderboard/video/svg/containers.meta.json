@@ -1,0 +1,51 @@
+{
+  "key": "containers",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:player",
+    "e:viewer",
+    "e:cat",
+    "e:col",
+    "e:log",
+    "e:win",
+    "e:hist",
+    "e:cache",
+    "e:api",
+    "e:cdn",
+    "e:probe"
+  ],
+  "edge_keys": [
+    "l:player-col",
+    "l:col-log",
+    "l:win-log",
+    "l:win-cat",
+    "l:win-hist",
+    "l:win-cache",
+    "l:api-cache",
+    "l:api-cat",
+    "l:viewer-api",
+    "l:viewer-cdn",
+    "l:cdn-api",
+    "l:probe-cdn",
+    "l:probe-api",
+    "l:probe-hist"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:containers",
+  "full": true,
+  "source": "containers",
+  "overflow": [],
+  "renderer": "native"
+}

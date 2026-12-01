@@ -1,0 +1,381 @@
+{
+  "_doc": "Every C4 picture of SD-02, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap.",
+  "views": {
+    "c4-context": {
+      "slot": "stage",
+      "box": [
+        380,
+        170
+      ],
+      "grid": [
+        " .       viewer  .  ",
+        "player   tr      cat",
+        " .       ops     .  "
+      ],
+      "steps": [
+        "player",
+        "tr",
+        "viewer",
+        "cat",
+        "ops"
+      ]
+    },
+    "containers": {
+      "slot": "stage",
+      "box": [
+        236,
+        176
+      ],
+      "grid": [
+        "player  .     cat    .      viewer",
+        "col     win   cache  api    cdn   ",
+        "log     hist  .      probe  .     "
+      ]
+    },
+    "alt": {
+      "slot": "stage",
+      "box": [
+        340,
+        170
+      ],
+      "grid": [
+        "viewer  api    .   ",
+        "player  col   cache"
+      ],
+      "alternate": [
+        "cache"
+      ]
+    },
+    "comp-win": {
+      "slot": "stage",
+      "box": [
+        280,
+        152
+      ],
+      "grid": [
+        "log    src    dedup  ckpt",
+        "hist   comb   ring   cms ",
+        "cache  sink   heap   .   "
+      ],
+      "steps": [
+        [
+          "log",
+          "src",
+          "dedup",
+          "ckpt"
+        ],
+        [
+          "comb",
+          "ring"
+        ],
+        [
+          "cms",
+          "heap"
+        ],
+        [
+          "sink",
+          "cache",
+          "hist"
+        ]
+      ]
+    },
+    "comp-api": {
+      "slot": "stage",
+      "box": [
+        280,
+        152
+      ],
+      "grid": [
+        "cdn    edge   sli    probe",
+        "cat    filt   mem    .    ",
+        " .     .      poll   cache"
+      ],
+      "steps": [
+        [
+          "cdn",
+          "edge",
+          "filt",
+          "cat"
+        ],
+        [
+          "mem",
+          "poll",
+          "cache"
+        ],
+        [
+          "sli",
+          "probe"
+        ]
+      ]
+    },
+    "v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "hist",
+        "cdn",
+        "probe"
+      ],
+      "steps": [
+        "player",
+        "col",
+        "log",
+        "win",
+        "cat",
+        "cache",
+        "api",
+        "viewer"
+      ]
+    },
+    "flow-v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "hist",
+        "cdn",
+        "probe"
+      ],
+      "flow": [
+        "player->col",
+        "col->log",
+        "win->log",
+        "win->cat",
+        "win->cache",
+        "api->cache",
+        "viewer->api"
+      ]
+    },
+    "v2": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "cdn",
+        "probe"
+      ],
+      "new": [
+        "hist"
+      ]
+    },
+    "v3": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "probe",
+        "viewer->api"
+      ],
+      "new": [
+        "cdn"
+      ]
+    },
+    "flow-read": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "probe",
+        "viewer->api"
+      ],
+      "flow": [
+        "win->cache",
+        "api->cache",
+        "api->cat",
+        "viewer->cdn",
+        "cdn->api"
+      ]
+    },
+    "v4": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "viewer->api"
+      ],
+      "new": [
+        "probe"
+      ]
+    },
+    "recap": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "viewer->api"
+      ],
+      "badges": {
+        "col": "Geo-IP + clamp",
+        "log": "keyed by event ID",
+        "win": "M1 M2 M3 M4",
+        "hist": "7-d baseline",
+        "cache": "M5 · Top-25 blob",
+        "api": "in-RAM + filter",
+        "cdn": "2-s SWR shield",
+        "probe": "M6 · canary + as_of"
+      }
+    },
+    "recap-win": {
+      "from": "comp-win",
+      "slot": "stage",
+      "badges": {
+        "dedup": "clamp + 2-m IDs",
+        "comb": "M2 · 1-s combine",
+        "ring": "M1 · 60 x 10-s ring",
+        "cms": "M3 · 4x32k sketch",
+        "heap": "M4 · region + nat",
+        "sink": "Top-25 JSON blob",
+        "ckpt": "15-s async state"
+      }
+    },
+    "recap-api": {
+      "from": "comp-api",
+      "slot": "stage",
+      "badges": {
+        "edge": "2-s SWR headers",
+        "filt": "instant takedown",
+        "mem": "400 KB in RAM",
+        "poll": "M5 · 1-s single-flight",
+        "sli": "M6 · as_of + canary"
+      }
+    },
+    "exp-break": {
+      "from": "comp-win",
+      "slot": "stage",
+      "keep": [
+        "src",
+        "dedup",
+        "ring"
+      ],
+      "breaks": [
+        "ring"
+      ]
+    },
+    "exp-fix": {
+      "from": "comp-win",
+      "slot": "stage",
+      "keep": [
+        "dedup",
+        "ring",
+        "ckpt"
+      ],
+      "fix": [
+        "dedup",
+        "ring"
+      ]
+    },
+    "part-break": {
+      "from": "comp-win",
+      "slot": "stage",
+      "keep": [
+        "comb",
+        "ring",
+        "heap"
+      ],
+      "breaks": [
+        "heap"
+      ]
+    },
+    "part-fix": {
+      "from": "comp-win",
+      "slot": "stage",
+      "keep": [
+        "comb",
+        "ring",
+        "heap"
+      ],
+      "fix": [
+        "comb",
+        "heap"
+      ]
+    },
+    "ugc-break": {
+      "from": "comp-win",
+      "slot": "stage",
+      "keep": [
+        "ring",
+        "cms",
+        "heap"
+      ],
+      "breaks": [
+        "ring"
+      ]
+    },
+    "ugc-fix": {
+      "from": "comp-win",
+      "slot": "stage",
+      "keep": [
+        "ring",
+        "cms",
+        "heap"
+      ],
+      "fix": [
+        "cms",
+        "heap"
+      ]
+    },
+    "reg-break": {
+      "from": "comp-win",
+      "slot": "stage",
+      "keep": [
+        "comb",
+        "heap",
+        "sink"
+      ],
+      "breaks": [
+        "heap"
+      ]
+    },
+    "reg-fix": {
+      "from": "comp-win",
+      "slot": "stage",
+      "keep": [
+        "comb",
+        "heap",
+        "sink",
+        "hist"
+      ],
+      "fix": [
+        "comb",
+        "heap"
+      ]
+    },
+    "cache-break": {
+      "from": "comp-api",
+      "slot": "stage",
+      "keep": [
+        "edge",
+        "mem",
+        "poll",
+        "cache"
+      ],
+      "breaks": [
+        "cache"
+      ]
+    },
+    "cache-fix": {
+      "from": "comp-api",
+      "slot": "stage",
+      "keep": [
+        "edge",
+        "filt",
+        "mem",
+        "poll",
+        "cache"
+      ],
+      "fix": [
+        "filt",
+        "mem",
+        "poll"
+      ]
+    },
+    "obs-fix": {
+      "from": "comp-api",
+      "slot": "stage",
+      "keep": [
+        "edge",
+        "mem",
+        "sli",
+        "probe"
+      ],
+      "fix": [
+        "sli",
+        "probe"
+      ]
+    }
+  }
+}

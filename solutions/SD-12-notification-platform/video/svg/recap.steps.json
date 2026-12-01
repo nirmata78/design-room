@@ -1,0 +1,26 @@
+[
+  [
+    "p:badge:api"
+  ],
+  [
+    "p:badge:gov"
+  ],
+  [
+    "p:badge:store"
+  ],
+  [
+    "p:badge:cache"
+  ],
+  [
+    "p:badge:bus"
+  ],
+  [
+    "p:badge:disp"
+  ],
+  [
+    "p:badge:hook"
+  ],
+  [
+    "p:badge:prober"
+  ]
+]

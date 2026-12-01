@@ -1,0 +1,28 @@
+[
+  [
+    "e:gw",
+    "e:ing",
+    "e:cell",
+    "l:gw-ing",
+    "l:ing-cell"
+  ],
+  [
+    "e:dtab",
+    "e:ctab",
+    "l:ing-dtab",
+    "l:cell-ctab",
+    "l:dtab-ctab"
+  ],
+  [
+    "e:exp",
+    "l:exp-dtab",
+    "l:exp-ctab"
+  ],
+  [
+    "e:query",
+    "e:match",
+    "l:match-query",
+    "l:query-ctab",
+    "l:query-dtab"
+  ]
+]

@@ -1,0 +1,26 @@
+[
+  [
+    "e:up"
+  ],
+  [
+    "e:api",
+    "l:up-api"
+  ],
+  [
+    "e:meta",
+    "l:api-meta"
+  ],
+  [
+    "e:blob",
+    "l:up-blob"
+  ],
+  [
+    "e:viewer",
+    "l:viewer-api"
+  ],
+  [
+    "e:cdn",
+    "l:viewer-cdn",
+    "l:cdn-blob"
+  ]
+]

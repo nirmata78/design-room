@@ -1,0 +1,9 @@
+[
+  [
+    "e:pcache",
+    "p:new:pcache",
+    "l:post-pcache",
+    "l:feed-pcache",
+    "l:pcache-postsdb"
+  ]
+]

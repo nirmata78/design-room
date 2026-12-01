@@ -1,0 +1,395 @@
+{
+  "_doc": "Every C4 picture of SD-39, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view instead of cropping it.",
+  "views": {
+    "c4-context": {
+      "slot": "stage",
+      "box": [
+        360,
+        170
+      ],
+      "grid": [
+        "  .      eta     .  ",
+        "rider    rm     life",
+        "  .     driver   .  "
+      ],
+      "steps": [
+        "rider",
+        "rm",
+        "driver",
+        "eta",
+        "life"
+      ]
+    },
+    "containers": {
+      "slot": "stage",
+      "box": [
+        236,
+        176
+      ],
+      "grid": [
+        "rider   api     match    .      eta ",
+        " .      probe   geo     trips    .  ",
+        "driver  gw      log      .      life"
+      ]
+    },
+    "alt": {
+      "slot": "stage",
+      "box": [
+        360,
+        170
+      ],
+      "grid": [
+        "rider   mono   postgis",
+        "driver   .        .   "
+      ],
+      "alternate": [
+        "mono",
+        "postgis"
+      ]
+    },
+    "comp-match": {
+      "slot": "stage",
+      "box": [
+        290,
+        146
+      ],
+      "grid": [
+        "api    batch   cand    geo  ",
+        " .     rank    assign  eta  ",
+        "gw     offer   claim   trips"
+      ],
+      "steps": [
+        [
+          "api",
+          "batch",
+          "cand",
+          "geo"
+        ],
+        [
+          "rank",
+          "eta",
+          "assign"
+        ],
+        [
+          "claim",
+          "trips"
+        ],
+        [
+          "offer",
+          "gw"
+        ]
+      ],
+      "hide": [
+        "api->geo",
+        "api->gw",
+        "api->trips",
+        "gw->geo"
+      ]
+    },
+    "comp-geo": {
+      "slot": "stage",
+      "box": [
+        290,
+        146
+      ],
+      "grid": [
+        "gw     ing     cell    .    ",
+        " .     dtab    ctab    .    ",
+        " .     exp     query  match "
+      ],
+      "steps": [
+        [
+          "gw",
+          "ing",
+          "cell"
+        ],
+        [
+          "dtab",
+          "ctab"
+        ],
+        [
+          "exp"
+        ],
+        [
+          "query",
+          "match"
+        ]
+      ],
+      "hide": [
+        "match->gw"
+      ]
+    },
+    "v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "match",
+        "eta",
+        "probe"
+      ],
+      "steps": [
+        "rider",
+        "api",
+        "trips",
+        "driver",
+        "gw",
+        "geo",
+        "log",
+        "life"
+      ]
+    },
+    "flow-v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "match",
+        "eta",
+        "probe"
+      ],
+      "flow": [
+        "driver->gw",
+        "gw->geo",
+        "rider->api",
+        "api->geo",
+        "api->trips",
+        "api->gw"
+      ]
+    },
+    "v1-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "match",
+        "eta",
+        "probe"
+      ],
+      "breaks": [
+        "api",
+        "trips"
+      ]
+    },
+    "v2": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "eta",
+        "probe",
+        "api->geo",
+        "api->gw"
+      ],
+      "new": [
+        "match"
+      ]
+    },
+    "v3": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "probe",
+        "api->geo",
+        "api->gw"
+      ],
+      "new": [
+        "eta"
+      ]
+    },
+    "v4": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "api->geo",
+        "api->gw"
+      ],
+      "new": [
+        "probe"
+      ]
+    },
+    "recap": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "api->geo",
+        "api->gw"
+      ],
+      "badges": {
+        "api": "idempotent 202",
+        "gw": "5M streams + leases",
+        "geo": "H3 k-rings + soft state",
+        "match": "city leader + 2s batch",
+        "trips": "fenced CAS claim",
+        "log": "1s history batches",
+        "probe": "probe trips + audit"
+      }
+    },
+    "recap-match": {
+      "from": "comp-match",
+      "slot": "stage",
+      "badges": {
+        "batch": "2 s window",
+        "cand": "20 by haversine",
+        "rank": "ETA matrix + cache",
+        "assign": "min-cost batch",
+        "claim": "fenced SQL CAS",
+        "offer": "15 s offer · 30 s lease"
+      },
+      "hide": [
+        "api->geo",
+        "api->gw",
+        "api->trips",
+        "gw->geo"
+      ]
+    },
+    "recap-geo": {
+      "from": "comp-geo",
+      "slot": "stage",
+      "badges": {
+        "ing": "monotonic seq",
+        "cell": "H3 res 8 + res 9",
+        "dtab": "overwrite in RAM",
+        "ctab": "hot-cell split > 300",
+        "exp": "12 s silence TTL",
+        "query": "expanding k-ring"
+      },
+      "hide": [
+        "match->gw"
+      ]
+    },
+    "vanish-break": {
+      "from": "comp-match",
+      "slot": "stage",
+      "keep": [
+        "claim",
+        "offer"
+      ],
+      "breaks": [
+        "offer"
+      ],
+      "hide": [
+        "api->geo",
+        "api->gw",
+        "api->trips",
+        "gw->geo"
+      ]
+    },
+    "vanish-fix": {
+      "from": "comp-match",
+      "slot": "stage",
+      "keep": [
+        "claim",
+        "offer"
+      ],
+      "fix": [
+        "offer"
+      ],
+      "hide": [
+        "api->geo",
+        "api->gw",
+        "api->trips",
+        "gw->geo"
+      ]
+    },
+    "cell-break": {
+      "from": "comp-geo",
+      "slot": "stage",
+      "keep": [
+        "cell",
+        "ctab",
+        "query"
+      ],
+      "breaks": [
+        "query"
+      ],
+      "hide": [
+        "match->gw"
+      ]
+    },
+    "cell-fix": {
+      "from": "comp-geo",
+      "slot": "stage",
+      "keep": [
+        "cell",
+        "ctab",
+        "query"
+      ],
+      "fix": [
+        "ctab",
+        "query"
+      ],
+      "hide": [
+        "match->gw"
+      ]
+    },
+    "shard-break": {
+      "from": "comp-geo",
+      "slot": "stage",
+      "keep": [
+        "ing",
+        "dtab",
+        "exp"
+      ],
+      "breaks": [
+        "dtab"
+      ],
+      "hide": [
+        "match->gw"
+      ]
+    },
+    "shard-fix": {
+      "from": "comp-geo",
+      "slot": "stage",
+      "keep": [
+        "ing",
+        "dtab",
+        "exp"
+      ],
+      "fix": [
+        "ing",
+        "exp"
+      ],
+      "hide": [
+        "match->gw"
+      ]
+    },
+    "eta-break": {
+      "from": "comp-match",
+      "slot": "stage",
+      "keep": [
+        "batch",
+        "cand",
+        "rank",
+        "assign"
+      ],
+      "breaks": [
+        "cand",
+        "assign"
+      ],
+      "hide": [
+        "api->geo",
+        "api->gw",
+        "api->trips",
+        "gw->geo"
+      ]
+    },
+    "eta-fix": {
+      "from": "comp-match",
+      "slot": "stage",
+      "keep": [
+        "batch",
+        "cand",
+        "rank",
+        "assign"
+      ],
+      "fix": [
+        "batch",
+        "rank",
+        "assign"
+      ],
+      "hide": [
+        "api->geo",
+        "api->gw",
+        "api->trips",
+        "gw->geo"
+      ]
+    }
+  }
+}

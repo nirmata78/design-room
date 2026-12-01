@@ -44,7 +44,7 @@ Target **40–60 minutes** (the upper end is soft: clarity wins over the clock �
 | 1 | **Prompt, clarifying Q&A and C4 context** | 4–6 | Cold-open hook; the *what this question grades* table (weak against strong signal); the thesis; **the scale line** (§3.1); 4–6 clarifying questions asked aloud and answered by the interviewer; numbered FRs; quantified NFRs; the **properties** (safety and liveness, each with a slug, §4.3); IN/OUT scope; the **C4 system context (L1)** with synchronous `[HTTPS]` and asynchronous `[Event]`/`[Batch]` boundaries drawn distinctly; "the core is N things" |
 | 2 | **Back-of-the-envelope** | 4–5 | Every number as arithmetic **from the scale line**, with a label (illustrative, initial target, measured) and **the constraint it forces**: what it rules out and what it requires; the latency or freshness budget as one bar |
 | 3 | **API contracts and the data model** | 4–5 | Wire formats (`code()`/`wire()`) for each FR endpoint or event, with idempotency keys, headers and status codes, each tagged with the FR it serves; the physical ERD built table by table (`erdsvg`); a state machine where the core entity has a lifecycle (`statesvg`) |
-| 4 | **The design, driven by challenges** | 22–32 | **V1 is the C4 container view** (L2, c4-structurizr), the simplest design that satisfies the happy path and is already correct on one key (the obvious algorithm choice is made in V1, not spent on a challenge), technologies on the boxes; its happy path walked once as a numbered flow; then **4–6 interviewer challenges** (§5), each a sub-chapter 4.1 … 4.6 that breaks the design and fixes it with a C4 delta (V2, V3, V4 …) or a C4 component zoom (L3), introducing the mechanism and the technology card **at that moment** |
+| 4 | **The design, driven by challenges** | 22–32 | **V1 is the C4 container view** (L2, `c4-diagrams`), the simplest design that satisfies the happy path and is already correct on one key (the obvious algorithm choice is made in V1, not spent on a challenge), technologies on the boxes; its happy path walked once as a numbered flow; then **4–6 interviewer challenges** (§5), each a sub-chapter 4.1 … 4.6 that breaks the design and fixes it with a C4 delta (V2, V3, V4 …) or a C4 component zoom (L3), introducing the mechanism and the technology card **at that moment** |
 | 5 | **When you don't need all this** | 2–3 | The simpler design at 10–100× lower scale, marked ALTERNATE (§3.2); what it gives up; **the crossover number** from chapter 2 |
 | 6 | **Recap, trade-offs and follow-ups** | 3–4 | The final container view with mechanism badges; **then each component view a challenge opened, with a badge on every component a fix touched** (`recap-<comp>` in `views.json`); the stack against its rivals (from `stack.json`); the common mistakes; the follow-up questions an interviewer asks next (`followups()`); the thesis again |
 
@@ -157,9 +157,9 @@ statements, **Inter** for prose, tables, captions and diagram labels, **Roboto M
 booktabs; cards are hairline boxes with a coloured left rule. **Colour means role**: Google Blue for what is in scope and "in focus", Green
 **only** for a fix, Yellow for NEW, cache and cost, Red **only** for failure, grey for external systems. In a C4 diagram the role
 of a box is its **shape** (person, cylinder, log, bucket, `>_`, component icon), not its colour. The
-kit's `video.css` + `google-theme.css` and c4-structurizr's native renderer (`c4draw.py`) implement all of this; do not restyle per
+kit's `video.css` + `google-theme.css` and `c4-diagrams` (`c4draw.py` in `nirmata78/dev-standards`) implement all of this; do not restyle per
 question (a view may only set its `box` size and `grid`). The SD-03 diagrams are the approved look (2026-11-28);
-`.claude/skills/c4-structurizr/tests/test_golden_sd03.py` fails if the renderer drifts from them.
+`c4-diagrams/tests/test_golden_sd03.py` fails if the renderer drifts from them.
 
 ### 7.2 Progressive disclosure: nothing appears before it is spoken about
 
@@ -177,9 +177,9 @@ question (a view may only set its `box` size and `grid`). The SD-03 diagrams are
 No caption band and nothing burned in. The build writes `NAME.srt` (cues ≤ 2 lines of ≤ 42 characters, the speaker named on a
 change) and `NAME.vtt` (`<v Name>` voice spans) beside the MP4; the MP4 has no subtitle stream. Upload the `.srt` to YouTube.
 
-### 7.4 C4 diagrams: one workspace, every view derived (c4-structurizr)
+### 7.4 C4 diagrams: one workspace, every view derived (c4-diagrams)
 
-Every architecture picture comes from **`<solution>/workspace.dsl`** rendered by `.claude/skills/c4-structurizr` with
+Every architecture picture comes from **`<solution>/workspace.dsl`** rendered by **`c4-diagrams@dev-standards`** with
 **`<solution>/views.json`**:
 
 | Need | `views.json` |
@@ -194,7 +194,7 @@ Every architecture picture comes from **`<solution>/workspace.dsl`** rendered by
 | mechanism badges | `"badges": {"alias": "M1 · Dedup"}` |
 | the alternate path | its own exported view + `"alternate": [...]` |
 
-Rules (c4-structurizr's native renderer, 2026-11-28 — c4model.com look, Google palette): `!identifiers hierarchical` and
+Rules (`c4-diagrams`, 2026-11-28 — c4model.com look, Google palette): `!identifiers hierarchical` and
 `!impliedRelationships false`; arrows in **C4 "uses" direction** (from the reader to what it reads); every relationship has a
 **technology** (`a -> b "Reads hour H" "Kafka"`, drawn as `[Kafka]`); shapes by tag (`Database`, `Queue`, `Bucket`, `App`, `External`);
 a box description is one short line (≈ 20–28 characters) and a technology one or two words, because the `[Container: …]` line and
@@ -211,7 +211,7 @@ picture. The gate names the table and the fix.
 
 ### 7.5 Fit and readability at 1080p (measured, not eyeballed)
 
-- **Minimum text on the frame**: 22 px for slide text, **18 px for diagram labels**. Two gates measure it: c4-structurizr's at
+- **Minimum text on the frame**: 22 px for slide text, **18 px for diagram labels**. Two gates measure it: `c4-diagrams`'s at
   render time (per view and slot: `stage` 1800 × 860, `full` 1704 × 780) and `check_layout.py` on the whole deck before any frame.
 - **Caps per slide**: about 95 words on screen, 7 table rows, 12 reveal steps, a figure plus at most two strips and the Rejected line.
 - The layout gate **fails the build** on overflow, overlapping text, a label wider than its box, small text or long code; dense
@@ -275,7 +275,7 @@ slide where, or **dismissed aloud**, with the reason. The list goes in the video
 solutions/SD-NN-<slug>/
 ├── SD-NN_<Title>_Reference_Design.md   generated, tracked
 ├── stack.json                          tracked: technologies, rejected rivals, challenge rejections
-├── workspace.dsl                       tracked: the one Structurizr workspace
+├── workspace.dsl                       tracked: the one C4 workspace (c4-diagrams)
 ├── sheet.json                          tracked: the one-page recap sheet's data (§11.1)
 ├── SD-NN_<Title>_Recap_Sheet.pdf       generated, local only (gitignored): the landscape A4 page to print
 ├── views.json                          tracked: every derived view
@@ -324,7 +324,7 @@ A reference solution is not done until every line holds.
 - [ ] The recap shows the final view with mechanism badges, every component view the design opened (badged), the stack table from `stack.json`, the mistakes and the follow-ups
 - [ ] The ERD passes the diagrams-stage gate (rows by `below()`, relations on their columns, a legend)
 - [ ] `sheet.json` (front and back) is written and `ref_solution.py sheet` exits ok; the printed sheet reads as the whole design
-- [ ] `ref_solution.py diagrams` exits ok (c4-structurizr gate, no unknown alias); `deck` reports **0 failures** and no redraw warning
+- [ ] `ref_solution.py diagrams` exits ok (`c4-diagrams` gate, no unknown alias); `deck` reports **0 failures** and no redraw warning
 - [ ] `ref_solution.py markdown` exits ok; the Markdown is generated, not edited, and renders on GitHub
 - [ ] `ref_solution.py author` exits ok (this adds `meta-check`: the publish data and the pronunciation keys)
 - [ ] Every table, trace and diagram is revealed step by step in request order

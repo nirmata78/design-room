@@ -1,0 +1,29 @@
+[
+  [
+    "e:api",
+    "e:dedup",
+    "e:pref",
+    "e:cache",
+    "l:api-dedup",
+    "l:dedup-cache",
+    "l:dedup-pref",
+    "l:pref-cache"
+  ],
+  [
+    "e:quiet",
+    "e:cap",
+    "l:pref-quiet",
+    "l:quiet-cap",
+    "l:cap-cache"
+  ],
+  [
+    "e:tmpl",
+    "e:store",
+    "e:route",
+    "e:bus",
+    "l:cap-tmpl",
+    "l:tmpl-store",
+    "l:tmpl-route",
+    "l:route-bus"
+  ]
+]

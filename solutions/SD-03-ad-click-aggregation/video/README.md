@@ -2,7 +2,7 @@
 
 **The pilot of the 2026-11-28 format** (issue #5): six chapters, the design as one C4 container view that evolves through six
 interviewer challenges, every C4 picture from `../workspace.dsl` + `../views.json`, and the written design generated from the same
-sources as the video. Re-rendered the same day with c4-structurizr's native renderer (c4model.com look, Google palette, a
+sources as the video. Re-rendered the same day with c4-diagrams (c4model.com look, Google palette, a
 grid per view), full component views in the video, `zoom()` slides and the frame-and-card theme.
 
 **Length:** 57:57 · 116 logical slides, 363 frames · 6,717 spoken words (candidate 82 %) · 1080p, sidecar captions.
@@ -45,7 +45,7 @@ python3 .claude/skills/reference-solution/scripts/ref_solution.py publish SD-03
 
 ## QA done (2026-11-28)
 
-- c4-structurizr (native renderer): 23 C4 views (context, master, alternate, two component views, 18 derived) in 3.2 s; every
+- c4-diagrams: 23 C4 views (context, master, alternate, two component views, 18 derived) in 3.2 s; every
   label ≥ 18 px at 1080p and every text inside its box.
 - Layout gate: 114 slides, **0 failures**, 0 redraw warnings, 5 density warnings (technology cards, the options matrix, the
   follow-ups table: 102–116 words; kept, the tables are the content).

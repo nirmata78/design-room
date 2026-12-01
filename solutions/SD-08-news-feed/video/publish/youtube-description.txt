@@ -1,36 +1,29 @@
-Push or pull? Every book says "both". This video is about what comes after that word: the arithmetic that puts the line near ten thousand followers, what happens to an account that crosses it, how a deleted post leaves millions of copies, and what the feed does when the ranker is slow or a cache shard is gone. A full reference solution at the Staff bar (L6/L7): theory, a three-version design, eight challenges that break it, and the build cost. 92 minutes, 586 numbered slides.
+Push or pull? Every book says "both". This video is about what comes after that word: the two-sided arithmetic that sets the threshold, what happens when a viral account crosses it overnight, why chasing deletes across timelines loses a race, and how the feed stays under 200 ms when a cache shard dies and the ranker stalls at 300 ms. A Staff-bar (L6/L7) reference solution run like a real round: one C4 container view evolving V1 → V3 through six interviewer challenges. 82 minutes, 122 numbered slides.
 
-The thesis: a feed is a materialised view that is cheap to read for almost everyone and impossible to precompute for a few. Push post IDs to the followers of ordinary accounts, pull the celebrities at read time, say where the line is and why, and keep every correctness rule on the read path.
+The thesis: a home feed is a materialised view that is cheap to read for almost everyone and impossible to precompute for a few — push 16-byte post IDs into bounded timelines for active followers below a derived threshold, pull celebrities at read time, and keep every correctness rule (deletes, blocks, audience) on the read path.
 
 IN THIS VIDEO
-• Estimates as arithmetic: 90,000 opens a second, 18 million reads a second for pure pull, 15 minutes of fan-out for one celebrity post, 4 TB of IDs against 250 TB of bodies
-• Theory: safety and liveness, seven mechanisms, an options matrix with a pick
-• Eight challenges: the celebrity post, where the line is, delete and block, twice or never, a lost shard, a slow ranker, catch-up on 48 hours, and how you would know it got worse
-• The build cost and the pull-to-push migration (marked AUX, the manager layer)
+• Estimates from one scale line: 90,000 opens/s, 18M reads/s for pure pull, 15 minutes of fleet capacity for one 110M-follower post, 4 TB of IDs vs 250 TB of post bodies, 4.5M hydrations/s
+• V1 → V2 → V3 on one C4 container view, with component zooms of Fan-out Workers and the Feed Service
+• Six challenges: 90k opens/s & the 110M celebrity post, deriving & crossing the threshold, deletes + blocks + 4.5M post reads/s, worker crashes & scroll shift, a lost timeline shard + 300 ms ranker, and silent mid-tier drops
+• Mechanisms where they are needed: hybrid ZSET timelines, 3-tier hysteresis (10k/100k, demote 50k), isolated Memcached hydration with tombstones, (score, post_id) session cursors, singleflight + 500/s rebuild token bucket, 80 ms ranking deadline, per-tier canary probes
 
 HOW TO USE IT
-Run the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first. Slides badged AUX are the manager layer: skip them in a Staff round.
+Run the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first.
 
 CHAPTERS
-0:00 0 Cold open
-3:11 1 Requirements and scope
-8:13 2 Estimates
-13:50 3 Theory
-23:05 4 API and entities
-26:44 5 High-level design
-37:33 5.1 Components and technologies
-51:27 6 Bridge
-52:08 7 Challenges
-52:27 7.1 Challenge 1: The celebrity post
-56:59 7.2 Challenge 2: Where is the line, and who crosses it?
-1:01:49 7.3 Challenge 3: Delete, block, unfollow
-1:05:44 7.4 Challenge 4: Twice, or never
-1:09:36 7.5 Challenge 5: A timeline shard is gone
-1:14:20 7.6 Challenge 6: The ranker takes 300 ms
-1:18:32 7.7 Challenge 7: Catch up on the last 48 hours
-1:22:22 7.8 Challenge 8: How would you know the feed got worse?
-1:26:42 8 Build cost
-1:28:57 9 Recap
+0:00 1 Prompt, questions and context
+12:45 2 Estimates
+16:08 3 API and data model
+21:34 4 Design, driven by challenges
+25:39 4.1 Challenge 1: Ninety thousand opens, and the 110 M-follower post
+34:43 4.2 Challenge 2: Where is the line, and who crosses it?
+42:56 4.3 Challenge 3: Delete, block, and 4.5 M post reads/s
+49:42 4.4 Challenge 4: Twice, or never: crashes and scroll shift
+58:45 4.5 Challenge 5: A shard is lost, and ranking takes 300 ms
+1:06:35 4.6 Challenge 6: How would you know it silently got worse?
+1:11:13 5 When you don't need all this
+1:13:37 6 Recap
 
 LINKS
 Written reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-08-news-feed/SD-08_News_Feed_Reference_Design.md

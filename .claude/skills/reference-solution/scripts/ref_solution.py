@@ -11,7 +11,7 @@ Two phases (issue #13):  1 authoring — "author", seconds, no TTS or ffmpeg: al
 Stages (each prints one JSON object on stdout and exits 0 on "ok"):
     doctor     what is installed (ref_runtime.sh doctor)
     outline    video/OUTLINE.md exists and states the scale line; creates it from the template if missing
-    diagrams   video/svg/ from workspace.dsl + views.json (c4-structurizr) and video/diagrams.py (sequences, ERDs, figures)
+    diagrams   video/svg/ from workspace.dsl + views.json (c4-diagrams) and video/diagrams.py (sequences, ERDs, figures)
     deck       video/src/gen.py → slides + narration (build intermediates), then the 1080p layout gate
     markdown   video/src/gen.py → SD-NN_<Title>_Reference_Design.md, then the GitHub lint (md_github.py)
     video      gen.py → frames (one Chromium pass: the layout gate, then element screenshots, cached by slide HTML) →
@@ -153,7 +153,12 @@ def st_diagrams(sol, a):
     svg.mkdir(parents=True)
     res = {}
     if (sol / "workspace.dsl").exists():
-        cmd = [PY, str(paths.C4_SKILL / "scripts/render_c4.py"), "--dsl", str(sol / "workspace.dsl"), "--out", str(svg)]
+        c4_script = paths.c4_skill_dir() / "scripts/render_c4.py"
+        if not c4_script.exists():
+            return out("missing_dependency", "diagrams",
+                       remedy="Install c4-diagrams from nirmata78/dev-standards (`/plugin marketplace add nirmata78/dev-standards && "
+                              "/plugin install c4-diagrams@dev-standards`) or set C4_SKILL_DIR.")
+        cmd = [PY, str(c4_script), "--dsl", str(sol / "workspace.dsl"), "--out", str(svg)]
         if (sol / "views.json").exists():
             cmd += ["--spec", str(sol / "views.json")]
         rc, log = run(cmd)

@@ -67,9 +67,10 @@ references/video-examples/**/meta.info.json
 references/video-examples/**/subs.*
 references/video-examples/**/transcript*
 
-# ── Claude Code: project skills are tracked; local settings and locks are not ──
+# ── Claude Code: project skills and marketplace plugin config are tracked; local settings and locks are not ──
 .claude/*
 !.claude/skills/
+!.claude/settings.json
 
 # Build logs carry local paths
 build.log

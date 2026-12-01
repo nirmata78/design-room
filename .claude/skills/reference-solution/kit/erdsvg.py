@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ERD and data-structure diagrams as SVG, in the Google theme (the same fonts and colours as the c4-structurizr C4 views).
+"""ERD and data-structure diagrams as SVG, in the Google theme (the same fonts and colours as the c4-diagrams C4 views).
 
     from erdsvg import ERD
     d = ERD(1600, 820)

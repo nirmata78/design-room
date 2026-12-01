@@ -48,7 +48,7 @@ python3 .claude/skills/reference-solution/scripts/ref_solution.py publish SD-25
 
 ## QA done (2026-11-28)
 
-- c4-structurizr (native renderer): 21 C4 views (context, master, alternate, one component view, 17 derived). Every label is at least 18 px at 1080p and every text fits inside its box. The component view uses a 3 × 6 grid; a 4-row grid squeezed the limit store's cylinder.
+- c4-diagrams: 21 C4 views (context, master, alternate, one component view, 17 derived). Every label is at least 18 px at 1080p and every text fits inside its box. The component view uses a 3 × 6 grid; a 4-row grid squeezed the limit store's cylinder.
 - Layout gate: 117 slides, **0 failures**, 0 redraw warnings. There are 8 density warnings (5 technology cards, the grades table, the sizing table, one cards slide: 96–136 words). They were kept, as on SD-03.
 - ffprobe: H.264 + AAC, 1920 × 1080, 12 chapters, no subtitle stream, 66:23.
 - Captions: SRT and VTT with 899 cues, each at most 2 lines of 42 characters, and every VTT cue has a `<v Name>` span. The first cue starts at 0:01.2, after the opening pause. The last cue ends 3 s before the video, at the closing pause.

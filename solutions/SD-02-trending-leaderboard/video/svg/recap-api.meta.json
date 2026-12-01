@@ -1,0 +1,45 @@
+{
+  "key": "recap-api",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:cat",
+    "e:cache",
+    "e:edge",
+    "e:filt",
+    "e:mem",
+    "e:poll",
+    "e:sli",
+    "e:cdn",
+    "e:probe"
+  ],
+  "edge_keys": [
+    "l:probe-cdn",
+    "l:cdn-edge",
+    "l:probe-sli",
+    "l:edge-filt",
+    "l:edge-sli",
+    "l:filt-cat",
+    "l:filt-mem",
+    "l:sli-mem",
+    "l:poll-mem",
+    "l:poll-cache"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-api",
+  "full": false,
+  "source": "comp-api",
+  "overflow": [],
+  "renderer": "native"
+}

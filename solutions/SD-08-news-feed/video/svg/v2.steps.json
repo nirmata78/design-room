@@ -1,0 +1,19 @@
+[
+  [
+    "e:events",
+    "p:new:events",
+    "l:post-events"
+  ],
+  [
+    "e:fanout",
+    "p:new:fanout",
+    "l:fanout-events",
+    "l:fanout-graph"
+  ],
+  [
+    "e:timelines",
+    "p:new:timelines",
+    "l:fanout-timelines",
+    "l:feed-timelines"
+  ]
+]

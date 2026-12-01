@@ -1,0 +1,32 @@
+[
+  [
+    "e:bus",
+    "e:guard",
+    "e:cache",
+    "e:pace",
+    "l:guard-bus",
+    "l:guard-cache",
+    "l:guard-pace"
+  ],
+  [
+    "e:adapt",
+    "e:prov",
+    "e:ledg",
+    "e:store",
+    "l:pace-adapt",
+    "l:adapt-prov",
+    "l:adapt-ledg",
+    "l:ledg-store"
+  ],
+  [
+    "e:fall",
+    "e:hook",
+    "e:hyg",
+    "l:adapt-fall",
+    "l:fall-cache",
+    "l:fall-bus",
+    "l:hook-hyg",
+    "l:hyg-cache",
+    "l:hyg-store"
+  ]
+]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sequence diagrams as standalone SVG, in the Google theme of the c4-structurizr C4 views (same palette and font).
+"""Sequence diagrams as standalone SVG, in the Google theme of the c4-diagrams C4 views (same palette and font).
 Numbered messages, lifelines, notes, and alt/loop/opt frames. Layout is automatic: one row per step.
 
     import seqsvg as sq
@@ -18,7 +18,7 @@ A message from a participant to itself draws a small loop.  hl=True draws the me
 """
 import html
 
-# Participant kinds: fill, stroke, text, type-line colour — the C4 palette of c4-structurizr's c4draw.py
+# Participant kinds: fill, stroke, text, type-line colour — the C4 palette of c4-diagrams's c4draw.py
 # (blue ramp for the software, green for stores, grey for the outside, red for the one in focus).
 KIND = {
     "person":     ("#174ea6", "#174ea6", "#ffffff", "#e8f0fe"),

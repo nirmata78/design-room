@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "dev-standards": {
+      "source": {
+        "source": "github",
+        "repo": "nirmata78/dev-standards"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "c4-diagrams@dev-standards": true
+  }
+}

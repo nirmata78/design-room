@@ -1,0 +1,74 @@
+{
+  "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-47): what to re-read the evening before. Short forms of chapters 1-4; the pictures are video/svg/recap.svg, recap-inv.svg and erd-physical.svg. <b>, <i>, <code>, <br> allowed.",
+  "id": "SD-47",
+  "title": "Ticket / seat booking under contention",
+  "level": "Staff L6/L7",
+  "thesis": "This is not a booking system, it is a rejection system: 50,000 seats cannot be shared with 1,000,000 fans, so convert the stampede into a stream at the edge, and give every seat one authoritative row and one atomic conditional way to change it.",
+  "scale": [
+    ["50k · 40M / mo", "events · orders/month (100M seats sold)"],
+    ["7 years", "orders & tickets kept (~420 GB/yr)"],
+    ["50,000 seats", "one flagship stadium on-sale"],
+    ["1,000,000 fans", "arriving in 60 s at T0 (2 % win)"],
+    ["3 min · 5 min", "human checkout · temporary hold TTL"]
+  ],
+  "fr": [
+    ["FR1 Join", "pre-T0 lobby lottery, FIFO after, 10-m JWT pass"],
+    ["FR2 Browse", "immutable CDN geometry + ≤ 2 s 6.25 KB bitmap"],
+    ["FR3 Hold", "atomic multi-seat 5-min claim + fencing token"],
+    ["FR4 Pay", "fenced freeze, auth-then-capture, issue tickets"],
+    ["FR5 Release", "dual-path expiry; promoter mid-sale seat drops"]
+  ],
+  "out": "event search/discovery, dynamic pricing ML, secondary resale marketplace, self-service refund UI, mobile rendering.",
+  "nfr": [
+    ["0 oversell", "hard invariant (conditional claim + UNIQUE ticket)"],
+    ["≤ 300 ms p99", "hold claim latency for admitted shoppers"],
+    ["≤ 2 s", "seat-map staleness in shopper browsers"],
+    ["≤ 30 s", "oldest expired hold still unreleased"],
+    ["1 M / 60 s", "opening arrivals absorbed without checkout lag"]
+  ],
+  "estimates": [
+    ["20,000 (2 %)", "50,000 seats ÷ 2.5/order", "98 % leave empty; reject cheaply at edge"],
+    ["33,300 / s", "1 M × 2 clicks ÷ 60 s", "row locks empty 200-conn pool; waiting room"],
+    ["~200 / s", "100k polls/s ÷ 1 s CDN POPs", "user-free /queue/state collapsed at CDN"],
+    ["2,000 / min", "10,000 shoppers ÷ 5 min", "Little's law sets admission rate R (~33/s)"],
+    ["6.25 KB", "50,000 bits ÷ 8 (1.5 MB/s 304)", "versioned bitmap in Redis off the DB"],
+    ["50 holds/s", "33/s × 1.5 tries (500/s burst)", "fits one PostgreSQL primary per event"],
+    ["250 in flight", "25 orders/s × 10 s PSP tail", "async 202 checkout; never hold DB conn"]
+  ],
+  "api": [
+    ["POST /v1/events/{id}/queue · /admit", "signed queue_token; exchanges for 10-m JWT", "FR1"],
+    ["GET /v1/events/{id}/queue/state", "1 s CDN: {admitted_up_to, rate, sold_out, layout_v}", "FR1"],
+    ["GET .../layout/v{n} · .../availability?v=", "1-yr CDN geometry; 6.25 KB bitmap or 304", "FR2"],
+    ["POST /v1/events/{id}/holds + Idempotency-Key", "201 {hold_id, token, ttl_s} or 409 + bitmap", "FR3"],
+    ["POST /v1/orders · POST /v1/psp/webhooks", "202 {order_id, AUTHORIZING}; HMAC webhook", "FR4"]
+  ],
+  "view": "recap",
+  "v1": "Fan → CDN & edge gateway → Go Inventory Service & Order Service → PostgreSQL 16 (3-state event_seat, holds, orders, tickets); Order Service calls external PSP.",
+  "challenges": [
+    ["2 fans, 1 seat + dead sweeper", "read-then-write race, deadlock, limbo", "<b>sorted FOR UPDATE NOWAIT</b> + lazy predicate + <code>SKIP LOCKED</code> sweeper", "zoom"],
+    ["hold expires during PSP call", "lazy expiry resells mid-charge", "<b>fenced freeze to PAYMENT_PENDING</b> (+10m) + <code>UNKNOWN</code> reconciler", "zoom"],
+    ["1,000,000 fans at 10:00:00", "33k writes/s + bots win T0 race", "<b>Redis waiting room</b>: <code>ZADD NX</code> lottery, AIMD dial R, 1 s CDN poll", "V2"],
+    ["10,000 browsers polling map", "250M row reads/s starve claims", "<b>outbox → Kafka → 1 Hz 6.25 KB bitmap</b> (offset version + 304)", "V3"],
+    ["+5,000 seats mid-sale + waitlist", "1-yr layout cache & latched sold_out", "<b>bump layout_v</b> in queue state, clear sold_out, Kafka waitlist", "zoom"],
+    ["green servers, frozen line", "AIMD dials R=0 on PSP brownout", "<b>sale prober</b>: conservation check, frozen-seat SLI, 10 s canary", "V4"]
+  ],
+  "back": {
+    "component": "recap-inv",
+    "component_title": "Inventory Service",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Sorted NOWAIT claim + lazy expiry (M1)",
+        "SELECT seat_id FROM event_seat\n WHERE event_id = $1 AND seat_id = ANY($2)\n ORDER BY seat_id FOR UPDATE NOWAIT;\nUPDATE event_seat SET state='HELD', hold_id=$3, token=nextval('f'),\n  expires_at = now() + interval '5 min'\n WHERE event_id=$1 AND seat_id=ANY($2)\n   AND (state='AVAILABLE' OR (state='HELD' AND expires_at < now()));"
+      ],
+      [
+        "Fenced freeze before PSP & idempotent confirm (M2)",
+        "UPDATE event_seat SET state='PAYMENT_PENDING', order_id=$1,\n  expires_at = now() + interval '10 min'\n WHERE hold_id=$2 AND token=$3 AND state='HELD' AND expires_at > now();\n-- first definite answer (sync, webhook, poll) wins:\nUPDATE orders SET state='CONFIRMING'\n WHERE order_id=$1 AND state IN ('AUTHORIZING', 'UNKNOWN');"
+      ],
+      [
+        "Pre-T0 lobby lottery & 1 s AIMD admission dial (M3)",
+        "ZADD lobby:{e} NX crypto_rand_u64() user   -- pre-T0 fair draw\npos = in_lobby ? ZRANK(lobby:{e}, user)+1 : lobby_n + INCR(next:{e})\nif hold_p99 > 200ms or unknown > 500: R *= 0.7 else R = min(R+100, R_max)\nSET admitted_up_to:{e} = min(cur + R/60, last)"
+      ]
+    ]
+  }
+}

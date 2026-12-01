@@ -1,0 +1,36 @@
+A Top-10 trending carousel sounds like GROUP BY and ORDER BY LIMIT 10. In an interview, three traps break the naive design: merging local Top-10 lists across partitions drops a national hit ranked #11 everywhere, expanding from 100k studio shows to 50M user-generated clips blows exact window state from 6 GB to 3 TB, and a well-cached read path makes a frozen stream job look identical to a quiet evening. A Staff-bar (L6/L7) reference solution run like a real round: one C4 container view evolving V1 → V4 through six interviewer challenges. 73 minutes, 124 numbered slides.
+
+The thesis: reads outnumber writes ten to one and leaderboard updates twenty-five thousand to one, so never sort on read — precompute a sliding window of ten-second sub-buckets on the write path, sum across partitions before taking a Top-K heap, bound fifty million keys with a windowed Count-Min Sketch plus a heavy-hitter heap, and serve an immutable snapshot blob whose freshness is proved by a live canary.
+
+IN THIS VIDEO
+• Estimates from one scale line: 100k view-starts/s, 1M leaderboard reads/s, 25,000:1 read asymmetry, 6 GB exact vs 3 TB naive vs 6.06 GB sketched across 200 regions
+• V1 → V2 → V3 → V4 on one C4 container view, with component zooms of the Flink window counter and Leaderboard API
+• Six challenges: sliding-window expiry & retries, partial counts & a 20k/s finale, 50M UGC clips, 200 regional + national lists, 1M reads/s + instant rights takedowns, and silent staleness
+• Mechanisms where they are needed: 60-slot ring buffers, 1-s local combiners, damped ClickHouse velocity z-scores, windowed Count-Min Sketches with Top-1,000 exact promotion, virtual region 201, Top-25 immutable blobs, pulsed canary decay
+
+HOW TO USE IT
+Run the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first.
+
+CHAPTERS
+0:00 1 Prompt, questions and context
+11:48 2 Estimates
+15:31 3 API and data model
+19:26 4 Design, driven by challenges
+23:27 4.1 Challenge 1: How do counts expire as the window slides?
+31:52 4.2 Challenge 2: 32 aggregator tasks have partial counts — and one finale takes 20,000 starts/s
+37:06 4.3 Challenge 3: Memory blows up: 50 million user-generated clips
+43:06 4.4 Challenge 4: Top 10 for 200 regions, plus the national Top 10
+48:41 4.5 Challenge 5: One million reads a second at 9 p.m. — stampedes, torn reads, and rights takedowns
+58:31 4.6 Challenge 6: “How would you know it has silently gone stale?”
+1:03:39 5 When you don't need all this
+1:05:31 6 Recap
+
+LINKS
+Written reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-02-trending-leaderboard/SD-02_Trending_Leaderboard_Reference_Design.md
+Run this round yourself, with an AI interviewer: https://github.com/nirmata78/design-room
+All videos: https://github.com/nirmata78/design-room/blob/main/solutions/VIDEOS.md
+
+ABOUT THIS VIDEO
+This is a scripted walkthrough, not a recording of a real interview, and the interviewer, candidate and coach are not real people. The voices are synthetic (Kokoro-82M, generated locally). Script, diagrams and the written design were produced with Claude Code. Numbers are back-of-the-envelope estimates for the exercise, labelled as given, illustrative or initial targets, not any company's real figures, and this is not any company's actual design. The technical content has not been reviewed by a person.
+
+#SystemDesign #SoftwareEngineering #DistributedSystems

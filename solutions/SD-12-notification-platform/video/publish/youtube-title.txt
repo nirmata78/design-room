@@ -1,0 +1,6 @@
+Notification & Push Platform System Design: Staff Reference (Governance, Priority Lanes, Fallback)
+
+A/B alternatives:
+Design a Notification Platform (Push, Email, SMS): Staff System Design (SD-12)
+1 Billion Notifications a Day: Dedup, Priority Lanes, Kill Switches & SMS Cost
+Why Governance Beats Plumbing in the Notification System Design Interview

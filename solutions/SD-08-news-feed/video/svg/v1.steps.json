@@ -1,0 +1,29 @@
+[
+  [
+    "e:author"
+  ],
+  [
+    "e:post",
+    "l:author-post"
+  ],
+  [
+    "e:postsdb",
+    "l:post-postsdb"
+  ],
+  [
+    "e:reader"
+  ],
+  [
+    "e:feed",
+    "l:reader-feed",
+    "l:feed-postsdb"
+  ],
+  [
+    "e:graph",
+    "l:feed-graph"
+  ],
+  [
+    "e:ranker",
+    "l:feed-ranker"
+  ]
+]

@@ -1,0 +1,31 @@
+[
+  [
+    "e:up",
+    "e:sess",
+    "e:sign",
+    "l:up-sess",
+    "l:sess-sign"
+  ],
+  [
+    "e:blob",
+    "e:fin",
+    "e:meta",
+    "l:up-blob",
+    "l:up-fin",
+    "l:sess-meta",
+    "l:fin-blob",
+    "l:fin-meta"
+  ],
+  [
+    "e:proc",
+    "e:track",
+    "l:proc-track",
+    "l:track-meta"
+  ],
+  [
+    "e:outb",
+    "e:queue",
+    "l:outb-meta",
+    "l:outb-queue"
+  ]
+]

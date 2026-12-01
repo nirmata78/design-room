@@ -1,0 +1,26 @@
+[
+  [
+    "p:badge:col"
+  ],
+  [
+    "p:badge:log"
+  ],
+  [
+    "p:badge:win"
+  ],
+  [
+    "p:badge:hist"
+  ],
+  [
+    "p:badge:cache"
+  ],
+  [
+    "p:badge:api"
+  ],
+  [
+    "p:badge:cdn"
+  ],
+  [
+    "p:badge:probe"
+  ]
+]

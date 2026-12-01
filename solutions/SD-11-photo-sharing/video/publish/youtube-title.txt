@@ -1,0 +1,6 @@
+Photo Sharing System Design (Instagram): Staff-Level Reference Solution (Uploads, CDN, Storage Cost)
+
+A/B alternatives:
+Design Instagram's Photo Pipeline: Trace the Bytes (Staff System Design)
+System Design Interview: Photo Sharing at 100 Million Uploads a Day
+Upload, Store, Serve, Delete: Photo Sharing System Design (Staff L6/L7)

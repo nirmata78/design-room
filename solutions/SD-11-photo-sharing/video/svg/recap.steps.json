@@ -1,0 +1,26 @@
+[
+  [
+    "p:badge:api"
+  ],
+  [
+    "p:badge:meta"
+  ],
+  [
+    "p:badge:queue"
+  ],
+  [
+    "p:badge:blob"
+  ],
+  [
+    "p:badge:proc"
+  ],
+  [
+    "p:badge:cdn"
+  ],
+  [
+    "p:badge:origin"
+  ],
+  [
+    "p:badge:prober"
+  ]
+]

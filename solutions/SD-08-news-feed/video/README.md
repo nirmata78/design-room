@@ -1,102 +1,73 @@
-# SD-08 · News feed / home timeline: reference-solution video
+# SD-08 · News feed / home timeline — reference-solution video
 
-Staff bar (L6/L7), manager layer marked AUX. **Length 1:31:59**, 19 chapters, **176 numbered slides** in **586 reveal frames**, **10,915 spoken words**
-(candidate 83.1 %, interviewer 4.1 %, key line 6.6 %, coach 6.2 %). Built 2026-11-20 in the SD-94 reference format. Scripted
-walkthrough with synthetic voices; figures are illustrative, not any company's numbers. **The technical content has not been
-reviewed by a person, and the video has not been watched end to end.** It replaces the earlier mock-round videos, which have
-been retired.
+**Re-cut 2026-12-01 in the 2026-11-28 format** (issue #5): six chapters, the design as one C4 container view that evolves
+V1 → V3 through six interviewer challenges, every C4 picture from `../workspace.dsl` + `../views.json`, the technologies from
+`../stack.json`, and the written design generated from the same sources as the video. The older ten-chapter cut (2026-11-20,
+92 min) is in git history.
 
-Written companion: [`../SD-08_News_Feed_Reference_Design.md`](../SD-08_News_Feed_Reference_Design.md) (PDF built locally, 30 pages,
-about 10,900 words). Outline and budget: [`OUTLINE.md`](OUTLINE.md).
+**Length:** pending render · 122 logical slides, 443 frames · 9,205 spoken words (candidate 78 %; estimated ≈ 77 min) · 1080p,
+sidecar captions.
+**Files (local, gitignored, after Phase 2):** `news-feed-reference.mp4`, `.srt` (upload to YouTube), `.vtt`.
+**Written design:** [`../SD-08_News_Feed_Reference_Design.md`](../SD-08_News_Feed_Reference_Design.md) (generated).
+**Recap sheet:** `../SD-08_News_feed_home_timeline_Recap_Sheet.pdf` (local) · previews `publish/recap-sheet.png`,
+`publish/recap-sheet-back.png`. **Publish data:** `publish/meta.json` (the rest of the kit is written by Phase 2).
 
 ## Chapters
 
-| Time | Chapter |
+Times are pending render.
+
+| Chapter | Words |
 |---|---|
-| 00:00 | 0 Cold open |
-| 03:11 | 1 Requirements and scope |
-| 08:13 | 2 Estimates |
-| 13:50 | 3 Theory |
-| 23:05 | 4 API and entities |
-| 26:44 | 5 High-level design |
-| 37:33 | 5.1 Components and technologies |
-| 51:27 | 6 Bridge |
-| 52:08 | 7 Challenges |
-| 52:27 | 7.1 Challenge 1: The celebrity post |
-| 56:59 | 7.2 Challenge 2: Where is the line, and who crosses it? |
-| 1:01:49 | 7.3 Challenge 3: Delete, block, unfollow |
-| 1:05:44 | 7.4 Challenge 4: Twice, or never |
-| 1:09:36 | 7.5 Challenge 5: A timeline shard is gone |
-| 1:14:20 | 7.6 Challenge 6: The ranker takes 300 ms |
-| 1:18:32 | 7.7 Challenge 7: Catch up on the last 48 hours |
-| 1:22:22 | 7.8 Challenge 8: How would you know the feed got worse? |
-| 1:26:42 | 8 Build cost |
-| 1:28:57 | 9 Recap |
+| 1 Prompt, questions and context | 1,508 |
+| 2 Estimates | 396 |
+| 3 API and data model | 634 |
+| 4 Design, driven by challenges (V1 → V3) | 5,474 |
+| 5 When you don't need all this | 284 |
+| 6 Recap | 909 |
 
-## The eight challenges
+## Challenges
 
-| # | Challenge | The fix |
-|---|---|---|
-| 1 | The celebrity post | Pull it: one write to the author's recent list; priority lanes for bursts |
-| 2 | Where is the line, and who crosses it? | Three tiers from both sides of the arithmetic, hysteresis, no backfill; power readers precomputed |
-| 3 | Delete, block, unfollow | Correctness on the read path; cleanup is cosmetic; a recently-removed set as backstop |
-| 4 | Twice, or never | A set keyed by post ID; a (score, ID) cursor; the session's ranked list |
-| 5 | A timeline shard is gone | Rebuild by pull, coalesced, rate-limited, degraded beyond the limit |
-| 6 | The ranker takes 300 ms | A hard deadline, a counted fallback, an owner for the fallback rate |
-| 7 | Catch up on the last 48 hours | The source of truth through the rebuild path, cached; a view only if it earns it |
-| 8 | How would you know it got worse? | Synthetic probes per tier, quality metrics, symptom pairs, the memory lever |
+1. 90,000 opens/s and the 110 M-follower celebrity post (the fan-out crux): V2 adds Post Events, Fan-out Workers, and the Redis
+   Timeline Cache; options A–E; hybrid push of 16-byte IDs below the line + read-time pull above it (`seq-celebrity`); push:
+   New Year's Eve 10× ordinary-post burst → `feed.fast` (close ties) vs `feed.general` lanes.
+2. Where is the line, and who crosses it overnight? (calibration & transitions): Fan-out Workers component view; two-sided
+   arithmetic gives three tiers (Push < 10k 30d active, Mid 10k–100k 24h active, Pull > 100k with 50k hysteresis demotion) and
+   zero backfill (`seq-tier`, pseudocode); push: 300-celebrity power reader + 48-hour chronological catch-up → background
+   pre-merge for power readers, Cassandra `author_index` for 48h catch-up.
+3. Delete, block, and 4.5 M post reads/s (safety & cache isolation): V3 adds the isolated Memcached Post Cache; timelines hold
+   untrusted IDs, visibility filters run on read (`seq-delete`); push: lost invalidation + viral hot post → synchronous 1-hour
+   `removed:recent` set + 5-min TTL backstop + 5-s in-process L1 pod cache.
+4. Twice, or never: worker crashes and a shifting scroll (idempotency & pagination): Feed Service component view; Redis `ZADD`
+   keyed by `post_id` + `(score, post_id)` cursor over a 5-min ranked session snapshot (`seq-dedupe`, pseudocode); push:
+   expired session snapshot + fan-out lag on close friends → tuple tie-break + page-1 live pull of top 10 close ties.
+5. A timeline shard is lost, and the ranker takes 300 ms (resilience): per-viewer `singleflight` + 500/s global rebuild token
+   bucket (excess gets celebrities + top 20 close ties) + 80 ms hard deadline on `Rank` (`seq-rebuild`, pseudocode); push:
+   whole-region Redis loss, 120 ms ranker ask, unnoticed 30 % fallback → cross-region replica, pre-rank on prefetch, fallback
+   rate as ranking's SLI.
+6. How would you know the feed silently got worse? (observability & cost): synthetic authors and followers per tier measuring
+   `post-to-visible` and `delete-to-hidden`, feed quality SLIs, event conservation, symptom pairs; push: Redis RAM bill doubled
+   → active-window, 500→300 cap, and mid-tier threshold levers.
 
 ## Rebuild
 
 ```bash
-solutions/SD-08-news-feed/video/build-video.sh            # diagrams -> slides + script -> frames -> news-feed-reference.mp4
-solutions/SD-08-news-feed/video/build-video.sh --frames   # stop after the frames
-solutions/SD-08-news-feed/build-sd-booklet.sh SD-08_News_Feed_Reference_Design   # the written reference design (PDF)
-python3 ~/.claude/skills/slide-video-kit/scripts/publish_kit.py solutions/SD-08-news-feed/video/publish/meta.json
+python3 .claude/skills/reference-solution/scripts/ref_solution.py author SD-08     # phase 1 gates, ~3 s, no TTS
+python3 .claude/skills/reference-solution/scripts/ref_solution.py batch SD-08      # phase 2: MP4 + .srt/.vtt + publish kit
 ```
 
-The slides and the script are generated together from `video/src/*.py` (the SD-94 DSL, plus KaTeX formulas and highlighted
-code with a language flag): edit the sources, not `video-slides.html` or the script. Every frame has exactly one cue.
+## QA done (2026-12-01, Phase 1)
 
-## QA done
-
-- ffprobe: H.264 1920×1080 + AAC, 18 chapters, no subtitle stream; 73:52.
-- Every one of the 164 frames read on contact sheets before the voice build (fixed: an overflowing code slide, a shrunken
-  baseline, sequence widths); every SVG checked on sheets.
-- Whisper (faster-whisper base.en) on 20 excerpts of 45 s: confidence −0.14 to −0.28; 21 suspect substitutions, all
-  homophones or near-homophones (write/right, cache/cash, waits/weights, bill/build), none a mispronounced term.
-- Eight frames sampled across the length with their burned captions: slide and caption agree, including at 73:00 (sync).
-- **Not watched end to end.**
+- `ref_solution.py author SD-08`: ok (outline, diagrams, deck, Markdown, sheet, meta-check).
+- c4-diagrams: 21 C4 views and 9 kit figures (30 SVGs); every label ≥ 18 px at 1080p.
+- Layout gate: 123 slides, **0 failures**, no redraw warning; 20 density warnings (technology cards, graded table, options,
+  symptom pairs, stack and mistakes tables).
+- Recap sheet front and back generated cleanly (`sheet.py` gate ok).
+- Phase 2 (pending terminal batch): MP4, sidecar captions, chapter timestamps, frame sampling, audio QA, thumbnail.
 
 ## Canon check
 
-| Canonical point | Source | Covered at, or dismissed because |
-|---|---|---|
-| Feed publishing and feed retrieval as two flows | book ch. 11; cue sheet | FR1, FR2 flows; V2 |
-| Fan-out on write against fan-out on read, pros and cons | book; all | Theory 3 and 5; C1 |
-| Hybrid: push for most, pull for celebrities | book; cue sheet | Pick E; C1, C2 |
-| Inactive users: don't fan out to them | book (as a pull advantage); cue sheet | Ch. 2; M3; ch. 8 lever |
-| Graph store for follow relations; filter by mute settings | book | Ch. 4; FR4; C3 |
-| News feed cache stores IDs, not objects | book; cue sheet | M4; ch. 2 (4 TB against 250 TB) |
-| Five cache tiers (feed, content with hot set, graph, action, counters) | book | Ch. 4 physical; counters dismissed aloud as a separate service |
-| Message queue between post and fan-out | book | M7; V2 (outbox + log) |
-| Ranking as a separate stage with a budget | cue sheet | M6; C6 |
-| Cursor pagination | cue sheet | C4 |
-| Celebrity threshold and its transition | cue sheet (crux) | C2 |
-| Deletes and blocks | cue sheet | C3 |
-| Cache loss and rebuild | cue sheet | C5 |
-| 48-hour catch-up curveball | cue sheet | C7 |
-| Rate limiting, authentication, CDN for media | book (wrap-up) | Dismissed aloud in ch. 1 OUT: standard edge concerns, not this question's grade |
-| What changed since the book | — | Ranked feeds with a candidate-generation stage are now the default; "chronological only" is a user setting, which C7 covers |
-
-## Retrofit, 2026-11-22
-
-Brought to the current standard by `RETROFIT.md`: the Google theme (`video.css`, `google-theme.css`), progressive reveal (every table row,
-card, trace event and figure step appears as it is spoken), sidecar captions (`.srt` and `.vtt` beside the MP4, nothing burned in), the
-technology chapter **5.1** generated from `../stack.json` (container view with technologies, one slide per technology with its rejected
-alternatives, the stack on one slide, the drill interlude) and a **Rejected** line on every challenge's fix slide.
-
-**109 of the 176 slides were written before reveal markers existed; their markers were placed automatically** (`dsl.META["automark"]`:
-the narration is cut at sentences and dealt to the reveal units by word overlap). Watch those slides and move a marker by hand where one
-lands badly. Not done in this pass: the C4 context moved to the end of chapter 1, a mechanism map in the theory chapter, extra sequences per
-requirement, component views. The previous sources are kept in `.v1-retrofit-2026-11-22/` until the author has watched this version.
+See `OUTLINE.md` § Canon check: push vs pull trade-off, celebrity tail arithmetic, calibrated threshold with hysteresis and zero
+backfill, active-only fan-out, 16-byte IDs vs 1 KB bodies, isolated post hydration cache, read-time delete/block/audience
+filtering, idempotent sorted sets, `(score, post_id)` cursor over a session snapshot, 80 ms ranking deadline with counted
+fallback, rate-limited shard-loss rebuild, and synthetic per-tier freshness probes are all covered; ML feature engineering,
+media upload/CDN (SD-11), notifications (SD-12) and like counters are dismissed aloud.

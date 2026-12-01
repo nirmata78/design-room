@@ -1,0 +1,51 @@
+{
+  "key": "recap",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:author",
+    "e:reader",
+    "e:graph",
+    "e:ranker",
+    "e:post",
+    "e:postsdb",
+    "e:events",
+    "e:fanout",
+    "e:timelines",
+    "e:pcache",
+    "e:feed"
+  ],
+  "edge_keys": [
+    "l:author-post",
+    "l:post-postsdb",
+    "l:post-events",
+    "l:post-pcache",
+    "l:fanout-events",
+    "l:fanout-graph",
+    "l:fanout-timelines",
+    "l:reader-feed",
+    "l:feed-timelines",
+    "l:feed-pcache",
+    "l:pcache-postsdb",
+    "l:feed-postsdb",
+    "l:feed-graph",
+    "l:feed-ranker"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:containers",
+  "full": false,
+  "source": "containers",
+  "overflow": [],
+  "renderer": "native"
+}

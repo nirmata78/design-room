@@ -2,39 +2,38 @@
 
 Post from a computer, after the YouTube video is public. The link is still pending: rerun with --youtube-url.
 
-**Post** (1321/3000; hook 102 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
+**Post** (1364/3000; hook 119 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
 
 ```text
-A seat looks like a row with a boolean. The hard part is the million people and the payment around it.
+50,000 stadium seats and 1,000,000 fans at 10:00:00 means 98% leave empty-handed. You are designing a rejection system.
 
-I've published a 104-minute reference solution for ticket booking under contention (fifty thousand seats, a million fans), at the Staff bar: theory, a three-version design, eight challenges, and the build cost, on 652 numbered slides.
+I've re-cut a 81-minute Staff-level reference solution for Ticket / Seat Booking Under Contention (SD-47) in the six-chapter C4 format: one C4 diagram evolving through six interviewer challenges across 117 slides.
 
-The idea that unlocks it: this is a rejection system. Only 2 % of fans can succeed, so the design converts a stampede into a stream: a waiting room that admits people at a rate the shop can serve, a seat with three states, and a claim that is one statement and not two.
+Every candidate draws a hold TTL. The round is decided on what happens at 4:50 when payment takes 15 seconds, the hold expires at 5:00, a second buyer claims the seat at 5:01, and the bank answers 'approved' at 5:05.
 
 What it goes into:
-→ Two fans on one seat, mechanically
-→ A hold that expires while the payment is still thinking, and why a timeout is not a decline
-→ A fair line, and what bots do to first-come
-→ How you would know it is broken when the dashboard is green
+→ Sorted FOR UPDATE NOWAIT + lazy expiry inside the WHERE clause (so a dead cron job never freezes seats)
+→ Fenced freeze to PAYMENT_PENDING before calling the PSP, and treating timeouts as UNKNOWN
+→ Pre-T0 ZADD NX lobby lottery + Little's-law AIMD admission dial + 1 s CDN-collapsed queue state
+→ Turning 50,000 seat rows into a 6.25 KB versioned bitmap with HTTP 304
 
 Best on a second pass: pause after each question and answer it first.
 
 ▶ [YouTube link: rerun publish_kit.py with --youtube-url]
 
-It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.
+Scripted walkthrough with synthetic voices, built from design-room, my open-source system design simulator.
 
-When a hold expires and the payment then succeeds, do you refund, or extend the hold? What does your product owner prefer?
+When your admission controller throttles rate R to zero during a PSP brownout, every CPU dashboard turns green—what pages you?
 
 #SystemDesign #SoftwareEngineering #DistributedSystems
 ```
 
-**First comment** (279/1250):
+**First comment** (275/1250):
 
 ```text
-Written reference design, chapter by chapter: https://github.com/nirmata78/design-room/blob/main/solutions/SD-47-ticket-booking/SD-47_Ticket_Booking_Reference_Design.md
+Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-47-ticket-booking/SD-47_Ticket_Booking_Reference_Design.md
 
 Run this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room
 ```
 
-**Media: attach the reference design.** In the post composer, More (+) → Add a document → `../../SD-47_Ticket_Booking_Reference_Design.pdf` (67 pages, 2.2 MB; limit 300 pages, 100 MB).
-Document title, shown on the viewer: **Ticket booking under contention: a Staff-level reference design**. A post carries one attachment, so the video stays a link in the text, and the document is what shows in the feed.
+**Media.** The full video is too long to upload natively (about 15 minutes at most, from a computer), so it goes by link, and its preview shows the thumbnail.

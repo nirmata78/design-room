@@ -1,0 +1,34 @@
+[
+  [
+    "e:player"
+  ],
+  [
+    "e:col",
+    "l:player-col"
+  ],
+  [
+    "e:log",
+    "l:col-log"
+  ],
+  [
+    "e:win",
+    "l:win-log"
+  ],
+  [
+    "e:cat",
+    "l:win-cat"
+  ],
+  [
+    "e:cache",
+    "l:win-cache"
+  ],
+  [
+    "e:api",
+    "l:api-cache",
+    "l:api-cat"
+  ],
+  [
+    "e:viewer",
+    "l:viewer-api"
+  ]
+]

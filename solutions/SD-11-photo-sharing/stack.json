@@ -1,0 +1,227 @@
+{
+  "_doc": "Single source for SD-11's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py (tech cards in chapter 4, the matrix in chapter 6). Container technologies on the C4 boxes live in workspace.dsl. Text is Markdown-lite: `code` and **bold** only. Prices are illustrative.",
+  "stack": [
+    {
+      "id": "api",
+      "heading": "Photo API: a stateless Go service that never touches a byte",
+      "kicker": "Technology · photo API",
+      "title": "A photo API that signs, records and decides, and never proxies bytes",
+      "pick": "Go on Kubernetes, stateless, behind a layer-7 load balancer",
+      "why": "Its requests are small facts. Carrying bytes would make it a 10 GB/s, 42,000-connection tier for nothing.",
+      "how": "It signs a resumable URL locally, scoped to one object, image types, at most 50 MB, valid 24 hours. Finalize checks the object's size and hash, then commits the photo and an outbox row in one transaction on the owner's shard.",
+      "detail": "Signing is an HMAC over the method, the object key (`incoming/{session}`), the content type, the size range and the expiry, so the store can check it without asking us. Every write carries an idempotency key. The API owns the metadata: workers report sizes through it, so only one service writes rows and events. Read endpoints return URL templates with the photo's token, never the bytes.",
+      "rejected": [
+        [
+          "Proxy uploads through the API",
+          "42,000 slow connections and 10 GB/s at peak through servers that only need a fact."
+        ],
+        [
+          "Multipart form POST to a web tier",
+          "The same bytes through our tier, and no resume offset when a mobile link drops."
+        ]
+      ],
+      "summary": [
+        "Photo API",
+        "Go, stateless, signs locally",
+        "proxying the upload",
+        "bytes never touch our servers"
+      ],
+      "course": "building-blocks course, part 11 §11.10 (idempotent writes) and §11.13 (resumable upload)",
+      "parts": "11 §11.10, §11.13"
+    },
+    {
+      "id": "blob",
+      "heading": "Object store: GCS, by storage class",
+      "kicker": "Technology · object store",
+      "title": "Object storage: erasure-coded, eleven nines, priced by class",
+      "pick": "Google Cloud Storage (Amazon's is an equal), one bucket per region",
+      "why": "It takes a resumable upload straight from the phone, keeps it at eleven nines, and moves bytes between price classes by rule.",
+      "how": "Erasure-coded across zones, about 1.5 times the bytes on disk. Uploads land under an incoming prefix; originals and sizes live under the photo ID. Lifecycle rules move and delete by prefix and age.",
+      "detail": "Keys: `incoming/{session}` for uploads, `o/{photo_id}` for the original, `p/{id}/{token}/{size}.{fmt}` for sizes. Finalize copies the upload to `o/{photo_id}` inside the store (a server-side copy, not bytes through us). A rule deletes `incoming/` objects after seven days, so an abandoned upload cleans itself up. Keys start with the photo ID, whose high bits are a timestamp and a shard, so writes spread over the key space rather than piling onto one prefix.",
+      "rejected": [
+        [
+          "A database blob column",
+          "A 3 MB row on every replica, petabyte backups, and the database's IOPS spent on bytes."
+        ],
+        [
+          "Our own blob store",
+          "The right call at exabytes with a disk fleet and a team; not at 128 PB a year."
+        ]
+      ],
+      "summary": [
+        "Object store",
+        "GCS, classes by age",
+        "blob column, own store",
+        "eleven nines; a rule moves bytes"
+      ],
+      "course": "building-blocks course, part 7 §7.10–7.12 (blob layout, erasure coding, integrity)",
+      "parts": "7 §7.10–7.12"
+    },
+    {
+      "id": "meta",
+      "heading": "Metadata store: sharded PostgreSQL, by owner",
+      "kicker": "Technology · metadata store",
+      "title": "PostgreSQL, sharded by owner: a profile is one shard, a photo ID names its shard",
+      "pick": "PostgreSQL, 4,096 logical shards on 64 primaries, two replicas each",
+      "why": "A unique key for the session and one transaction for a row and its outbox row; sharding by owner keeps both on one machine.",
+      "how": "A photo ID is 64 bits: milliseconds, the 12-bit logical shard, a 10-bit sequence. Any service routes by the ID alone, and a user's photos sort newest first.",
+      "detail": "36 TB of rows a year, about 9 GB per logical shard per year; logical shards move between primaries without changing an ID. Writes are 3,500 a second at peak, trivial. Reads are profile grids and single photos; the feed keeps its own copy from the events, so no metadata read happens per image view. Spanner is an honest equal on Google Cloud: global and transactional, at a higher price per row than this needs.",
+      "rejected": [
+        [
+          "Cassandra",
+          "No unique constraint for the session key, and no transaction for a row with its outbox row."
+        ],
+        [
+          "One PostgreSQL primary",
+          "36 TB a year: past one machine's disk and vacuum within two years."
+        ]
+      ],
+      "summary": [
+        "Metadata store",
+        "PostgreSQL, sharded by owner",
+        "Cassandra, one primary",
+        "unique key + outbox in one transaction"
+      ],
+      "course": "building-blocks course, part 6 §6.1 and §6.11 (partitioning, ID schemes)",
+      "parts": "6 §6.1, §6.11"
+    },
+    {
+      "id": "queue",
+      "heading": "Media events: Kafka, two lanes",
+      "kicker": "Technology · media events",
+      "title": "Kafka: photo events keyed by photo ID, in two lanes",
+      "pick": "Kafka: `media.fast`, `media.bulk`, `media.events`; RF 3",
+      "why": "Several consumers read the same facts, a replay rebuilds any of them, and one photo's events stay in order.",
+      "how": "The outbox relay publishes uploaded, published and deleted events. Workers read a fast lane and a bulk lane; a failed job moves to a retry topic, so it never blocks its partition.",
+      "detail": "Seven days of retention. The workers' consumer group scales to the partition count (256 per lane). Lag is measured as the age of the oldest unprocessed message, per lane, because that is what a user waits for. Pub/Sub is an honest equal on Google Cloud, with per-message acks and dead letters built in; Kafka was kept for replay by every consumer and ordering per photo.",
+      "rejected": [
+        [
+          "Object-store notifications alone",
+          "They fire on the byte write, before the row exists, and once per retried PUT."
+        ],
+        [
+          "Google Pub/Sub",
+          "An honest equal; rejected for replay across consumers and order per photo."
+        ]
+      ],
+      "summary": [
+        "Media events",
+        "Kafka, two lanes",
+        "store notifications, Pub/Sub (equal)",
+        "facts once, replayable, ordered per photo"
+      ],
+      "course": "building-blocks course, part 10 §10.1, §10.7 and §10.9 (queue against log, dead letters, priority delivery)",
+      "parts": "10 §10.1, §10.7, §10.9"
+    },
+    {
+      "id": "proc",
+      "heading": "Image workers: libvips, scaled on the age of the backlog",
+      "kicker": "Technology · image workers",
+      "title": "libvips workers: one decode, four sizes, the location stripped",
+      "pick": "Go workers with libvips, on Kubernetes, scaled on the age of the oldest job",
+      "why": "libvips streams tiles and shrinks on load: four WebP sizes from a 12-megapixel JPEG in about 0.6 CPU-seconds.",
+      "how": "Fast lane: one decode, four WebP sizes, reported ready. Bulk lane: AVIF copies of the two big sizes, about 2 CPU-seconds, about 30 % smaller. Location data is stripped before anything is written.",
+      "detail": "EXIF is read for orientation, then stripped, GPS first: a photo must not publish where someone lives. The header is checked before decoding: more than 100 megapixels, or a pixel count the file size cannot explain, is refused. Output keys are deterministic, so a redelivered job overwrites the same objects. A perceptual hash of each size is stored for the prober.",
+      "rejected": [
+        [
+          "ImageMagick",
+          "Decodes the whole image into memory: a 48-megapixel photo is ~190 MB a job."
+        ],
+        [
+          "Resizing on the phone",
+          "Untrusted output, and every new size or format needs every app updated."
+        ]
+      ],
+      "summary": [
+        "Image workers",
+        "libvips, two lanes",
+        "ImageMagick, on-device",
+        "0.6 CPU-s for four sizes; streams, low memory"
+      ],
+      "course": "building-blocks course, part 13 §13.6 (graceful degradation) and §13.13 (capacity and autoscaling)",
+      "parts": "13 §13.6, §13.13"
+    },
+    {
+      "id": "cdn",
+      "heading": "CDN: immutable URLs, one cache key per size",
+      "kicker": "Technology · CDN",
+      "title": "A CDN with immutable URLs: 95 % of views never reach us",
+      "pick": "Two commercial CDNs behind one hostname, with a tiered origin shield",
+      "why": "Only an edge serves 2.8 Tbps worldwide within 200 ms to first byte, and a hit costs a tenth of an origin read.",
+      "how": "The URL names the photo, a random token, the size and the format, so it is cached as immutable for a year. Each size carries its photo's surrogate key: one call purges them all. Target: 95 % hits.",
+      "detail": "Headers: `Cache-Control: public, max-age=31536000, immutable` and `Surrogate-Key: photo-{id}`. Format is chosen by the client from what it can decode, inside the URL, never by `Vary: Accept`, which splits the cache. A tiered shield means a miss at one of hundreds of points of presence asks a regional tier first, so the origin sees roughly one request per size per region. Two vendors split traffic by weight; either can take all of it.",
+      "rejected": [
+        [
+          "A public bucket, no CDN",
+          "Every view is an origin read at storage egress prices, and far from the viewer."
+        ],
+        [
+          "Our own edge",
+          "Worth it past tens of Tbps with peering teams; at 3 Tbps, buy from two vendors."
+        ]
+      ],
+      "summary": [
+        "CDN",
+        "two vendors, immutable URLs",
+        "public bucket, own edge",
+        "95 % hits; a purge key per photo"
+      ],
+      "course": "building-blocks course, part 9 §9.2 and §9.9 (hit-ratio maths, multi-tier caching)",
+      "parts": "9 §9.2, §9.9"
+    },
+    {
+      "id": "origin",
+      "heading": "Image origin: the CDN's only way in",
+      "kicker": "Technology · image origin",
+      "title": "An origin that checks, resolves, and makes a missing size",
+      "pick": "A Go service with libvips, behind the CDN's shield, in every region",
+      "why": "A miss must be able to refuse a deleted photo, and to answer with a size that does not exist yet.",
+      "how": "It verifies the URL's token, checks the photo's status (cached 30 s), then reads the size or makes it from the 1080. A tombstone gets 410 Gone.",
+      "detail": "Only the CDN's shield can reach it (mutual TLS); the bucket is private. Concurrent misses for the same size are collapsed, so one resize runs and the others wait for it. On-demand resizing is capped per region; past the cap it serves the nearest bigger size, which the client scales. The purger is part of it: it consumes `photo.deleted` and calls both CDNs' purge APIs until each confirms.",
+      "rejected": [
+        [
+          "The CDN vendor's image transformation",
+          "Priced per transformation at 100 B views a day, and it cannot check our tombstones."
+        ],
+        [
+          "An edge function on every request",
+          "Runs on hits as well as misses: we only need code on the 5 %."
+        ]
+      ],
+      "summary": [
+        "Image origin",
+        "Go + libvips, behind the shield",
+        "vendor transforms, edge functions",
+        "says no to a tombstone; makes a missing size"
+      ],
+      "course": "building-blocks course, part 9 §9.5 and §9.7 (invalidation, stampede control)",
+      "parts": "9 §9.5, §9.7"
+    }
+  ],
+  "challenges": {
+    "1": [
+      "Resizing in the upload request",
+      "the API would need the bytes it was designed never to see, and every post would wait on a resize."
+    ],
+    "2": [
+      "Deduplicating by content hash",
+      "two posts of one picture are two photos by intent, and a hash match tells a stranger who has that image."
+    ],
+    "3": [
+      "Autoscaling the workers on CPU",
+      "a fleet at its cap shows flat CPU while the backlog grows; scale on the age of the oldest job."
+    ],
+    "4": [
+      "Deleting originals once the sizes exist",
+      "no new format or size can ever be made, and the user's own copy is gone: that breaks never-lose-a-photo."
+    ],
+    "5": [
+      "Short CDN TTLs for every photo",
+      "a one-hour TTL turns 95 % hits into misses for the long tail; a purge and an origin that refuses get there in minutes."
+    ],
+    "6": [
+      "Server dashboards: errors, latency, CPU",
+      "a corrupt WebP is a 200 in 30 ms; only the device knows it did not render."
+    ]
+  }
+}

@@ -1,328 +1,227 @@
 {
-  "_doc": "Single source for SD-08's technology choices. Read by video/src/stack.py, which feeds the 5.1 technology slides (video/src/ch5_1.py), the stack table, the drill interlude, the fix-slide 'Rejected' lines and the C4 technology labels (video/diagrams.py), and rewrites the marked regions of the booklet (Technologies, one level down) and OUTLINE.md. Edit here, then run video/src/stack.py sync (build-video.sh does it). A drill is [probe, the answer for the booklet, the short form for the slide]. `how` is spoken, so it carries no code; code goes in `detail`. Text is Markdown-lite: `code` and **bold** only.",
-  "c4": {
-    "ps": [
-      "Post service",
-      "Go, stateless",
-      "Post and outbox in one transaction."
-    ],
-    "db": [
-      "Posts DB",
-      "PostgreSQL + Cassandra",
-      "Posts by ID; author index."
-    ],
-    "lg": [
-      "Event log",
-      "Kafka",
-      "Partitioned by author."
-    ],
-    "fo": [
-      "Fan-out workers",
-      "Kafka consumers, Go",
-      "Tiered; idempotent inserts."
-    ],
-    "tl": [
-      "Timeline cache",
-      "Redis Cluster",
-      "Sorted set per viewer."
-    ],
-    "cc": [
-      "Celebrity posts",
-      "Redis, replicated",
-      "Last 100 IDs per author."
-    ],
-    "pc": [
-      "Post cache",
-      "Memcached",
-      "Immutable posts by ID."
-    ],
-    "fs": [
-      "Feed service",
-      "Go, gRPC, stateless",
-      "Merge, filter, rank under a deadline, hydrate."
-    ],
-    "rk": [
-      "Ranking",
-      "Another team's gRPC",
-      "80 ms deadline."
-    ],
-    "gr": [
-      "Social graph",
-      "Another team's service",
-      "Followers, blocks; cached."
-    ]
-  },
+  "_doc": "Single source for SD-08's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py (tech cards in chapter 4, the matrix in chapter 6). Container technologies on the C4 boxes live in workspace.dsl. Text is Markdown-lite: `code` and **bold** only.",
   "stack": [
     {
-      "id": "posts-db",
-      "heading": "Posts DB: PostgreSQL by post ID, Cassandra for the author index",
+      "id": "post",
+      "heading": "Post service: stateless Go with an idempotency key and an outbox",
+      "kicker": "Technology · post service",
+      "title": "A stateless write tier that commits the post and its outbox row together",
+      "pick": "Go on Kubernetes, stateless, behind a layer-7 load balancer",
+      "why": "Publishing must acknowledge in tens of milliseconds without waiting on fan-out, and a client retry must never create a duplicate post or lose the fan-out event.",
+      "how": "It mints a 64-bit time-ordered post ID, checks the client's idempotency key, and commits the post row and an outbox row in one transaction on the post's shard, then writes the author-index entry.",
+      "detail": "The 64-bit post ID packs milliseconds in the high 42 bits, the logical shard ID in the next 12 bits, and a sequence in the low 10 bits, so timelines and indexes sort by ID alone. A change-data-capture relay tails the outbox table and publishes `PostCreated` and `PostDeleted` to Kafka at least once. Media bytes never touch this service: clients upload images through SD-11 and pass only `media_ids`.",
+      "rejected": [
+        [
+          "Synchronous fan-out inside the POST request",
+          "Even 200 followers across Redis shards adds tail latency and partial-failure handling to every post; a celebrity post would time out forever."
+        ],
+        [
+          "Publishing to Kafka directly after the database commit",
+          "The classic dual-write bug: a process crash between the SQL commit and the Kafka produce leaves a stored post that no follower ever receives."
+        ]
+      ],
+      "summary": [
+        "Post service",
+        "Go, stateless, outbox",
+        "sync fan-out, dual write",
+        "fast ack; post + event atomic"
+      ],
+      "course": "building-blocks course, part 11 §11.10 (idempotent writes) and part 10 §10.4 (transactional outbox)",
+      "parts": "10 §10.4, 11 §11.10"
+    },
+    {
+      "id": "postsdb",
+      "heading": "Posts store: sharded PostgreSQL by post ID, Cassandra for the author index",
       "kicker": "Technology · posts store",
-      "title": "PostgreSQL by post ID; the author index in Cassandra",
-      "pick": "PostgreSQL 16, sharded by post ID; Cassandra for the author index",
-      "why": "Written once, read by ID, never lost: one transaction for post plus outbox. The author index is a newest-first range per author, which Cassandra does natively.",
-      "how": "Each shard is a PostgreSQL primary with a synchronous standby in another zone; the post row and an outbox row go in one transaction. The author index is a Cassandra table keyed by author, newest first.",
-      "detail": "The author index's clustering key is the time, newest first, so one author's recent posts are a single partition read. Post IDs are time-ordered 64-bit IDs, so a shard's recent posts sit together. The outbox table has `(post_id, payload, published_at)`; the relay marks rows published.",
+      "title": "Sharded PostgreSQL for post + outbox; Cassandra for author ranges",
+      "pick": "PostgreSQL 16 sharded by post ID; Cassandra for the author index",
+      "why": "A post commits with its outbox row in one ACID transaction; the author index serves newest-first range scans for pulls and rebuilds.",
+      "how": "Each PostgreSQL shard holds `post` and `outbox` with a sync standby. Cassandra partitions `author_index` by `author_id`, clustered newest first.",
+      "detail": "At 1.5 B posts/month (~18 TB/year), 64 PostgreSQL primaries hold 4,096 logical shards. In Cassandra, reading an author's last 100 post IDs for a celebrity merge or 48-hour catch-up is one partition slice scan in under 5 ms.",
       "rejected": [
         [
-          "One PostgreSQL primary",
-          "Fine at MVP scale. At 600 posts a second plus the reads of 90,000 feed opens, it is one failure domain and one vacuum problem."
+          "One unsharded PostgreSQL primary",
+          "18 TB/year of posts plus rebuild reads exceed one primary's storage, vacuum and failure domain."
         ],
         [
-          "DynamoDB for everything",
-          "Good at both access paths, but the post-and-outbox transaction becomes a transactional write across items and tables, and we lose the plain SQL for moderation queries."
-        ],
-        [
-          "Cassandra for posts too",
-          "Leaderless writes suit the index. For the post of record, no multi-row transaction with the outbox means the dual-write bug returns."
+          "Cassandra for the primary post table too",
+          "Lacks multi-table ACID transactions for `post` + `outbox` and unique client idempotency keys."
         ]
       ],
       "summary": [
-        "Posts DB",
-        "PostgreSQL; Cassandra index",
-        "One primary; DynamoDB",
-        "Post plus outbox in one transaction"
+        "Posts store",
+        "sharded PostgreSQL + Cassandra",
+        "one primary, Cassandra alone",
+        "ACID outbox + fast author range scan"
       ],
-      "course": "theory/03 (partitioning and storage) and theory/04 (replication)",
-      "parts": "03, 04",
-      "drill": [
-        "A post is created and the post service crashes right after the commit. Does the post reach its followers?",
-        "Yes. The outbox row committed with the post, so the relay publishes it when the service or the relay restarts. The trap is a second call to fan-out after the commit, which is a dual write.",
-        "the outbox row committed in the same transaction; the relay publishes it later"
-      ]
+      "course": "building-blocks course, part 6 §6.1 (sharding and IDs) and part 7 §7.4 (LSM wide-column indexes)",
+      "parts": "6 §6.1, 7 §7.4"
     },
     {
-      "id": "event-log",
-      "heading": "Event log: Kafka, partitioned by author",
-      "kicker": "Technology · event log",
-      "title": "Kafka, partitioned by author, fed by a change-data-capture relay",
-      "pick": "Kafka, 64 partitions keyed by author, replication factor three",
-      "why": "A replayable log that absorbs bursts and serves many consumers. Keying by author keeps one author's posts in order, and a rebuild is a replay.",
-      "how": "A relay reads the outbox through change data capture and publishes PostCreated, keyed by author. Three brokers across zones, replication factor three, producers wait for all in-sync replicas. Fan-out workers form one consumer group; a second group, for search or notifications, reads the same events without touching the first.",
-      "detail": "Retention is seven days, so a rebuilt consumer replays instead of asking the posts store. Partition count is sized for the fan-out workers, not for the 600 posts a second.",
+      "id": "events",
+      "heading": "Post events: Kafka, keyed by author, in two priority lanes",
+      "kicker": "Technology · post events",
+      "title": "A replayable log keyed by author ID, split into fast and general lanes",
+      "pick": "Kafka: `feed.fast` and `feed.general`, 128 partitions each, keyed by author, RF 3",
+      "why": "It decouples post latency from fan-out amplification, keeps each author's posts ordered, absorbs 10× bursts on New Year's Eve, and lets a crashed or new consumer replay from an offset.",
+      "how": "The outbox relay publishes `PostCreated` keyed by `author_id` with the author's follower count. Fan-out workers consume `feed.fast` (close ties and celebrity list updates) ahead of `feed.general` (ordinary followers).",
+      "detail": "Three brokers per zone with replication factor three and `acks=all`, retained for seven days. Keying by `author_id` guarantees that an author's post and rapid delete land on the same partition in order. Partition count is sized for the parallel fan-out worker pool (60,000 Redis pipeline inserts/s), not for the 1,700 incoming posts/s.",
       "rejected": [
         [
-          "RabbitMQ",
-          "A queue: once acknowledged, a message is gone. A rebuilt consumer cannot replay, and a second consumer needs its own queue."
+          "RabbitMQ or an AMQP work queue",
+          "Once acknowledged, a message is deleted: a secondary consumer (search, notifications, chronological catch-up) or a replay after a bug cannot re-read history."
         ],
         [
-          "The post service calling fan-out directly",
-          "The dual write: a crash between the two loses the fan-out or fans out a post that rolled back. No replay either."
-        ],
-        [
-          "Pub-Sub or Kinesis",
-          "Honest equals if we are on that cloud. Buy, not build, and the same design."
+          "One FIFO topic for all followers",
+          "During a 10× holiday burst, low-tie fan-out queues ahead of close friends and celebrity updates, breaking the 5-second freshness target."
         ]
       ],
       "summary": [
-        "Event log",
-        "Kafka, keyed by author",
-        "RabbitMQ; direct call",
-        "Replayable; ordered per author"
+        "Post events",
+        "Kafka, two lanes by author",
+        "RabbitMQ, one FIFO queue",
+        "replayable, ordered, close ties first"
       ],
-      "course": "theory/06 (messaging and streams)",
-      "parts": "06",
-      "drill": [
-        "Fan-out was down for two hours. How does it catch up, and does a reader see posts out of order?",
-        "The consumer group resumes from its committed offset and works through the backlog at its own pace. Inserts are idempotent and ordered by post ID in the sorted set, so a late insert lands in the right place. Readers see fresh posts late, not out of order.",
-        "resume from the offset; idempotent inserts sort by post ID"
-      ]
+      "course": "building-blocks course, part 10 §10.1 (logs vs queues) and §10.9 (priority lanes)",
+      "parts": "10 §10.1, §10.9"
     },
     {
-      "id": "timeline-cache",
-      "heading": "Timeline cache: Redis Cluster sorted sets",
-      "kicker": "Technology · timelines",
-      "title": "Redis Cluster: a sorted set of 500 post IDs per viewer",
-      "pick": "Redis Cluster, a sorted set per viewer, partitioned by viewer",
-      "why": "A feed open is one range read. A sorted set gives idempotent inserts, ordering by time and cheap trimming, and losing one is a latency problem, not data loss.",
-      "how": "Each viewer has a sorted set of their 500 newest post IDs, scored by time. The fan-out worker pipelines inserts and trims to 500; one replica per shard. A viewer away for a week has no timeline until they return.",
-      "detail": "About 500 million daily active viewers at 500 IDs of 8 bytes each is a few terabytes across the cluster. `ZADD timeline:{viewer} score post_id`, then `ZREMRANGEBYRANK` to keep 500. Only active users hold a timeline; a returning user is rebuilt by pull.",
+      "id": "timelines",
+      "heading": "Timeline cache: Redis Cluster sorted sets of post IDs",
+      "kicker": "Technology · timeline cache",
+      "title": "Redis sorted sets: 500 IDs per active viewer, 100 per celebrity",
+      "pick": "Redis Cluster, partitioned by viewer ID, one replica per shard",
+      "why": "A feed open fetches 500 candidates in < 5 ms. Sorted sets give idempotent inserts by post ID, timestamp order, and trimming in 12 TB RAM.",
+      "how": "Each active viewer holds `tl:{viewer_id}` (≤ 500 packed 16-byte IDs, 30-day TTL). Each celebrity holds replicated `celeb:{author_id}` (last 100 IDs).",
+      "detail": "Workers pipeline `ZADD` and `ZREMRANGEBYRANK 0 -501`. Unique members make re-delivered Kafka events a no-op. Storing 16-byte IDs instead of 1 KB bodies shrinks RAM 60× (4 TB vs 250 TB). Inactive viewers age out at 30 days and rebuild on return.",
       "rejected": [
         [
-          "A relational table per viewer",
-          "60,000 inserts a second into an indexed table is write amplification we do not need for something we can rebuild."
+          "Storing full post bodies in the timeline",
+          "500 M × 500 × 1 KB = 250 TB of RAM, and every edit or delete would rewrite millions of copies."
         ],
         [
-          "A Cassandra row per viewer",
-          "Durable, but every feed open becomes a disk read. Fine as a cold tier, wrong for the hot path."
-        ],
-        [
-          "Memcached",
-          "No sorted structure: every insert becomes a read-modify-write of a whole list, which races under concurrent fan-out."
+          "Memcached lists per viewer",
+          "No server-side sorted set: every insert needs a client `GET`, sort, trim and `CAS` loop that contends."
         ]
       ],
       "summary": [
-        "Timelines",
-        "Redis sorted sets",
-        "SQL table; Cassandra row",
-        "Idempotent insert; one read"
+        "Timeline cache",
+        "Redis Cluster sorted sets",
+        "post bodies, Memcached, disk",
+        "4 TB vs 250 TB; idempotent ZADD"
       ],
-      "course": "theory/05 (caching) and theory/03 (partitioning)",
-      "parts": "05, 03",
-      "drill": [
-        "A Redis shard holding two million timelines is lost. What does a reader see, and how do they come back?",
-        "A replica is promoted, and timelines written in the last seconds may be missing. Readers whose timeline is gone are rebuilt by pull from followees, rate limited, so the posts store is not flattened.",
-        "promote a replica; rebuild the missing timelines by pull, rate limited"
-      ]
+      "course": "building-blocks course, part 9 §9.1 (in-memory data structures) and §9.6 (bounded materialised views)",
+      "parts": "9 §9.1, §9.6"
     },
     {
-      "id": "post-cache",
-      "heading": "Post cache: Memcached by post ID",
+      "id": "fanout",
+      "heading": "Fan-out workers: tiered Go consumers scaled on lane lag",
+      "kicker": "Technology · fan-out workers",
+      "title": "Stateless Go workers that route by author tier and skip inactive followers",
+      "pick": "Go consumer groups on Kubernetes, autoscaled on oldest-message age per lane",
+      "why": "Fan-out is the write-amplification engine (60,000 inserts/s). Tiered routing prevents celebrity stalls, active-only filtering halves Redis writes, and committing the offset last guarantees no missed fan-out.",
+      "how": "On `PostCreated`, the tier router checks the author's tier: push (<10 k followers, active in 30 days), mid (10 k–100 k, active in 1 day), or pull (>100 k, one write to `celeb:{author}`). It pages followers 1,000 at a time, pipelines Redis `ZADD`s, and commits the Kafka offset last.",
+      "detail": "Tier transitions use hysteresis (promote to pull at 100,000 followers, demote to mid only below 50,000) so accounts near the boundary never flap. Crossing requires zero backfill because the read-time celebrity merge covers recent posts. For power readers following >50 celebrities, a periodic background worker pre-merges their celebrity lists into their timeline.",
+      "rejected": [
+        [
+          "Fanning out to every follower of every author",
+          "One 110 M-follower post generates 110 M inserts — 15 minutes of fleet capacity — blocking close-friend posts behind it."
+        ],
+        [
+          "A heavy stateful stream processor (Flink or Spark)",
+          "Fan-out is a stateless loop of graph paging and Redis pipelines; a JVM stream cluster adds checkpoint overhead for state that already lives in Redis."
+        ]
+      ],
+      "summary": [
+        "Fan-out workers",
+        "Go consumers, 3 tiers",
+        "push all, stateful Flink",
+        "hysteresis; skips inactive half"
+      ],
+      "course": "building-blocks course, part 10 §10.7 (at-least-once + idempotent sinks) and part 13 §13.13 (lag-based scaling)",
+      "parts": "10 §10.7, 13 §13.13"
+    },
+    {
+      "id": "pcache",
+      "heading": "Post cache: an isolated Memcached pool with tombstones",
       "kicker": "Technology · post cache",
-      "title": "Memcached: immutable posts by ID, a separate pool",
-      "pick": "Memcached, a separate pool from the timelines",
-      "why": "Posts change rarely and are read by ID in batches of 50, so a plain key-value cache with multi-get is enough. A separate pool means a post-cache problem cannot evict timelines.",
-      "how": "A feed open ends in one multi-get of fifty post IDs. A miss reads the posts store and fills the cache with a lifetime of a day and jitter. An edit or a delete does not rewrite the cache; a delete is filtered on read.",
-      "detail": "Keys are `post:{id}`. The hot set is the last two days of posts, a few hundred gigabytes across the pool.",
+      "title": "Isolated Memcached pool for post bodies and status tombstones",
+      "pick": "Memcached cluster, consistent-hashed by `post_id`, plus a 1-hour `removed:recent` set",
+      "why": "Hydrating 50 posts on 90,000 opens/s is 4.5 M reads/s. An isolated Memcached pool serves 50-key multi-gets in ~20 ms without evicting timelines.",
+      "how": "The feed service hydrates 50 IDs in one multi-get (5-min TTL on SQL miss). Deletes invalidate `post:{id}` and add to `removed:recent` (1 h).",
+      "detail": "The hot 48-hour post working set is ~100 GB (> 99 % hit rate). A tiny 5,000-entry in-process cache (5-s TTL) in the feed service absorbs viral single-post hot keys.",
       "rejected": [
         [
-          "Hydrating from the posts store directly",
-          "Fifty point reads per feed open at 90,000 opens a second is 4.5 million reads a second on the primary store."
+          "Hydrating 50 posts per open directly from PostgreSQL",
+          "90,000 opens/s × 50 posts is 4.5 million point reads a second on the primary relational shards."
         ],
         [
-          "The same Redis cluster as the timelines",
-          "One eviction policy and one failure domain for two different jobs. A post-cache stampede would take timelines with it."
+          "Sharing the same Redis cluster as the viewer timelines",
+          "One failure domain and one eviction pool: a burst of cold post hydrations would evict precomputed viewer timelines."
         ]
       ],
       "summary": [
         "Post cache",
-        "Memcached, own pool",
-        "Direct reads; shared Redis",
-        "Multi-get; isolated"
+        "Memcached, isolated pool",
+        "direct SQL, shared Redis",
+        "4.5 M reads/s; one place to delete"
       ],
-      "course": "theory/05 (caching)",
-      "parts": "05",
-      "drill": [
-        "One post goes viral and every reader's feed contains it. What happens to the one cache key holding it?",
-        "It becomes a hot key: one node answers every hydrate for that post. A small in-process cache on the feed service for the hottest few thousand posts, with a short lifetime, takes the load before it reaches the node.",
-        "an in-process cache for the hottest posts in front of the key"
-      ]
+      "course": "building-blocks course, part 9 §9.2 (cache isolation) and §9.5 (invalidation and tombstones)",
+      "parts": "9 §9.2, §9.5"
     },
     {
-      "id": "fan-out",
-      "heading": "Fan-out workers: Kafka consumers in Go",
-      "kicker": "Technology · fan-out",
-      "title": "Go consumers on Kubernetes: tiered and idempotent",
-      "pick": "Go workers on Kubernetes, scaled on lag",
-      "why": "Fan-out is the 120,000 inserts a second. Idempotent inserts make a retry harmless, and scaling on consumer lag keeps a burst from becoming a delay.",
-      "how": "Workers read PostCreated and check the author's tier. Ordinary: page through followers and insert the post ID into each active follower's timeline. Celebrity: one entry in the celebrity list. The autoscaler follows consumer lag.",
-      "detail": "The worker inserts in pipelines, a page of followers at a time. The insert is a sorted-set add keyed by post ID, so a redelivered event writes the same member. Tier is decided from the follower count with a margin, to stop flapping.",
-      "rejected": [
-        [
-          "Push to every follower, always",
-          "A 100-million-follower post is 100 million inserts: minutes of backlog behind it for everyone else."
-        ],
-        [
-          "Pull for everyone",
-          "Every feed open reads 200 followees' recent posts: 90,000 opens a second times 200 merges."
-        ],
-        [
-          "Spark or Flink for the fan-out",
-          "A stream engine adds state and a cluster for a loop that reads an event and writes pipelines."
-        ]
-      ],
-      "summary": [
-        "Fan-out",
-        "Go consumers, tiered",
-        "Push all; pull all",
-        "Celebrities pulled"
-      ],
-      "course": "theory/06 (messaging) and theory/07 (correctness under failure)",
-      "parts": "06, 07"
-    },
-    {
-      "id": "feed-service",
-      "heading": "Feed service: stateless Go behind gRPC",
+      "id": "feed",
+      "heading": "Feed service: stateless Go with deadlines, singleflight rebuilds and probes",
       "kicker": "Technology · feed service",
-      "title": "A stateless feed service with a deadline on every hop",
-      "pick": "Go services on Kubernetes, gRPC inside, a deadline propagated",
-      "why": "The feed open has a 200 millisecond p99 across five dependencies. A deadline passed down every call and a fallback at each hop is how it stays inside the budget.",
-      "how": "The service reads the timeline, reads the celebrity lists of the authors the viewer follows, merges, filters blocked and deleted posts, asks ranking, and hydrates fifty posts. Each downstream call gets what is left of a 200 millisecond budget. If ranking misses its deadline the page is served in time order.",
-      "detail": "Cursor, never an offset: it carries the last score and post ID. Pods scale on feed opens per second.",
+      "title": "Stateless Go read tier: 80 ms ranking cap and 500/s rebuild limit",
+      "pick": "Go on Kubernetes, gRPC internally, per-stage deadlines and token-bucket rebuild control",
+      "why": "The 200 ms p99 read budget spans five dependencies; every hop needs a hard deadline and fallback so no dependency causes a feed outage.",
+      "how": "Fetches `tl:{viewer}` + `celeb:{author}`, filters blocks, calls `Rank` (80 ms cap), slices 50 IDs on `sess:{viewer}`, and multi-gets `pcache`.",
+      "detail": "On a timeline miss, `singleflight` coalesces opens per user behind a 500/s global rebuild token bucket; excess opens serve celebrities + top 20 close ties immediately. Built-in canary probes measure `post-to-visible` per tier.",
       "rejected": [
         [
-          "A monolith with the post service",
-          "A slow ranker or a flood of posts would take the read path down with it. Different scaling, different failure domains."
+          "Pre-ranking timelines in the background on every post",
+          "Scores depend on live viewer context, and scoring 500 M timelines continuously wastes ML compute."
         ],
         [
-          "Computing the ranked feed in the background",
-          "Fresh for nobody: the ranker's score depends on the second the viewer opens the app."
+          "Offset pagination (`?offset=50`) and unthrottled rebuilds",
+          "Offsets duplicate/skip posts on new arrivals, and unthrottled shard loss hits Cassandra with 340k reads/s."
         ]
       ],
       "summary": [
         "Feed service",
-        "Go, gRPC, deadlines",
-        "Monolith",
-        "Degrade, do not fail"
+        "Go, gRPC, 80 ms deadline",
+        "background ranking, offsets",
+        "degrades on slow ranker or shard loss"
       ],
-      "course": "theory/08 (reliability and operations)",
-      "parts": "08",
-      "drill": [
-        "Ranking now takes 300 milliseconds. What does the viewer get?",
-        "The feed service's deadline fires at 80 milliseconds for ranking, and it serves the merged timeline in time order. The page is slightly worse and on time.",
-        "the ranking deadline fires; serve time order"
-      ]
-    },
-    {
-      "id": "graph-ranking",
-      "heading": "The graph and ranking: other teams' services",
-      "kicker": "Technology · graph and ranking",
-      "title": "Two services we call and do not own, behind a contract",
-      "pick": "gRPC contracts with a deadline, a cache and a fallback each",
-      "why": "Both are another team's system on another schedule. A contract and a fallback keep their bad day from becoming ours.",
-      "how": "The graph answers followers for fan-out and followees for reads, with blocks. We cache its answers briefly and treat a block as a correctness input, checked on read. Ranking receives about 200 candidates and returns scores inside 80 milliseconds. Each has a circuit breaker and a defined fallback: cached followees for the graph, time order for ranking.",
-      "detail": "The graph's contract is SD-14. A block is applied on read, so the cache lifetime cannot show a blocked author.",
-      "rejected": [
-        [
-          "Rebuilding the graph inside the feed",
-          "A second copy of the follow data that would drift from the first. Own the contract, not the data."
-        ],
-        [
-          "No fallback for ranking",
-          "The feed's availability would be the ranker's availability."
-        ]
-      ],
-      "summary": [
-        "Graph, ranking",
-        "gRPC with fallback",
-        "No fallback",
-        "Their outage is not ours"
-      ],
-      "course": "theory/08 (reliability and operations)",
-      "parts": "08"
+      "course": "building-blocks course, part 13 §13.5 (deadlines and fallbacks) and part 9 §9.7 (stampede protection)",
+      "parts": "9 §9.7, 13 §13.5"
     }
   ],
   "challenges": {
     "1": [
       "Push to every follower for every author",
-      "a 100-million-follower post is 100 million inserts, and everyone else waits behind them."
+      "a 110-million-follower post is 110 million inserts — 15 minutes of fleet capacity that blocks everyone else."
     ],
     "2": [
       "One fixed follower-count threshold",
-      "accounts near the line flip between push and pull and get delivered twice or not at all."
+      "accounts near the line flap between push and pull, and a 1 M threshold still takes 8 seconds per post."
     ],
     "3": [
       "Deleting from every follower's timeline",
-      "the delete fans out as wide as the post did; filtering on read makes cleanup cosmetic."
+      "the delete fans out as wide as the post and loses the race against in-flight inserts; filtering on read is one write."
     ],
     "4": [
       "Exactly-once delivery from the broker alone",
-      "the broker cannot see the timeline write; an idempotent insert gives the same result without it."
+      "Kafka cannot see the Redis write; an idempotent sorted-set insert by post ID and a session cursor solve both."
     ],
     "5": [
-      "Replicating every timeline synchronously",
-      "it doubles the write cost of 60,000 inserts a second for data we can rebuild."
+      "Synchronous cross-region timeline replication and unbounded ranking waits",
+      "it doubles the cost of 60,000 inserts/s for rebuildable data, and lets a 300 ms ranker break the 200 ms feed SLO."
     ],
     "6": [
-      "Waiting for ranking however long it takes",
-      "the feed's p99 would become the ranker's p99; a deadline and a fallback cap it."
-    ],
-    "7": [
-      "A larger timeline: 2,000 IDs per user",
-      "it multiplies memory by four for the rare returning user, who is better served by a pull."
-    ],
-    "8": [
-      "Dashboards of CPU and error rate",
-      "every box can be green while a post takes ten minutes to appear; probe post to visible."
+      "Dashboards of CPU, memory and HTTP 200 error rate",
+      "every server is 200 OK in 140 ms while a tier-routing bug silently drops 30 % of mid-tier authors."
     ]
   }
 }

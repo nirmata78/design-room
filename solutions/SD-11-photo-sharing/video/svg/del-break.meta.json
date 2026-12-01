@@ -1,0 +1,44 @@
+{
+  "key": "del-break",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:meta",
+    "e:blob",
+    "e:queue",
+    "e:cdn",
+    "e:verify",
+    "e:access",
+    "e:resolve",
+    "e:resize",
+    "e:purge"
+  ],
+  "edge_keys": [
+    "l:cdn-verify",
+    "l:verify-access",
+    "l:access-meta",
+    "l:access-resolve",
+    "l:resolve-blob",
+    "l:resolve-resize",
+    "l:resize-blob",
+    "l:purge-queue",
+    "l:purge-cdn"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-origin",
+  "full": false,
+  "source": "comp-origin",
+  "overflow": [],
+  "renderer": "native"
+}

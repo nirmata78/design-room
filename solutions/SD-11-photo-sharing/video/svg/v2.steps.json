@@ -1,0 +1,19 @@
+[
+  [
+    "e:queue",
+    "p:new:queue",
+    "l:api-queue"
+  ],
+  [
+    "e:proc",
+    "p:new:proc",
+    "l:proc-queue",
+    "l:proc-blob",
+    "l:proc-api"
+  ],
+  [
+    "e:down",
+    "p:new:down",
+    "l:down-queue"
+  ]
+]

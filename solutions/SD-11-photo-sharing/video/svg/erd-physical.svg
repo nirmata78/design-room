@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 790" width="1600" height="790">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-k="t:ss"><rect x="30" y="30" width="500" height="414" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M30,38 a8,8 0 0 1 8,-8 h484 a8,8 0 0 1 8,8 v42 h-500 z" fill="#4285f4"/>
+<text x="44" y="64.0" font-family="'Roboto Mono', monospace" font-size="25.2" font-weight="700" fill="#fff">upload_session</text>
+<rect x="44" y="88.4" width="45.6" height="25.2" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="66.8" y="107.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.2" font-weight="700" fill="#C5221F">PK</text>
+<text x="98.6" y="108.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124" font-weight="700">session_id</text>
+<text x="516" y="108.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">uuid</text>
+<rect x="31" y="122" width="498" height="42" fill="#f8f9fa"/>
+<rect x="44" y="130.4" width="45.6" height="25.2" rx="3" fill="#f8f9fa" stroke="#5f6368" stroke-width="0.8"/>
+<text x="66.8" y="149.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.2" font-weight="700" fill="#5f6368">UQ</text>
+<text x="98.6" y="150.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">owner_id</text>
+<text x="516" y="150.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">bigint</text>
+<rect x="44" y="172.4" width="45.6" height="25.2" rx="3" fill="#f8f9fa" stroke="#5f6368" stroke-width="0.8"/>
+<text x="66.8" y="191.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.2" font-weight="700" fill="#5f6368">UQ</text>
+<text x="98.6" y="192.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">client_key</text>
+<text x="516" y="192.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">uuid</text>
+<rect x="31" y="206" width="498" height="42" fill="#f8f9fa"/>
+<text x="98.6" y="234.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">object_key</text>
+<text x="516" y="234.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">text</text>
+<text x="98.6" y="276.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">bytes, sha256</text>
+<text x="516" y="276.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">bigint, bytea</text>
+<rect x="31" y="290" width="498" height="42" fill="#f8f9fa"/>
+<text x="98.6" y="318.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">state</text>
+<text x="516" y="318.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">pending | done</text>
+<rect x="44" y="340.4" width="45.6" height="25.2" rx="3" fill="#e8f0fe" stroke="#4285f4" stroke-width="0.8"/>
+<text x="66.8" y="359.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.2" font-weight="700" fill="#1967D2">FK</text>
+<text x="98.6" y="360.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">photo_id</text>
+<text x="516" y="360.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">bigint</text>
+<text x="44" y="399.2" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-style="italic" fill="#5f6368">unique (owner_id, client_key): a retry finds its</text>
+<text x="44" y="427.2" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-style="italic" fill="#5f6368">session</text></g>
+<g data-k="t:ph"><rect x="590" y="30" width="480" height="386" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M590,38 a8,8 0 0 1 8,-8 h464 a8,8 0 0 1 8,8 v42 h-480 z" fill="#ea4335"/>
+<text x="604" y="64.0" font-family="'Roboto Mono', monospace" font-size="25.2" font-weight="700" fill="#fff">photo</text>
+<rect x="604" y="88.4" width="45.6" height="25.2" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="626.8" y="107.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.2" font-weight="700" fill="#C5221F">PK</text>
+<text x="658.6" y="108.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124" font-weight="700">photo_id</text>
+<text x="1056" y="108.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">bigint</text>
+<rect x="591" y="122" width="478" height="42" fill="#f8f9fa"/>
+<rect x="604" y="130.4" width="45.6" height="25.2" rx="3" fill="#fef7e0" stroke="#b06000" stroke-width="0.8"/>
+<text x="626.8" y="149.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.2" font-weight="700" fill="#b06000">IX</text>
+<text x="658.6" y="150.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">owner_id</text>
+<text x="1056" y="150.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">bigint</text>
+<text x="658.6" y="192.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">state</text>
+<text x="1056" y="192.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">processing | ready …</text>
+<rect x="591" y="206" width="478" height="42" fill="#f8f9fa"/>
+<text x="658.6" y="234.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">sizes_ready</text>
+<text x="1056" y="234.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">bitmask</text>
+<text x="658.6" y="276.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">url_token</text>
+<text x="1056" y="276.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">bytea(16)</text>
+<rect x="591" y="290" width="478" height="42" fill="#f8f9fa"/>
+<text x="658.6" y="318.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">visibility</text>
+<text x="1056" y="318.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">public | private</text>
+<text x="658.6" y="360.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">created_at</text>
+<text x="1056" y="360.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">ts</text>
+<text x="604" y="399.2" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-style="italic" fill="#5f6368">on the owner&#x27;s shard; the ID carries the shard</text></g>
+<g data-k="t:ox"><rect x="1130" y="30" width="440" height="302" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M1130,38 a8,8 0 0 1 8,-8 h424 a8,8 0 0 1 8,8 v42 h-440 z" fill="#4285f4"/>
+<text x="1144" y="64.0" font-family="'Roboto Mono', monospace" font-size="25.2" font-weight="700" fill="#fff">outbox</text>
+<rect x="1144" y="88.4" width="45.6" height="25.2" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
+<text x="1166.8" y="107.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.2" font-weight="700" fill="#C5221F">PK</text>
+<text x="1198.6" y="108.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124" font-weight="700">id</text>
+<text x="1556" y="108.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">bigint</text>
+<rect x="1131" y="122" width="438" height="42" fill="#f8f9fa"/>
+<rect x="1144" y="130.4" width="45.6" height="25.2" rx="3" fill="#e8f0fe" stroke="#4285f4" stroke-width="0.8"/>
+<text x="1166.8" y="149.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.2" font-weight="700" fill="#1967D2">FK</text>
+<text x="1198.6" y="150.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">photo_id</text>
+<text x="1556" y="150.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">bigint</text>
+<text x="1198.6" y="192.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">type</text>
+<text x="1556" y="192.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">uploaded | …</text>
+<rect x="1131" y="206" width="438" height="42" fill="#f8f9fa"/>
+<text x="1198.6" y="234.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">payload</text>
+<text x="1556" y="234.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">jsonb</text>
+<text x="1198.6" y="276.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">created_at</text>
+<text x="1556" y="276.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">ts</text>
+<text x="1144" y="315.2" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-style="italic" fill="#5f6368">same transaction as the row it announces</text></g>
+<g data-k="t:ob"><rect x="590" y="484" width="620" height="260" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M590,492 a8,8 0 0 1 8,-8 h604 a8,8 0 0 1 8,8 v42 h-620 z" fill="#5f6368"/>
+<text x="604" y="518.0" font-family="'Roboto Mono', monospace" font-size="25.2" font-weight="700" fill="#fff">objects  (the bucket)</text>
+<text x="658.6" y="562.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">incoming/{session_id}</text>
+<text x="1196" y="562.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">deleted after 7 days</text>
+<rect x="591" y="576" width="618" height="42" fill="#f8f9fa"/>
+<text x="658.6" y="604.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">o/{photo_id}</text>
+<text x="1196" y="604.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">original; cold at 30 days</text>
+<text x="658.6" y="646.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">p/{id}/{token}/{size}.webp</text>
+<text x="1196" y="646.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">immutable</text>
+<rect x="591" y="660" width="618" height="42" fill="#f8f9fa"/>
+<text x="658.6" y="688.6" font-family="'Roboto Mono', monospace" font-size="20.6" fill="#202124">p/{id}/{token}/{size}.avif</text>
+<text x="1196" y="688.6" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="20.2" fill="#5f6368">bulk lane</text>
+<text x="604" y="727.2" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-style="italic" fill="#5f6368">keys derived from the row: a redo overwrites</text></g>
+<g data-k="r:0"><path d="M530.0,353.0 L560.0,353.0 L560.0,101.0 L590.0,101.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="530.0" cy="353.0" r="4" fill="#5f6368"/>
+<text x="546.0" y="374.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.6" font-weight="700" fill="#ea4335">N</text>
+<circle cx="590.0" cy="101.0" r="4" fill="#5f6368"/>
+<text x="574.0" y="96.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.6" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="r:1"><path d="M1130.0,143.0 L1100.0,143.0 L1100.0,101.0 L1070.0,101.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="1130.0" cy="143.0" r="4" fill="#5f6368"/>
+<text x="1114.0" y="138.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.6" font-weight="700" fill="#ea4335">N</text>
+<circle cx="1070.0" cy="101.0" r="4" fill="#5f6368"/>
+<text x="1086.0" y="122.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.6" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="legend"><rect x="30" y="759.5" width="33.0" height="20.6" rx="3" fill="#4285f4"/>
+<text x="73.3" y="777.0" font-family="Inter, Roboto, sans-serif" font-size="20.6" fill="#5f6368">durable table</text>
+<rect x="243.4176" y="759.5" width="33.0" height="20.6" rx="3" fill="#ea4335"/>
+<text x="286.8" y="777.0" font-family="Inter, Roboto, sans-serif" font-size="20.6" fill="#5f6368">the table the design hinges on</text>
+<rect x="625.2576" y="759.5" width="33.0" height="20.6" rx="3" fill="#5f6368"/>
+<text x="668.6" y="777.0" font-family="Inter, Roboto, sans-serif" font-size="20.6" fill="#5f6368">log, analytics or external</text></g>
+</svg>

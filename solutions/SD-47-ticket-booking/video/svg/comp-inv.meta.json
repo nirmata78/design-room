@@ -1,0 +1,45 @@
+{
+  "key": "comp-inv",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:prom",
+    "e:cdn",
+    "e:claim",
+    "e:sweep",
+    "e:freeze",
+    "e:layout",
+    "e:outb",
+    "e:db",
+    "e:ord",
+    "e:bus"
+  ],
+  "edge_keys": [
+    "l:cdn-claim",
+    "l:prom-layout",
+    "l:ord-freeze",
+    "l:claim-db",
+    "l:layout-db",
+    "l:sweep-db",
+    "l:freeze-db",
+    "l:outb-db",
+    "l:outb-bus"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-inv",
+  "full": false,
+  "source": "comp-inv",
+  "overflow": [],
+  "renderer": "native"
+}

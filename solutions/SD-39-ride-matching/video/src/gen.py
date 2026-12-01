@@ -1,15 +1,46 @@
-import sys, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import dsl
-# Compact cut (GUIDELINES §3.4): no build-cost chapter, so the recap is chapter 8 and the ribbon has no "Cost" stage.
-dsl.STAGES[:] = ["Requirements", "Estimates", "Theory", "API + data", "Design", "Challenges", "Recap"]
-dsl.META.update(title="SD-39 ride matching: slides", heading="# SD-39 Nearby drivers and ride matching: reference solution (Staff L6/L7, compact cut)",
-                stem="ride-matching-reference", automark=True, chapters=8,
-                say="API=A-P-I SDK=S-D-K TB=terabytes PB=petabytes GB=gigabytes HTTP=H-T-T-P HTTPS=H-T-T-P-S ID=I-D IDs=I-Ds "
-                    "ETA=E-T-A H3=H-three PostGIS=Post-G-I-S SQL=S-Q-L etcd=et-see-dee gRPC=G-R-P-C NYE=New-Year's-Eve CPU=C-P-U CPUs=C-P-Us GPU=G-P-U GPUs=G-P-Us Kafka=Kahf-kah ClickHouse=Click-House GCS=G-C-S MCAP=M-cap "
-                    "SHA-256=shaw-two-fifty-six DAG=dag Kueue=queue Bigtable=Big-table CI=C-I EM=E-M")
-import ch0_3, ch4_5, ch6_8, ch7b_8
-n, pages = dsl.write(pathlib.Path(__file__).resolve().parent.parent)
+"""SD-39 nearby / ride matching (geo) — the one source of the video and the written design (issue #5 format).
+    python3 gen.py      → ../video-slides.html + ../<stem>.script.md (build intermediates) and
+                          ../../SD-39_Ride_Matching_Reference_Design.md (tracked, GitHub Pages ready)
+Run through the kit's ref_solution.py (deck / markdown stages); diagrams first (ref_solution.py diagrams SD-39)."""
+import pathlib, sys
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parents[1]                                            # the solution folder
+sys.path.insert(0, str(ROOT.parents[1] / ".claude/skills/reference-solution/kit"))
+sys.path.insert(0, str(HERE))
+import dsl  # noqa: E402
+
+dsl.META.update(
+    title="SD-39 ride matching: slides", stem="ride-matching-reference",
+    heading="# SD-39 Nearby / ride matching (geo): reference solution (Staff L6/L7)",
+    svg=str(ROOT / "video" / "svg"),
+    say="API=A-P-I HTTPS=H-T-T-P-S HTTP=H-T-T-P ID=I-D "
+        "GB=gigabytes MB=megabytes "
+        "ETA=E-T-A ETAs=E-T-As H3=H-three PostGIS=Post-G-I-S PostgreSQL=Postgres-Q-L SQL=S-Q-L "
+        "etcd=et-see-dee gRPC=G-R-P-C Kafka=Kahf-kah "
+        "202=two-oh-two 200=two-hundred "
+        "SLIs=S-L-Is",
+    md=dict(title="SD-39 · Nearby / ride matching (geo) — reference design",
+            description="Match riders to nearby moving drivers in seconds: 1.25 million location writes a second in an "
+                        "in-memory H3 cell index sharded by city, and 2,100 ride matches a second as fenced conditional "
+                        "claims in regional PostgreSQL under a single city matcher with 2-second min-cost batching and "
+                        "heartbeat leases — a Staff-level system design answer, driven by interviewer challenges.",
+            question_id="SD-39", level="Staff L6/L7",
+            tags=["geospatial", "h3", "ride-matching", "fencing-tokens", "bipartite-matching", "c4"],
+            lede="Keep where drivers are as fast, overwrite-only, lossy memory, and keep who gets which driver as one "
+                 "exact, fenced conditional write, owned by one matcher per city."))
+dsl.props(
+    S1="one-trip-per-driver",
+    S2="one-trip-per-accept",
+    L1="offer-within-5s",
+    L2="ghost-drivers-released",
+    L3="fresh-positions-only",
+)
+
+import ch1, ch2, ch3, ch4, ch5_6  # noqa: E401,E402,F401
+
+n, pages = dsl.write(ROOT / "video")
+md = dsl.write_reference_markdown(ROOT / "SD-39_Ride_Matching_Reference_Design.md")
 tot = sum(dsl.words(p) for p in "CIVN")
-print("slides", n, "frames", pages, "words", {p: dsl.words(p) for p in "CIVN"}, "total", tot)
+print("slides", n, "frames", pages, "words", {p: dsl.words(p) for p in "CIVN"}, "total", tot, "≈ min", round(tot * 0.505 / 60, 1))
 print("by chapter", dsl.words_by_chapter())
+print("markdown", md.name)

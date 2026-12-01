@@ -1,0 +1,14 @@
+[
+  [
+    "p:fix:dedup"
+  ],
+  [
+    "p:fix:pref"
+  ],
+  [
+    "p:fix:quiet"
+  ],
+  [
+    "p:fix:cap"
+  ]
+]

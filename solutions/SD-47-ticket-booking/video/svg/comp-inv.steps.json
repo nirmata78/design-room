@@ -1,0 +1,29 @@
+[
+  [
+    "e:cdn",
+    "e:claim",
+    "e:db",
+    "l:cdn-claim",
+    "l:claim-db"
+  ],
+  [
+    "e:sweep",
+    "l:sweep-db"
+  ],
+  [
+    "e:ord",
+    "e:freeze",
+    "l:ord-freeze",
+    "l:freeze-db"
+  ],
+  [
+    "e:prom",
+    "e:layout",
+    "e:outb",
+    "e:bus",
+    "l:prom-layout",
+    "l:layout-db",
+    "l:outb-db",
+    "l:outb-bus"
+  ]
+]

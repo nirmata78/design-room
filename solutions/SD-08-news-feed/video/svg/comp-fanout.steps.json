@@ -1,0 +1,26 @@
+[
+  [
+    "e:events",
+    "e:cons",
+    "e:tier",
+    "l:cons-events",
+    "l:cons-tier"
+  ],
+  [
+    "e:graph",
+    "e:pager",
+    "e:act",
+    "l:tier-pager",
+    "l:pager-graph",
+    "l:pager-act"
+  ],
+  [
+    "e:pipe",
+    "e:cwrite",
+    "e:timelines",
+    "l:tier-cwrite",
+    "l:act-pipe",
+    "l:pipe-timelines",
+    "l:cwrite-timelines"
+  ]
+]

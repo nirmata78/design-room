@@ -1,0 +1,17 @@
+[
+  [
+    "e:team"
+  ],
+  [
+    "e:np",
+    "l:team-np"
+  ],
+  [
+    "e:user",
+    "l:user-np"
+  ],
+  [
+    "e:prov",
+    "l:np-prov"
+  ]
+]

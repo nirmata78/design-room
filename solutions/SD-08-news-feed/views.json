@@ -1,0 +1,347 @@
+{
+  "_doc": "Every C4 picture of SD-08, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view instead of cropping it.",
+  "views": {
+    "c4-context": {
+      "slot": "stage",
+      "box": [
+        360,
+        165
+      ],
+      "grid": [
+        "  .     author    .    ",
+        "graph     nf    ranker ",
+        "  .     reader    .    "
+      ],
+      "steps": [
+        "author",
+        "nf",
+        "reader",
+        "graph",
+        "ranker"
+      ]
+    },
+    "containers": {
+      "slot": "stage",
+      "box": [
+        236,
+        172
+      ],
+      "grid": [
+        "author  post    postsdb    events   .     ",
+        "  .     pcache  timelines  fanout   graph ",
+        "reader  feed      .          .      ranker"
+      ]
+    },
+    "alt": {
+      "slot": "stage",
+      "box": [
+        340,
+        170
+      ],
+      "grid": [
+        "author  app  postsdb",
+        "reader   .   pcache "
+      ],
+      "alternate": [
+        "app"
+      ],
+      "hide": [
+        "pcache->postsdb"
+      ]
+    },
+    "comp-fanout": {
+      "slot": "stage",
+      "box": [
+        290,
+        150
+      ],
+      "grid": [
+        "events  cons   tier     .        ",
+        "graph   pager  act      .        ",
+        "  .     pipe   cwrite   timelines"
+      ],
+      "steps": [
+        [
+          "events",
+          "cons",
+          "tier"
+        ],
+        [
+          "graph",
+          "pager",
+          "act"
+        ],
+        [
+          "pipe",
+          "cwrite",
+          "timelines"
+        ]
+      ]
+    },
+    "comp-feed": {
+      "slot": "stage",
+      "box": [
+        236,
+        156
+      ],
+      "grid": [
+        "reader     merge  filt   .      graph  ",
+        "timelines  page   rcli   probe  ranker ",
+        "pcache     hydr   reb    .      postsdb"
+      ],
+      "steps": [
+        [
+          "reader",
+          "merge",
+          "timelines",
+          "filt",
+          "graph"
+        ],
+        [
+          "rcli",
+          "ranker",
+          "page"
+        ],
+        [
+          "hydr",
+          "pcache"
+        ],
+        [
+          "reb",
+          "postsdb",
+          "probe"
+        ]
+      ],
+      "hide": [
+        "pcache->postsdb"
+      ]
+    },
+    "v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "events",
+        "fanout",
+        "timelines",
+        "pcache"
+      ],
+      "steps": [
+        "author",
+        "post",
+        "postsdb",
+        "reader",
+        "feed",
+        "graph",
+        "ranker"
+      ]
+    },
+    "flow-v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "events",
+        "fanout",
+        "timelines",
+        "pcache"
+      ],
+      "flow": [
+        "author->post",
+        "post->postsdb",
+        "reader->feed",
+        "feed->graph",
+        "feed->postsdb",
+        "feed->ranker"
+      ]
+    },
+    "v1-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "events",
+        "fanout",
+        "timelines",
+        "pcache"
+      ],
+      "breaks": [
+        "postsdb",
+        "feed"
+      ]
+    },
+    "v2": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "pcache"
+      ],
+      "new": [
+        "events",
+        "fanout",
+        "timelines"
+      ]
+    },
+    "del-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "pcache"
+      ],
+      "breaks": [
+        "timelines",
+        "postsdb"
+      ]
+    },
+    "v3": {
+      "from": "containers",
+      "slot": "stage",
+      "new": [
+        "pcache"
+      ]
+    },
+    "tier-break": {
+      "from": "comp-fanout",
+      "slot": "stage",
+      "keep": [
+        "cons",
+        "tier",
+        "pager",
+        "act"
+      ],
+      "breaks": [
+        "tier",
+        "act"
+      ]
+    },
+    "tier-fix": {
+      "from": "comp-fanout",
+      "slot": "stage",
+      "keep": [
+        "tier",
+        "act",
+        "pipe",
+        "cwrite"
+      ],
+      "fix": [
+        "tier",
+        "act",
+        "cwrite"
+      ]
+    },
+    "dup-break": {
+      "from": "comp-feed",
+      "slot": "stage",
+      "keep": [
+        "merge",
+        "page"
+      ],
+      "breaks": [
+        "merge",
+        "page"
+      ],
+      "hide": [
+        "pcache->postsdb"
+      ]
+    },
+    "dup-fix": {
+      "from": "comp-feed",
+      "slot": "stage",
+      "keep": [
+        "merge",
+        "page"
+      ],
+      "fix": [
+        "merge",
+        "page"
+      ],
+      "hide": [
+        "pcache->postsdb"
+      ]
+    },
+    "resil-break": {
+      "from": "comp-feed",
+      "slot": "stage",
+      "keep": [
+        "merge",
+        "rcli",
+        "reb"
+      ],
+      "breaks": [
+        "rcli",
+        "reb"
+      ],
+      "hide": [
+        "pcache->postsdb"
+      ]
+    },
+    "resil-fix": {
+      "from": "comp-feed",
+      "slot": "stage",
+      "keep": [
+        "rcli",
+        "reb"
+      ],
+      "fix": [
+        "rcli",
+        "reb"
+      ],
+      "hide": [
+        "pcache->postsdb"
+      ]
+    },
+    "obs-fix": {
+      "from": "comp-feed",
+      "slot": "stage",
+      "keep": [
+        "merge",
+        "rcli",
+        "probe"
+      ],
+      "fix": [
+        "probe"
+      ],
+      "hide": [
+        "pcache->postsdb"
+      ]
+    },
+    "recap": {
+      "from": "containers",
+      "slot": "stage",
+      "badges": {
+        "post": "outbox + idempotency",
+        "postsdb": "sharded + author index",
+        "events": "two lanes, by author",
+        "fanout": "3 tiers + active only",
+        "timelines": "500 IDs + celeb lists",
+        "pcache": "multi-get + tombstones",
+        "feed": "filter + 80 ms deadline"
+      }
+    },
+    "recap-fanout": {
+      "from": "comp-fanout",
+      "slot": "stage",
+      "badges": {
+        "cons": "commits offset last",
+        "tier": "10k / 100k hysteresis",
+        "pager": "1,000 per page",
+        "act": "30d push · 1d mid",
+        "pipe": "idempotent ZADD",
+        "cwrite": "recent-100 list"
+      }
+    },
+    "recap-feed": {
+      "from": "comp-feed",
+      "slot": "stage",
+      "badges": {
+        "merge": "timeline + celebs",
+        "filt": "blocks + tombstones",
+        "rcli": "80 ms deadline",
+        "page": "cursor + snapshot",
+        "hydr": "50-ID multi-get",
+        "reb": "singleflight + limit",
+        "probe": "freshness per tier"
+      },
+      "hide": [
+        "pcache->postsdb"
+      ]
+    }
+  }
+}

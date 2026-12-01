@@ -174,7 +174,7 @@ pre.code.hl.keys .ln.key * { opacity: 1; }
 .objection h1.q { font-size: 30pt; }
 
 /* stage (2026-11-28, issue #5): a diagram-only slide for C4 views and their deltas. The kicker sits inside a one-line
-   header so the figure gets about 1800 × 880 frame px — the c4-structurizr "stage" slot. */
+   header so the figure gets about 1800 × 880 frame px — the c4-diagrams "stage" slot. */
 .slide.stage { padding: 0.3in 0.4in 0.28in; }
 .slide.stage .k { font-size: 11pt; margin-bottom: 3pt; }
 .slide.stage h1 { font-size: 22pt; margin: 0 0 6pt !important; padding: 0 0 6pt; }

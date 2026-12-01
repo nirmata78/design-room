@@ -1,5 +1,5 @@
 {
-  "_doc": "Every C4 picture of SD-26, drawn by c4-structurizr's native renderer from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. 'a->b' in hide drops one arrow (V1's poll, the mobile evaluate call) once it is replaced. Zooms dim the rest of the full component view instead of cropping it.",
+  "_doc": "Every C4 picture of SD-26, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. 'a->b' in hide drops one arrow (V1's poll, the mobile evaluate call) once it is replaced. Zooms dim the rest of the full component view instead of cropping it.",
   "views": {
     "c4-context": {
       "slot": "stage",

@@ -52,7 +52,7 @@ Render times on an M2 Max with the issue #7 pipeline (first cut, 2026-11-28, 62 
 
 ## QA done (2026-11-29, after the PR #10 review)
 
-- c4-structurizr: 25 C4 views pass the gate; its tests pass (31).
+- c4-diagrams: 25 C4 views pass the gate; its tests pass (31).
 - Layout gate: 130 slides, **0 failures**, including the new `reveal_shift` check (nothing on screen moves by more than 1 px
   between reveal steps; with the old row hiding it reports 26 failures on this deck). 8 density warnings: five technology
   cards and the delivery, bucketing-math and delivery-options tables. SD-03 and SD-25 also pass the new gate with 0 failures.

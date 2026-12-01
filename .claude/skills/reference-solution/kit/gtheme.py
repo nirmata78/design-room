@@ -1,4 +1,4 @@
-"""Google theme tokens for every generator (seqsvg, erdsvg, statesvg, figsvg, build_video, publish_kit; C4 views come from c4-structurizr).
+"""Google theme tokens for every generator (seqsvg, erdsvg, statesvg, figsvg, build_video, publish_kit; C4 views come from c4-diagrams).
 
 One source of colour and type for diagrams and frames. The CSS twin is <repo>/pdf-kit/google-theme.css; keep them in step.
 Brand hex goes on fills, strokes and rules. Small coloured TEXT on a light surface uses the *_INK shade (the brand hex fails 4.5:1 there).

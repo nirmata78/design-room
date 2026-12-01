@@ -1,0 +1,6 @@
+News Feed System Design: Staff-Level Reference Solution (Hybrid Fan-out, Celebrities, Ranking)
+
+A/B alternatives:
+Design a Social Network News Feed: Push vs Pull Arithmetic (Staff System Design)
+News Feed at 90,000 Opens/s: Celebrities, Deletes, Shard Loss & Ranking
+Beyond 'Hybrid Fan-out': Staff-Level News Feed System Design (SD-08)

@@ -1,0 +1,6 @@
+Trending Now / Top-K Leaderboard System Design: Staff Reference (Sliding Windows, Count-Min Sketch)
+
+A/B alternatives:
+Design a Real-Time Top-10 Trending Leaderboard: Staff System Design (SD-02)
+Top-K Heavy Hitters at 1 Million Reads/s: Sliding Windows & Count-Min Sketch
+Why Merging Partition Top-10 Lists Fails: Trending Leaderboard System Design

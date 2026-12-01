@@ -1,0 +1,50 @@
+{
+  "key": "v4",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:rider",
+    "e:driver",
+    "e:eta",
+    "e:life",
+    "e:api",
+    "e:gw",
+    "e:geo",
+    "e:match",
+    "e:trips",
+    "e:log",
+    "e:probe"
+  ],
+  "edge_keys": [
+    "l:rider-api",
+    "l:driver-gw",
+    "l:gw-geo",
+    "l:gw-log",
+    "l:life-log",
+    "l:api-trips",
+    "l:api-match",
+    "l:match-geo",
+    "l:match-trips",
+    "l:match-gw",
+    "l:match-eta",
+    "l:probe-api",
+    "l:probe-gw"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:containers",
+  "full": false,
+  "source": "containers",
+  "overflow": [],
+  "renderer": "native"
+}

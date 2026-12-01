@@ -1,0 +1,73 @@
+{
+  "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-12): what to re-read the evening before. Short forms of chapters 1-4; the pictures are video/svg/recap.svg, recap-gov.svg and erd-physical.svg. <b>, <i>, <code>, <br> allowed.",
+  "id": "SD-12",
+  "title": "Notification & push platform",
+  "level": "Staff L6/L7",
+  "thesis": "Governance is the product, not the vendor HTTP call: separate intent intake from delivery, enforce 72h dedup, consent, local quiet hours and caps once in memory for 20 teams, isolate priority lanes, and drive fallback and SMS spend from real receipts.",
+  "scale": [
+    ["30 B / month", "1 B notifications/day across 500 M users"],
+    ["65·20·13·2 %", "push · in-app · email · SMS channel mix"],
+    ["90 d · forever", "90-day ledger (45 TB) · 500 M user profiles"],
+    ["116,000 / s", "10× campaign peak alongside 7,000/s critical"],
+    ["$12.4 M / mo", "2 % SMS ($0.02) = 97 % of total monthly spend"]
+  ],
+  "fr": [
+    ["FR1 Submit", "1:1 intents & campaigns + idempotency key → 202"],
+    ["FR2 Govern", "72h dedup, consent, quiet hours, 24h caps, render"],
+    ["FR3 Deliver", "push, email, SMS, inbox; receipt-gated fallback"],
+    ["FR4 Halt", "cancel an active campaign across workers in ≤ 5 s"],
+    ["FR5 Inbox", "serve in-app feed; write-through prefs & tokens"]
+  ],
+  "out": "warehouse SQL segmentation, mobile OS lock-screen UI, two-way chat (SD-09), live presence (SD-13).",
+  "nfr": [
+    ["116,000 / s", "peak evaluation & bulk throughput (7k/s critical)"],
+    ["≤ 3 s p99", "critical transactional delivery (2FA, resets)"],
+    ["≤ 5 s", "campaign kill-switch propagation to 0 sends"],
+    ["0 duplicates", "per (user_id, idempotency_key) over 72 hours"],
+    ["99.99 %", "intake availability; every intent auditable"]
+  ],
+  "estimates": [
+    ["116,000 / s", "1 B ÷ 86,400 s × 10× peak", "in-memory Redis Lua gate; no SQL join per send"],
+    ["500 GB", "500 M users × ~1 KB profile", "sharded Redis cache + Cassandra by user_id"],
+    ["208 GB", "192 GB 72h dedup + 16 GB 24h caps", "atomic Lua SET NX EX 72h + counter on {user_id}"],
+    ["45 TB", "1 B/day × 500 B × 90 days", "Cassandra by (user_id, day_bucket), 90-day TTL"],
+    ["75k·15k·2.3k/s", "peak push · email · SMS egress", "warm HTTP/2 pools, vendor token buckets"],
+    ["$12.0 M / mo", "20 M SMS/day × $0.02 × 30 d", "ban non-critical SMS fallback; tenant $ quotas"]
+  ],
+  "api": [
+    ["POST /v1/notifications + Idempotency-Key", "202 notif_id; priority locked to template_id", "FR1"],
+    ["POST /v1/campaigns", "202 campaign_id from audience URI + template_id", "FR1"],
+    ["POST /v1/campaigns/{id}:cancel", "200 halted + sent count; < 1 s pub/sub kill bit", "FR4"],
+    ["GET /v1/users/{id}/inbox · PATCH .../preferences", "in-app feed (filters retracted); write-through prefs", "FR2·5"],
+    ["POST /v1/webhooks/{provider}", "HMAC receipts, 410 revoke, bounces, STOP opt-out", "FR2·3"]
+  ],
+  "view": "recap",
+  "v1": "20 product teams POST intents to stateless Go API → Cassandra ledger + Postgres templates → single Kafka queue → Go channel dispatchers → APNs, FCM, SES, Twilio; users read inbox via API.",
+  "challenges": [
+    ["5 retries + 3 a.m. spam", "race duplicates + 20 teams ignore sleep", "<b>central policy gate</b>: Lua on <code>{user_id}</code> + 08:00 wake buckets", "V2"],
+    ["400M blast vs password reset", "1 FIFO queue delays 2FA by 60 minutes", "<b>3 physical Kafka lanes</b> + template-locked priority + tenant buckets", "zoom"],
+    ["typo after 80M sent", "DB cancel leaves 40M draining in Kafka", "<b>Redis pub/sub kill bit</b> + pre-send guard; collapse-id overwrite", "zoom"],
+    ["push timeout → SMS storm", "timeout is ambiguous: duplicates + $500k", "<b>webhook receipts + Redis CAS fallback</b>; dual-vendor breakers", "V3"],
+    ["dead tokens, 6% bounce, iPad", "410 waste, blocked domain, DM leak", "<b>410 revoke + 3% bounce halt</b>; isolated IP pools; ID-only wake", "zoom"],
+    ["green queues, silent +49 SMS", "HTTP 201 != handset delivery", "<b>canary prober</b>: prefix receipt SLI, SIM loopbacks, conservation", "V4"]
+  ],
+  "back": {
+    "component": "recap-gov",
+    "component_title": "Policy Gate",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Submit intent & halt campaign (FR1, FR4)",
+        "POST /v1/notifications  Idempotency-Key: ord-882\n{\"user_id\": 42, \"template_id\": \"pw_reset_v2\", \"vars\": {\"code\": \"839201\"}}\n→ 202 {\"notif_id\": \"n-901\", \"priority\": \"critical\"}\nPOST /v1/campaigns/c-55:cancel → 200 {\"state\": \"halted\"}"
+      ],
+      [
+        "Atomic Lua gate on {user_id} shard (M1)",
+        "if redis.call('SET', 'dedup:{u}:'..key, 1, 'NX', 'EX', 259200) == false\n  then return 'SUPPRESSED_DUP' end\n-- check consent bitmask; if quiet hours & !critical → delay.{wake_15m}\nif priority == 'bulk' and redis.call('INCR', 'cap:{u}:'..day) > 3\n  then return 'SUPPRESSED_CAP' end"
+      ],
+      [
+        "Pre-send kill barrier & CAS fallback (M3, M4)",
+        "if cid in local_halted or redis.sismember('campaigns:halted', cid):\n  ledger.mark_halted(user_id, notif_id); return\n-- on timeout, wait T_wait=15s then atomic fallback claim:\nCAS notif:n-901: set channel='email' IF status != 'delivered'"
+      ]
+    ]
+  }
+}

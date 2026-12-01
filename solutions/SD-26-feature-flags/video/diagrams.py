@@ -1,6 +1,6 @@
 """SD-26: the pictures that are not C4 views -> ./svg/ (sequences, the physical data model, the flag lifecycle, figures).
 Every C4 view (context, containers, V1 -> V5, flows, challenge zooms, recap, alternate) comes from ../workspace.dsl +
-../views.json through c4-structurizr; this file never draws a box of the architecture.
+../views.json through c4-diagrams; this file never draws a box of the architecture.
 Run by ref_solution.py diagrams (which renders the C4 views first, into the same folder); never clears svg/."""
 import pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parents[3]                     # the repo

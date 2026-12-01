@@ -1,6 +1,6 @@
 ---
 name: reference-solution
-description: Build, rebuild, re-cut or plan the design-room reference solution for one question-bank ID — a 40–60 minute candidate-led video in six chapters (prompt + clarifying Q&A + C4 context, back-of-the-envelope, API + data model, the design as a C4 container view V1 that evolves V2 → V3 … through 4–6 interviewer challenges with mechanisms, C4 component zooms and technology cards introduced just in time, the alternate simpler path, recap with trade-offs and follow-ups), the Markdown reference design generated from the same source (GitHub Pages ready), a two-sided A4 recap sheet to print, every C4 picture from one Structurizr workspace via c4-structurizr, and the YouTube/LinkedIn publish kit. Two phases: the agent authors and runs only the seconds-long gates (ref_solution.py author); videos are rendered later from a terminal with no AI (ref_solution.py batch, many at once). Staged and deterministic (scripts/ref_solution.py, JSON status with remedies), so Claude CLI, Antigravity/Gemini and Grok run it the same way. Invoke as "/reference-solution SD-96" (new) or "/reference-solution SD-08" (re-cut an older solution); a title fragment also works. Use whenever the author asks to create, regenerate, re-cut, re-render or publish a solution or its video, for an outline or script only, or to analyse a new reference video for the format. All output stays inside the repository.
+description: Build, rebuild, re-cut or plan the design-room reference solution for one question-bank ID — a 40–60 minute candidate-led video in six chapters (prompt + clarifying Q&A + C4 context, back-of-the-envelope, API + data model, the design as a C4 container view V1 that evolves V2 → V3 … through 4–6 interviewer challenges with mechanisms, C4 component zooms and technology cards introduced just in time, the alternate simpler path, recap with trade-offs and follow-ups), the Markdown reference design generated from the same source (GitHub Pages ready), a two-sided A4 recap sheet to print, every C4 picture from one C4 workspace (`workspace.dsl`) via `c4-diagrams@dev-standards`, and the YouTube/LinkedIn publish kit. Two phases: the agent authors and runs only the seconds-long gates (ref_solution.py author); videos are rendered later from a terminal with no AI (ref_solution.py batch, many at once). Staged and deterministic (scripts/ref_solution.py, JSON status with remedies), so Claude CLI, Antigravity/Gemini and Grok run it the same way. Invoke as "/reference-solution SD-96" (new) or "/reference-solution SD-08" (re-cut an older solution); a title fragment also works. Use whenever the author asks to create, regenerate, re-cut, re-render or publish a solution or its video, for an outline or script only, or to analyse a new reference video for the format. All output stays inside the repository.
 ---
 
 # /reference-solution SD-NN — one question, from the prompt to the publish kit
@@ -50,7 +50,7 @@ scripts/ref_runtime.sh                           resolves REPO, KIT, PY (pdf-kit
 kit/                                             everything the build imports — nothing outside the repo except the Kokoro venv:
   dsl.py           slides + narration + the generated Markdown (write(), write_reference_markdown(), stage(), challenge(), push() …)
   stack.py         reads <solution>/stack.json: tech cards, their narration, the summary table, challenge rejections
-  seqsvg.py erdsvg.py statesvg.py figsvg.py gtheme.py      non-C4 diagrams in the Google theme (C4 comes from c4-structurizr)
+  seqsvg.py erdsvg.py statesvg.py figsvg.py gtheme.py      non-C4 diagrams in the Google theme (C4 comes from c4-diagrams@dev-standards)
   check_layout.py render_slides.py build_video.py tts_cached.py publish_kit.py md_github.py paths.py
   meta_check.py textforms.py                               the publish data and META["say"] checked before any MP4 exists
   sheet.py                                                 the two-sided A4 recap sheet (sheet.json + recap views + ERD → PDF + PNGs)
@@ -93,18 +93,18 @@ with the property that rules it out), `summary` (container · choice · rejected
 
 ### 3 · Diagrams → `$Q/workspace.dsl`, `$Q/views.json`, `$V/diagrams.py`
 
-- **`workspace.dsl`** (GUIDELINES §7.4): one Structurizr workspace with the system context view, **one master container view**
+- **`workspace.dsl`** (GUIDELINES §7.4): one C4 workspace with the system context view, **one master container view**
   holding every container that will ever appear (≤ 11 elements), the component views of the containers the challenges open,
-  and any alternate view; no `styles` or `!include` (the supported DSL subset is in c4-structurizr's SKILL.md). Every relationship
+  and any alternate view; no `styles` or `!include` (the supported DSL subset is in `c4-diagrams` SKILL.md). Every relationship
   carries a technology (`"Kafka"`, `"HTTPS"`, `"SQL"`); shapes by tag (`Database`, `Queue`, `Bucket`, `App`, `External`);
   descriptions one short line, technologies one or two words (they are drawn at 18–19 px).
-- **`views.json`**: a **`grid`** for every exported view (rows of identifiers; c4-structurizr SKILL.md has the rules and SD-03 the
+- **`views.json`**: a **`grid`** for every exported view (rows of identifiers; `c4-diagrams` SKILL.md has the rules and SD-03 the
   worked grids) and a `box` size; V1 … Vn as `from` + `hide` + `new`, flows as `flow`, challenge breaks and fixes as `breaks`/`fix`
   on the container view or as `keep` + `breaks`/`fix` on the full component view (the rest dims; no `crop`), recap `badges` (on the master container view, and a `recap-<comp>` view per component view the challenges opened), the
   alternate's `alternate`; every C4 view `"slot": "stage"`; component views with grouped `steps` (they are shown whole once).
 - **The look is locked.** Never restyle `c4draw.py` per
-  question: the SD-03 diagrams are the approved look, pinned byte-for-byte by c4-structurizr's `tests/test_golden_sd03.py`
-  (run `pytest .claude/skills/c4-structurizr/tests` after any change to the renderer).
+  question: the SD-03 diagrams are the approved look, pinned byte-for-byte by `c4-diagrams`'s `tests/test_golden_sd03.py`
+  in `nirmata78/dev-standards`.
 - **`diagrams.py`**: sequences (`seqsvg`), the physical model (`erdsvg`), a lifecycle (`statesvg`), the budget bar
   (`figsvg.budget_bar`) and any figure. It imports from `.claude/skills/reference-solution/kit`, never clears `svg/`.
 - `$R diagrams SD-NN` renders all of it into `$V/svg/` and must print `ok`. On `diagram_gate_failed`, follow each failure's

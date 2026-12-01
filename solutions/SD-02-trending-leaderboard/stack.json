@@ -1,0 +1,199 @@
+{
+  "_doc": "Single source for SD-02's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py (tech cards in chapter 4, the matrix in chapter 6); the generated Markdown carries them through the slides. Container technologies on the C4 boxes live in workspace.dsl. Text is Markdown-lite: `code` and **bold** only.",
+  "stack": [
+    {
+      "id": "col",
+      "heading": "Collector: stateless Go intake with Geo-IP and a disk spool",
+      "kicker": "Technology · collector",
+      "title": "A stateless collector that validates, resolves Geo-IP and appends",
+      "pick": "Go on Kubernetes, behind a layer-7 load balancer",
+      "why": "Validates the 5-s dwell beacon, maps the edge IP to a metro region, clamps skewed clocks, and answers 202 after Kafka acknowledges.",
+      "how": "Batches of view-start beacons are produced to Kafka with `acks=all` and idempotent producer settings. If brokers are unreachable, a bounded local disk spool absorbs ten minutes before shedding with 503.",
+      "detail": "The player fires a view-start beacon only after five seconds of continuous playback, with an `event_id` (UUIDv7) minted on the device. The collector never trusts a client-asserted region alone: it resolves the metro region from an in-memory Geo-IP table mapped from the client IP, stamps `server_ts`, and clamps `client_ts` when it drifts by more than sixty seconds from `server_ts` (or drops the event if it is more than ten minutes old).",
+      "rejected": [
+        [
+          "Direct Redis `ZINCRBY` from the API tier",
+          "Couples ingest to the serving cache, loses replayability, and melts one shard on a hot premiere."
+        ],
+        [
+          "Fire-and-forget UDP or unacknowledged logs",
+          "Silent drops under broker elections hide regional outages and break conservation checks."
+        ]
+      ],
+      "summary": [
+        "Collector",
+        "Go, Geo-IP + spool",
+        "direct Redis ZINCRBY",
+        "durable ack, server region, replayable"
+      ],
+      "course": "building-blocks course, part 11 §11.10 (idempotent writes) and part 12 §12.5 (load shedding)",
+      "parts": "11 §11.10, 12 §12.5"
+    },
+    {
+      "id": "log",
+      "heading": "View event log: Kafka, 32 partitions, keyed by event ID",
+      "kicker": "Technology · view event log",
+      "title": "Kafka: 32 partitions keyed by event ID, three days on the brokers",
+      "pick": "Apache Kafka, 32 partitions, replication factor 3 across three zones",
+      "why": "Keying by event ID spreads a 20,000/s premiere evenly across all partitions while routing retries of one beacon to the same partition.",
+      "how": "Topic `views.raw` runs at 16 MB/s at peak (48 MB/s replicated) across 32 partitions with `min.insync.replicas=2`. Three days of retention costs 4.8 TB on disk, so a redeployed job replays a 10-minute window in seconds.",
+      "detail": "If we partitioned the raw topic by `title_id`, a season finale taking twenty thousand view-starts a second would pin a single partition and a single consumer thread while the other thirty-one sat idle. Partitioning by `event_id` keeps every partition at an even ~3,100 events a second at peak and still lands duplicate retries on the same consumer subtask for two-minute deduplication.",
+      "rejected": [
+        [
+          "Partitioning the raw log by `title_id`",
+          "A breakout show puts 20 % of national traffic onto one partition and one thread."
+        ],
+        [
+          "RabbitMQ or a traditional work queue",
+          "Consumed messages are deleted, so a restarted window job starts cold with an empty 10-minute window."
+        ]
+      ],
+      "summary": [
+        "Event log",
+        "Kafka, event-ID key",
+        "title-ID key, RabbitMQ",
+        "even partitions on hot shows; 10-m replay"
+      ],
+      "course": "building-blocks course, part 10 §10.2–10.5 (partitioned log internals, delivery semantics) and part 6 §6.5 (hot keys)",
+      "parts": "10 §10.2–10.5, 6 §6.5"
+    },
+    {
+      "id": "win",
+      "heading": "Window counter: Flink, 10-s sub-buckets and Count-Min Sketches",
+      "kicker": "Technology · window counter",
+      "title": "Flink: two-stage combine, 60-slot ring buffers and windowed sketches",
+      "pick": "Apache Flink, 32 subtasks, in-memory ring buffers with RocksDB checkpoints",
+      "why": "Supports 1-s local combining, 10-s ring-buffer and Count-Min Sketch state, and 15-s async checkpoints so failover never blanks the list.",
+      "how": "Stage one deduplicates over two minutes and combines counts per `(region, title_id)` for one second, emitting regional and `NATIONAL` deltas. Stage two rotates sixty 10-s sub-buckets, keeps a top-1,000 exact min-heap, and emits the top 25 every two seconds.",
+      "detail": "For a 100,000-title studio catalog, stage two keeps an exact 60-slot uint32 ring buffer per active `(region, title_id)` (about 6 GB across 200 regions). When the catalog expands to 50 million user-generated clips, each region holds sixty 10-second Count-Min Sketches (depth 4, width 32,768, 512 KB per bucket = 30 MB per region, 6 GB total) plus a rolling sum sketch and exact ring buffers only for the top 1,000 heavy hitters.",
+      "rejected": [
+        [
+          "Spark Structured Streaming micro-batches",
+          "Batch scheduling and shuffle overhead eat into the 5-second end-to-end freshness budget."
+        ],
+        [
+          "Stateless workers incrementing Redis counters",
+          "Requires 200,000 remote writes/s and cannot atomically subtract expired 10-s buckets across 50M keys."
+        ]
+      ],
+      "summary": [
+        "Window counter",
+        "Flink, rings + CMS",
+        "Spark batch, stateless",
+        "1-s combine, 10-s expiry, 6 GB state"
+      ],
+      "course": "building-blocks course, part 10 §10.11–10.12 (windows, stateful stream processing) and §10.16 (Count-Min Sketch)",
+      "parts": "10 §10.11–10.12, 10 §10.16"
+    },
+    {
+      "id": "hist",
+      "heading": "Baseline store: ClickHouse, 1-minute regional history",
+      "kicker": "Technology · baseline store",
+      "title": "ClickHouse: 30 days of minute snapshots for velocity lift and audits",
+      "pick": "ClickHouse, replicated MergeTree partitioned by day",
+      "why": "Separating a genuine breakout from an always-popular staple compares the 10-min count against the title's 7-day hour-of-week baseline.",
+      "how": "Every minute the aggregator flushes the top 1,000 counts per region (3,350 rows/s) into ClickHouse. A background query publishes each title's 7-day rolling mean back to Flink, and the prober runs shadow recounts against it.",
+      "detail": "At 201,000 rows a minute and 32 bytes compressed per row, thirty days of history is about 8.7 billion rows or 280 GB on disk — easily served by a two-node ClickHouse pair. The velocity score uses a damped z-score `(current_10m - expected_10m) / sqrt(expected_10m + 500)`.",
+      "rejected": [
+        [
+          "PostgreSQL for minute-level regional time series",
+          "8.7 billion rows a month of append-and-scan analytics causes heavy B-tree bloat and slow baseline rollups."
+        ],
+        [
+          "Keeping 7-day baselines inside Flink state",
+          "Multiplies checkpoint sizes by 1,000× for historical data that only changes once an hour."
+        ]
+      ],
+      "summary": [
+        "Baseline store",
+        "ClickHouse, 30-d rollups",
+        "PostgreSQL, Flink state",
+        "7-day velocity lift and shadow audits"
+      ],
+      "course": "building-blocks course, part 14 §14.6 (roll-ups and retention) and §14.9 (columnar storage)",
+      "parts": "14 §14.6, 14 §14.9"
+    },
+    {
+      "id": "cache",
+      "heading": "Leaderboard cache: Redis, immutable Top-25 snapshot blobs",
+      "kicker": "Technology · leaderboard cache",
+      "title": "Redis: one immutable pre-joined Top-25 JSON blob per region",
+      "pick": "Redis primary with read replicas, storing versioned snapshot blobs",
+      "why": "Writing one self-contained 2 KB blob per region every 2 s makes every read an atomic O(1) fetch with zero sorting or joins on read.",
+      "how": "The ranker writes `SET leaderboard:{region}:latest <json> EX 60` every two seconds, carrying the top 25 pre-joined titles, `as_of`, `version` and `_canary_count`. The 60-s safety TTL outlives brief stream restarts.",
+      "detail": "Why Top 25 when the UI shows Top 10? If a title in the Top 10 is hit by an emergency rights takedown or marked unplayable by the catalog service, the API filters it out in memory and promotes #11 to #10 immediately, without waiting for the stream job to recompute.",
+      "rejected": [
+        [
+          "Redis `ZSET` queried with `ZREVRANGE` on every read",
+          "Exposes torn rankings during updates, requires a catalog join on read, and puts 1 M reads/s on live keys."
+        ],
+        [
+          "A 5-second delete TTL on the cache key",
+          "A two-second checkpoint pause deletes the key at peak and triggers a million-request cache stampede."
+        ]
+      ],
+      "summary": [
+        "Cache",
+        "Redis, Top-25 blobs",
+        "live ZSET, 5-s TTL",
+        "atomic swap, zero joins, survives stalls"
+      ],
+      "course": "building-blocks course, part 9 §9.1 (caching patterns), §9.4 (expiry) and §9.7 (stampede control)",
+      "parts": "9 §9.1, §9.4, §9.7"
+    },
+    {
+      "id": "api",
+      "heading": "Leaderboard API and Edge CDN: 400 KB in RAM, two-second edge shield",
+      "kicker": "Technology · serving tier",
+      "title": "Edge CDN plus an in-process Go cache: 1 M reads/s to 50 Redis reads/s",
+      "pick": "Commercial CDN (2 s `max-age`, 3 s `stale-while-revalidate`) in front of stateless Go API pods",
+      "why": "All 201 regional blobs total 400 KB, so every API pod keeps the entire national and regional leaderboard in its own RAM via one ticker.",
+      "how": "The CDN absorbs 98 % of the 1,000,000 reads/s at the edge. On each API pod, one background goroutine refreshes all 201 blobs from Redis once a second, filters against the takedown list, and serves from RAM in 0.2 ms.",
+      "detail": "Even if the CDN completely misses during an app push, fifty Go pods serving from local RAM easily handle 1,000,000 requests/s while sending a constant 50 reads/s to Redis. The response sets `Cache-Control: public, max-age=2, stale-while-revalidate=3, stale-if-error=60` and `X-Leaderboard-As-Of`.",
+      "rejected": [
+        [
+          "Fetching from Redis on every API request",
+          "Turns a CDN cache miss into hundreds of thousands of single-key reads against one Redis shard."
+        ],
+        [
+          "Long 60-second CDN `max-age`",
+          "Breaks the 5-second freshness budget and delays emergency rights takedowns by a full minute."
+        ]
+      ],
+      "summary": [
+        "Serving tier",
+        "CDN + Go RAM cache",
+        "Redis per read, 60-s CDN",
+        "1M reads/s → 50 Redis polls/s in 5-s budget"
+      ],
+      "course": "building-blocks course, part 9 §9.7–9.9 (stampede control, hot keys, multi-tier caching)",
+      "parts": "9 §9.7–9.9"
+    }
+  ],
+  "challenges": {
+    "1": [
+      "Per-event Redis keys with a 600-second TTL",
+      "60 M live events in a 10-min window require 60 M timers and 100,000 expiry deletions a second."
+    ],
+    "2": [
+      "Merging 32 per-partition Top-10 lists",
+      "a show ranked 11th on all 32 partitions has 32× the views of a 1-partition fluke, yet every partition drops it."
+    ],
+    "3": [
+      "Uniform 1 % random event sampling",
+      "adds high relative variance to mid-tier regional shows and delays breakout detection on rising clips."
+    ],
+    "4": [
+      "Summing the 200 regional Top-10 lists",
+      "a title ranked 11th in all 200 regions (200k views) beats a 15k-view regional #1, yet is absent from every list."
+    ],
+    "5": [
+      "A 5-second Redis TTL that deletes the key on expiry",
+      "a 2-s checkpoint pause deletes the key at 9 p.m. peak, causing a million-request stampede."
+    ],
+    "6": [
+      "Alerting when the Top-10 order is unchanged for 10 minutes",
+      "during a Sunday finale the true Top 10 stays identical for an hour, causing false pages."
+    ]
+  }
+}

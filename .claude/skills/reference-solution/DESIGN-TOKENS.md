@@ -7,7 +7,7 @@ One visual system for every slide, diagram, video frame, Markdown figure and thu
 |---|---|
 | `pdf-kit/google-theme.css` | HTML slides → frames, HTML booklets (load **last**, after `style.css`, `deck.css`, `video.css`) |
 | `.claude/skills/reference-solution/kit/gtheme.py` | `seqsvg`, `erdsvg`, `statesvg`, `figsvg`, `build_video`, `publish_kit` (non-C4 diagrams, chips, thumbnail) |
-| `.claude/skills/c4-structurizr/scripts/c4draw.py` | every C4 view (context, containers, components, versions, zooms), rendered by c4-structurizr |
+| `c4-diagrams@dev-standards` (`scripts/c4draw.py`) | every C4 view (context, containers, components, versions, zooms), rendered by `c4-diagrams` |
 | `pdf-kit/fonts/google/` (variable `.ttf`, OFL) and `fonts/google/static/` (static instances) | Chromium (`@font-face`, offline), XeLaTeX (static), `rsvg-convert` (`fonts/fonts.conf`) |
 
 ## 1 · Colour
@@ -29,7 +29,7 @@ Coloured **text** therefore uses the Google 700/800 shade, while fills, rules an
 blue `#1967D2`, red `#C5221F`, green `#188038`, yellow `#B06000`. In CSS: `var(--g-blue-ink)` …; in Python: `gtheme.ink(colour)`.
 Tints for panels: blue `#E8F0FE`, red `#FCE8E6`, green `#E6F4EA`, yellow `#FEF7E0`.
 
-**C4 diagrams** (c4-structurizr native renderer, 2026-11-28; the c4model.com look): white box, 3 px outline, 14 px corners. In scope
+**C4 diagrams** (`c4-diagrams` renderer, 2026-11-28; the c4model.com look): white box, 3 px outline, 14 px corners. In scope
 (system, containers, components): outline `#1A73E8`, title `#174EA6` 25 px bold, `[Type: technology]` `#1967D2` 18 px, description
 `#3C4043` 19 px. Person: outline `#174EA6` on `#E8F0FE`, a head and a body. External: outline `#80868B` on `#F1F3F4`, text `#3C4043`.
 Boundary: dashed `#1A73E8` on `#F8FAFF`, its name bottom-left 22 px bold. Edges: dashed `#5F6368`, a filled arrowhead, the label 18 px
@@ -85,7 +85,7 @@ Minimum on-screen text at 1080p: 22 px. One idea per frame; no paragraph longer 
 | Renderer | How |
 |---|---|
 | HTML → Chromium (slides, frames) | `<link rel="stylesheet" href="google-theme.css">` last; `build.py` / `render_slides.py` rewrite the relative `url()`s to file URIs, so it is **offline**. On a web page: `<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&family=Inter:wght@400;500;600&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">` |
-| SVG generators (`seqsvg`, `erdsvg`, `statesvg`, `figsvg`; c4-structurizr normalizes its exports to the same family) | `font-family="Inter, Roboto, sans-serif"` for every label, Plus Jakarta Sans for diagram titles; inlined into the HTML, so Chromium resolves them through `google-theme.css` |
+| SVG generators (`seqsvg`, `erdsvg`, `statesvg`, `figsvg`, `c4-diagrams`) | `font-family="Inter, Roboto, sans-serif"` for every label, Plus Jakarta Sans for diagram titles; inlined into the HTML, so Chromium resolves them through `google-theme.css` |
 | `rsvg-convert` (letterboxed images, chips) | `PANGOCAIRO_BACKEND=fc FONTCONFIG_FILE=pdf-kit/fonts/fonts.conf` (the kit scripts set both) |
 | Remotion / React video (if a project uses it) | `npm i @remotion/google-fonts`; `import {loadFont} from "@remotion/google-fonts/PlusJakartaSans"` (weights `600`, `700`) and `…/Inter` (`400`, `500`, `600`); `await` the load with `delayRender` before the first frame; colours from the table above |
 | Google Slides / Slides API | font names `Plus Jakarta Sans`, `Inter`, `Roboto Mono` (all in the Slides font menu); `Google Sans` is not offered by Slides, so use Plus Jakarta Sans for display; colours as RGB floats of the hex above |

@@ -1,0 +1,27 @@
+[
+  [
+    "e:cdn",
+    "e:edge",
+    "e:filt",
+    "e:cat",
+    "l:cdn-edge",
+    "l:edge-filt",
+    "l:filt-cat"
+  ],
+  [
+    "e:mem",
+    "e:poll",
+    "e:cache",
+    "l:filt-mem",
+    "l:poll-mem",
+    "l:poll-cache"
+  ],
+  [
+    "e:sli",
+    "e:probe",
+    "l:probe-cdn",
+    "l:probe-sli",
+    "l:edge-sli",
+    "l:sli-mem"
+  ]
+]

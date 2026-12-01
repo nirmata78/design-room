@@ -4,8 +4,9 @@
   "thumbnail": {
     "kicker": "Staff reference solution",
     "title": "A million fans.<br><em>Fifty thousand</em> seats.",
-    "sub": "An atomic claim, a hold that expires, and a payment that may never answer.",
-    "id": "design-room · SD-47"
+    "sub": "A waiting-room stream, one atomic claim, and a fenced payment freeze.",
+    "id": "design-room · SD-47",
+    "chips": ["50,000 seats", "1M fans in 60s", "0 oversell", "6.25 KB bitmap"]
   },
   "youtube": {
     "title": "Ticket Booking System Design (Seat Reservation Under Contention): Staff-Level Reference Solution",
@@ -13,21 +14,27 @@
     "tags": [
       "system design",
       "system design interview",
+      "ticketmaster system design",
       "ticket booking",
       "seat reservation",
-      "virtual waiting room",
       "high contention",
+      "virtual waiting room",
+      "fencing tokens",
+      "postgresql",
       "idempotency",
-      "payments",
       "staff engineer",
-      "distributed systems",
-      "software architecture"
+      "distributed systems"
+    ],
+    "title_alternatives": [
+      "Design Ticketmaster: 50,000 Seats, 1 Million Fans, Zero Oversell (Staff L6/L7)",
+      "Ticket & Seat Booking Under Contention: Holds, Fencing Tokens & Waiting Rooms",
+      "When the Hold Expires Mid-Payment: Staff Ticket Booking System Design (SD-47)"
     ],
     "description_top": [
-      "A seat looks like a row with a boolean. The hard part is everything around it: a million people reaching it in the same second, a human who needs three minutes to pay, and a payment provider that sometimes does not answer. This is a full reference solution at the Staff bar (L6/L7): theory, a three-version design, eight challenges that break it, and the build cost. {DURATION} minutes, {SLIDES} numbered slides, with an interviewer, a candidate and a coach.",
-      "The thesis: this is not a booking system, it is a rejection system. Fifty thousand seats cannot be shared with a million people, so the design converts a stampede into a stream, and gives every seat one place where its state lives and one atomic way to change it.",
-      "IN THIS VIDEO\n• Estimates as arithmetic: 2 % of fans get a ticket, 33,000 contended writes a second without a line, 2,000 admissions a minute from Little's law, a 6.25 KB seat map\n• Theory: safety and liveness (a seat sold twice, and a seat stuck in limbo), seven mechanisms, an options matrix with a pick\n• Eight challenges: two fans on one seat, a hold that outlives its owner, a hold that expires while the payment succeeds, a million at the door, a fair line and bots, the seat map, requirements that arrive mid-sale, and how you would know it is broken\n• The build cost, in people and months (marked AUX, the manager layer)",
-      "HOW TO USE IT\nRun the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first. Slides badged AUX are the manager layer: skip them in a Staff round."
+      "A seat looks like a boolean: available or sold. Anyone can write that in an afternoon. What this interview actually grades is everything around that row: a million fans hitting fifty thousand seats in sixty seconds, a human who needs three minutes to enter a card, and an external payment provider that times out ambiguously right as the five-minute hold expires. A Staff-bar (L6/L7) reference solution run like a real round: one C4 container view evolving V1 → V4 through six interviewer challenges. {DURATION} minutes, {SLIDES} numbered slides.",
+      "The thesis: this is not a booking system, it is a rejection system — 98% of fans leave empty-handed, so convert a stampede into a stream at the edge, and give every seat one authoritative row and one atomic conditional way to change it.",
+      "IN THIS VIDEO\n• Estimates from one scale line: 20,000 winning orders (2%), 33,300 unqueued writes/s, 100k polls/s collapsed to ~200/s at the CDN, R = 2,000 admissions/min from Little's law, 6.25 KB seat-map bitmap\n• V1 → V2 → V3 → V4 on one C4 container view, with component zooms of Inventory and Order services\n• Six challenges: two fans one seat + dead sweeper, hold expiring mid-payment, 1M fans & T0 bots, 10k browsers refreshing the map, +5,000 seats mid-sale & waitlists, and green servers with a frozen line\n• Mechanisms where they are needed: sorted FOR UPDATE NOWAIT + lazy/SKIP LOCKED expiry, UNIQUE ticket guard, fenced PAYMENT_PENDING freeze + UNKNOWN reconciler, Redis ZADD NX lobby lottery, AIMD admission dial, outbox-driven 1 Hz bitmaps, conservation prober",
+      "HOW TO USE IT\nRun the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first."
     ],
     "description_bottom": [
       "LINKS\nWritten reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-47-ticket-booking/SD-47_Ticket_Booking_Reference_Design.md\nRun this round yourself, with an AI interviewer: https://github.com/nirmata78/design-room\nAll videos: https://github.com/nirmata78/design-room/blob/main/solutions/VIDEOS.md",
@@ -37,17 +44,17 @@
   },
   "linkedin": {
     "post": [
-      "A seat looks like a row with a boolean. The hard part is the million people and the payment around it.",
-      "I've published a {DURATION}-minute reference solution for ticket booking under contention (fifty thousand seats, a million fans), at the Staff bar: theory, a three-version design, eight challenges, and the build cost, on {SLIDES} numbered slides.",
-      "The idea that unlocks it: this is a rejection system. Only 2 % of fans can succeed, so the design converts a stampede into a stream: a waiting room that admits people at a rate the shop can serve, a seat with three states, and a claim that is one statement and not two.",
-      "What it goes into:\n→ Two fans on one seat, mechanically\n→ A hold that expires while the payment is still thinking, and why a timeout is not a decline\n→ A fair line, and what bots do to first-come\n→ How you would know it is broken when the dashboard is green",
+      "50,000 stadium seats and 1,000,000 fans at 10:00:00 means 98% leave empty-handed. You are designing a rejection system.",
+      "I've re-cut a {DURATION}-minute Staff-level reference solution for Ticket / Seat Booking Under Contention (SD-47) in the six-chapter C4 format: one C4 diagram evolving through six interviewer challenges across {SLIDES} slides.",
+      "Every candidate draws a hold TTL. The round is decided on what happens at 4:50 when payment takes 15 seconds, the hold expires at 5:00, a second buyer claims the seat at 5:01, and the bank answers 'approved' at 5:05.",
+      "What it goes into:\n→ Sorted FOR UPDATE NOWAIT + lazy expiry inside the WHERE clause (so a dead cron job never freezes seats)\n→ Fenced freeze to PAYMENT_PENDING before calling the PSP, and treating timeouts as UNKNOWN\n→ Pre-T0 ZADD NX lobby lottery + Little's-law AIMD admission dial + 1 s CDN-collapsed queue state\n→ Turning 50,000 seat rows into a 6.25 KB versioned bitmap with HTTP 304",
       "Best on a second pass: pause after each question and answer it first.",
       "▶ {YOUTUBE_URL}",
-      "It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.",
-      "When a hold expires and the payment then succeeds, do you refund, or extend the hold? What does your product owner prefer?",
+      "Scripted walkthrough with synthetic voices, built from design-room, my open-source system design simulator.",
+      "When your admission controller throttles rate R to zero during a PSP brownout, every CPU dashboard turns green—what pages you?",
       "#SystemDesign #SoftwareEngineering #DistributedSystems"
     ],
-    "first_comment": "Written reference design, chapter by chapter: https://github.com/nirmata78/design-room/blob/main/solutions/SD-47-ticket-booking/SD-47_Ticket_Booking_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room",
+    "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-47-ticket-booking/SD-47_Ticket_Booking_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room",
     "document": {
       "pdf": "../../SD-47_Ticket_Booking_Reference_Design.pdf",
       "title": "Ticket booking under contention: a Staff-level reference design"

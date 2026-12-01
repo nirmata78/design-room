@@ -1,0 +1,14 @@
+[
+  [
+    "p:badge:verify"
+  ],
+  [
+    "p:badge:access"
+  ],
+  [
+    "p:badge:resize"
+  ],
+  [
+    "p:badge:purge"
+  ]
+]

@@ -1,0 +1,73 @@
+{
+  "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-08): what to re-read the evening before. Short forms of chapters 1-4; the pictures are video/svg/recap.svg, recap-feed.svg and erd-physical.svg. <b>, <i>, <code>, <br> allowed.",
+  "id": "SD-08",
+  "title": "News feed / home timeline",
+  "level": "Staff L6/L7",
+  "thesis": "A home feed is a materialised view cheap to read for almost everyone and impossible to precompute for a few: push 16-byte post IDs to active followers below a derived threshold, pull celebrities on read, and keep deletes, blocks and audience rules on the read path.",
+  "scale": [
+    ["1.5 B / month", "posts published (50 M/day, 500 M DAU)"],
+    ["75 B / month", "feed opens (2.5 B/day · ~200 followees)"],
+    ["500 IDs · forever", "timeline bound (30 d) · posts kept forever"],
+    ["90,000 / s", "evening 3× peak opens (1,700 posts/s)"],
+    ["110 M · 10×", "celebrity follower tail · NYE post burst"]
+  ],
+  "fr": [
+    ["FR1 Publish", "idempotent post (text + media IDs) + outbox"],
+    ["FR2 Read", "first 50 ranked posts ≤ 200 ms; stable cursor"],
+    ["FR3 Follow", "follow/unfollow with immediate feed effect"],
+    ["FR4 Remove", "delete, block, or narrow audience hidden ≤ 5 s"]
+  ],
+  "out": "training ranking ML models, media upload/CDN (SD-11), push notifications (SD-12), graph internals (SD-14), ad auctions, like counters.",
+  "nfr": [
+    ["≤ 200 ms p99", "first 50 items at 90,000 opens/s peak"],
+    ["≤ 5 s p95", "publish-to-visible for active close follows"],
+    ["≤ 5 s", "deleted or blocked content hidden everywhere"],
+    ["99.95 %", "read availability (degrade, never error)"],
+    ["0 lost posts", "posts store is truth; timelines are derived"]
+  ],
+  "estimates": [
+    ["18 M reads/s", "90k opens/s × 200 followees", "rules out pure pull; precompute timelines"],
+    ["60,000 / s", "580/s × 200 × 50% active", "push fan-out affordable if skipping dormant"],
+    ["15 min", "110 M ÷ 120,000 inserts/s", "1 celebrity post stalls pure push; pull stars"],
+    ["10 k – 100 k", "< 5 s write vs < 20 stars read", "3 tiers with 100k/50k hysteresis; 0 backfill"],
+    ["4 TB vs 250 TB", "500M × 500 × 16 B vs 1 KB", "store 16-byte IDs only in Redis (12 TB ×3)"],
+    ["4.5 M reads/s", "90k opens/s × 50 posts", "isolated 100 GB Memcached post cache"],
+    ["340k reads/s", "1,700 cold opens/s × 200", "singleflight + 500/s rebuild token bucket"]
+  ],
+  "api": [
+    ["POST /v1/posts + Idempotency-Key", "201 {post_id} (64-bit time+shard); post + outbox", "FR1"],
+    ["GET /v1/feed?limit=50&cursor=", "200 {items[50], next_cursor:(score,id), fallback}", "FR2"],
+    ["POST · DELETE /v1/follows/{id}", "200 updates graph edge; zero timeline backfill", "FR3"],
+    ["DELETE /v1/posts/{id} · POST /v1/blocks/{id}", "200 tombstone + pcache drop; hidden ≤ 5 s", "FR4"],
+    ["Rank(viewer, ids[200], deadline=80ms)", "internal gRPC: scores or recency+affinity fallback", "FR2"]
+  ],
+  "view": "recap",
+  "v1": "Author POSTs to Go Post Service → sharded PostgreSQL + Cassandra author_index; Reader GETs Feed Service → fetches 200 followees from Social Graph, pulls recent IDs from author_index, calls Rank, hydrates.",
+  "challenges": [
+    ["90k opens/s + 110M celebrity", "18M pull reads/s; 15-min push stall", "<b>hybrid fan-out</b>: push IDs below line, pull celebs; 2 Kafka lanes", "V2"],
+    ["where is the line + crossing", "1M takes 8s; boundary flaps", "<b>3 tiers (10k/100k, demote 50k)</b> + active filter; 0 backfill", "zoom"],
+    ["delete, block & 4.5M reads/s", "delete fan-out races inserts", "<b>isolated Memcached post cache</b> + tombstones + read filter", "V3"],
+    ["worker crash & scroll shift", "list replays dupes; offsets shift", "<b>idempotent ZADD by post_id</b> + <code>(score, id)</code> session cursor", "zoom"],
+    ["lost shard + 300 ms ranker", "340k CQL stampede; 420 ms p99", "<b>singleflight + 500/s token bucket</b> + <b>80 ms Rank deadline</b>", "zoom"],
+    ["30% mid-tier dropped silently", "all servers 200 OK in 140 ms", "<b>per-tier canary freshness SLIs</b>, quality SLIs, RAM/DAU levers", "zoom"]
+  ],
+  "back": {
+    "component": "recap-feed",
+    "component_title": "Feed Service",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Tiered fan-out with hysteresis & offset-last (M1, M2)",
+        "if evt.tier == PULL:   # > 100k (demote < 50k)\n  redis.zadd('celeb:' + evt.a, evt.ts, evt.id, keep=100)\nelse:\n  win = 24h if evt.tier == MID else 30d\n  redis.pipe_zadd_trim(active(evt.a, win), evt.ts, evt.id, 500)\nkafka.commit(evt.offset)"
+      ],
+      [
+        "Session-snapshot cursor pagination (M4)",
+        "if cur is None:\n  ranked = rank_deadline(v, merge_filter(v), 80_ms)\n  redis.setex('sess:' + v, 300, ranked)\nelse:\n  ranked = [x for x in sess(v) if (x.s, x.id) < cur]\nreturn hydrate(ranked[:50]), encode(page[-1].s, page[-1].id)"
+      ],
+      [
+        "Protected shard-loss rebuild + degraded fallback (M5)",
+        "ids = redis.zrevrange('tl:' + v, 0, 500)\nif not ids:\n  if rebuild_limiter.allow():   # 500/s global cap\n    ids = singleflight(v, lambda: pull_all(v, 200))\n  else: ids = pull_authors(v, top_close_ties=20)"
+      ]
+    ]
+  }
+}

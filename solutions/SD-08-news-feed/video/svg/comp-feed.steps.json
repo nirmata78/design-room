@@ -1,0 +1,36 @@
+[
+  [
+    "e:reader",
+    "e:merge",
+    "e:timelines",
+    "e:filt",
+    "e:graph",
+    "l:reader-merge",
+    "l:merge-timelines",
+    "l:merge-filt",
+    "l:filt-graph"
+  ],
+  [
+    "e:rcli",
+    "e:ranker",
+    "e:page",
+    "l:filt-rcli",
+    "l:rcli-ranker",
+    "l:rcli-page"
+  ],
+  [
+    "e:hydr",
+    "e:pcache",
+    "l:page-hydr",
+    "l:hydr-pcache"
+  ],
+  [
+    "e:reb",
+    "e:postsdb",
+    "e:probe",
+    "l:merge-reb",
+    "l:reb-postsdb",
+    "l:reb-timelines",
+    "l:probe-merge"
+  ]
+]

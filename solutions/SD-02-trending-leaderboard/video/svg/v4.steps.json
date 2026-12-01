@@ -1,0 +1,9 @@
+[
+  [
+    "e:probe",
+    "p:new:probe",
+    "l:probe-cdn",
+    "l:probe-api",
+    "l:probe-hist"
+  ]
+]

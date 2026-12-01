@@ -1,0 +1,23 @@
+[
+  [
+    "p:badge:post"
+  ],
+  [
+    "p:badge:postsdb"
+  ],
+  [
+    "p:badge:events"
+  ],
+  [
+    "p:badge:fanout"
+  ],
+  [
+    "p:badge:timelines"
+  ],
+  [
+    "p:badge:pcache"
+  ],
+  [
+    "p:badge:feed"
+  ]
+]

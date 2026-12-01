@@ -1,0 +1,47 @@
+{
+  "key": "outbox-fix",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 19.0,
+  "min_rendered_1080p_px": 19.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:up",
+    "e:sess",
+    "e:sign",
+    "e:fin",
+    "e:track",
+    "e:outb",
+    "e:meta",
+    "e:blob",
+    "e:queue",
+    "e:proc"
+  ],
+  "edge_keys": [
+    "l:up-blob",
+    "l:up-sess",
+    "l:up-fin",
+    "l:sess-sign",
+    "l:sess-meta",
+    "l:fin-blob",
+    "l:fin-meta",
+    "l:proc-track",
+    "l:track-meta",
+    "l:outb-meta",
+    "l:outb-queue"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-api",
+  "full": false,
+  "source": "comp-api",
+  "overflow": [],
+  "renderer": "native"
+}
