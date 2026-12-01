@@ -164,7 +164,10 @@ def st_diagrams(sol, a):
         cmd = [PY, str(c4_script), "--dsl", str(sol / "workspace.dsl"), "--out", str(svg)]
         runner_views = []
         if (sol / "views.json").exists():
-            spec, runner_views = runner_up_spec(sol / "views.json", svg)
+            try:
+                spec, runner_views = runner_up_spec(sol / "views.json", svg)
+            except ValueError as e:
+                return out("spec_error", "diagrams", remedy=str(e))
             cmd += ["--spec", str(spec)]
         rc, log = run(cmd)
         for v in runner_views:
@@ -201,6 +204,12 @@ def runner_up_spec(views: pathlib.Path, svg: pathlib.Path):
         return views, []
     for k in names:
         v = data["views"][k]
+        if not v.get("from"):
+            raise ValueError(f"views.json: runner-up view {k!r} has its own layout. Draw it on the whiteboard instead: derive it "
+                             "with \"from\" from the view the challenge broke (V1's base, plus its \"hide\"), so every box stays "
+                             "where the viewer already saw it and only the runner-up's boxes change colour. A box the design "
+                             "does not have goes in a board view: a copy of the master view with that box in a free grid cell "
+                             "(GUIDELINES §4.2)")
         v["alternate"] = list(v.get("alternate", [])) + list(v.pop("runner_up"))
     tmp = svg / ".views.runner-up.json"
     tmp.write_text(json.dumps(data), encoding="utf-8")

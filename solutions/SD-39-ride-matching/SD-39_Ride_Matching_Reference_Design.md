@@ -29,6 +29,15 @@ tags: [geospatial, h3, ride-matching, fencing-tokens, bipartite-matching, c4]
 
 Nearby drivers sounds like a geometry question: put cars on a map, find the closest one. It is asked everywhere because geometry is only the easy half. The hard half is contention: two riders in the same second being handed the same driver.
 
+#### What this video assumes, and what it explains
+
+<sub>Before you watch</sub>
+
+- **Assumed: you know these.** C4 diagrams (context, container, component) · SQL transactions and a conditional `UPDATE … WHERE` · a leader elected behind a lease · Kafka topics and consumers · back-of-the-envelope arithmetic.
+- **Explained here, before it is used.** **H3**, the hexagonal grid the whole location index is built on: four slides at the end of this chapter. For more depth, the theory chapter *Geospatial indexing* (`theory/10-geospatial-indexing.md`).
+
+Before we start, what this video assumes. You should know C4 diagrams, SQL transactions and a conditional update, a leader elected behind a lease, Kafka basics, and back-of-the-envelope arithmetic. Those aren't explained here. One thing is explained, because everything about location depends on it: H3, the hexagonal grid. Four slides at the end of this chapter, before any number uses it. The theory chapter on geospatial indexing goes deeper.
+
 > **Interviewer:** Design the system that matches riders to nearby drivers — drivers moving constantly, riders requesting a ride and expecting a match in seconds.
 
 #### Two problems that look like one: where vs who
@@ -166,6 +175,44 @@ In scope: location streams, the in-memory cell index, candidate shortlisting, ET
 ![C4 system context: sync HTTPS/gRPC on the match path, async Kafka to lifecycle and analytics](video/svg/c4-context.svg)
 
 Before any internal boxes, the system in its C4 level-one context. The rider requests rides and tracks the car over HTTPS. Ride matching sits in the middle: one system that ingests positions, matches requests, and claims drivers. Five million active drivers hold open gRPC streams: coordinates up every four seconds, offers down. Routing and ETA is called synchronously over gRPC for road travel times on a shortlist. And the trip lifecycle and analytics system consumes started trips and batched location history from Kafka.
+
+#### Uber's hexagonal grid: one distance to every neighbour
+
+<sub>Background · H3 1 of 4</sub>
+
+![Why H3 uses hexagons: squares have two neighbour distances, hexagons one](video/svg/h3-why-hex.svg)
+
+Before the numbers, the one piece of background this design leans on: H3. It's the hexagonal grid Uber built and open-sourced in 2018, to bucket rides, drivers and demand into cells. Surge pricing, for example, compares supply and demand per hexagon. Why not squares? A square has four neighbours at one distance and four more, at the corners, about one and a half times farther. So a ring of squares is a square, not a circle. A hexagon has six neighbours, all at the same distance from its centre. Rings of hexagons approximate a circle, which is exactly what a search radius is.
+
+#### Sixteen resolutions, each about a seventh of the last
+
+<sub>Background · H3 2 of 4</sub>
+
+![H3 resolutions 7–10: average area and edge length; res 8 for every driver, res 9 for hot cells](video/svg/h3-hier.svg)
+
+H3 is a hierarchy, with sixteen resolutions, zero to fifteen. Take one resolution-eight cell, about three quarters of a square kilometre. It has seven children at resolution nine. They don't tile the parent exactly; the hierarchy is approximate in space, but exact in the IDs. Each finer resolution has about a seventh of the area. We use two: resolution eight for every driver, about five hundred metres across, and resolution nine, two hundred metres, only for crowded cells. Moving between parent and children is a few bit operations on the ID, so splitting a hot cell costs nothing to compute.
+
+#### A position becomes a 64-bit cell ID, and the ID is a key
+
+<sub>Background · H3 3 of 4</sub>
+
+![latLngToCell turns a position into a 64-bit cell ID; a hash map from cell to drivers; gridDisk for neighbours](video/svg/h3-index.svg)
+
+How does that turn into an index? The city is covered in cells, And drivers sit in them. One function, lat-lng to cell, turns a position and a resolution into a sixty-four-bit integer. That integer is the key of an ordinary hash map in memory: cell to the set of drivers in it. A driver who moves is removed from one set and added to another. And grid disk, which older versions call k-ring, returns a cell plus k rings around it: one, seven, nineteen, thirty-seven cells. So near me becomes a handful of exact-key lookups, with no spatial tree at all.
+
+#### The H3 words this video uses, and where
+
+<sub>Background · H3 4 of 4</sub>
+
+| Term | Meaning | Used in |
+|---|---|---|
+| **cell** | one hexagon, named by a 64-bit ID | the cell table, chapter 3 |
+| **resolution** | the cell size: res 8 ≈ 0.74 km², res 9 ≈ 0.1 km² | the density estimate, chapter 2 |
+| **gridDisk / k-ring** | a cell plus k rings: 1, 7, 19, 37 cells | challenge 3: expanding rings |
+| **hot-cell split** | index a crowded cell at res 9 as well | challenge 3 |
+| **cell boundary** | a pickup near an edge has its nearest driver next door | challenge 3: the break |
+
+Five words, so nothing later is new vocabulary. A cell: one hexagon, named by a sixty-four-bit ID. The cell table in chapter three is keyed by it. A resolution: the cell size. Chapter two's density estimate counts drivers per resolution-eight cell. Grid disk, or k-ring: a cell plus its rings. Challenge three expands them until there are enough candidates. A hot-cell split: a crowded cell indexed at resolution nine as well. And the cell boundary: a pickup near an edge has its nearest driver in the next cell. That's challenge three's first break.
 
 > [!TIP]
 > **If asked, I'd say:** The core is three things. An in-memory H3 cell index per city that absorbs one point two five million writes a second by overwriting in place. One matcher leader per city that batches requests for two seconds and solves min-cost assignment over road ETAs. And fenced conditional claims with time-bounded leases, so no driver is double-assigned or leaked.
@@ -610,16 +657,9 @@ Per city: driver to (cell, position, seq, seen_at), and cell to drivers. An olde
 
 <sub>Challenge 1 of 6 · the trace</sub>
 
-| When | What happens |
-|---|---|
-| 18:00:00.100 | r-77 hits API pod A → index returns driver d-42 as nearest available |
-| 18:00:00.115 | r-78 hits API pod B → index also returns driver d-42 |
-| 18:00:00.180 | pod A and pod B both write offers for d-42 and push them to d-42 |
-| 18:00:03.400 | d-42 accepts both → two riders stand at the kerb for one car (`[S1-one-trip-per-driver]`) |
+![Challenge 1 trace: two stateless API pods read the same nearest driver and both offer it](video/svg/seq-c1-race.svg)
 
-- **How often.** Chapter 2's contention estimate: ~15 colliding pairs per hot downtown cell, every 2 s tick.
-
-Trace what V1 does. Rider r-seventy-seven hits API pod A, which queries the index and gets driver d-forty-two. Fifteen milliseconds later, rider r-seventy-eight hits API pod B, which queries the same index and also gets d-forty-two. Both pods write an offer and push it down d-forty-two's stream. The driver accepts both, and two riders stand at the kerb for one car. And this isn't rare. We computed it in chapter two: about fifteen colliding pairs per hot cell, every two seconds.
+Trace what V1 does. Rider r-seventy-seven hits API pod A, Which asks the index for the nearest available driver, And gets d-forty-two. Fifteen milliseconds later, rider r-seventy-eight hits API pod B, Which asks the same index, And also gets d-forty-two. The index knows where drivers are, not who has claimed them. Pod A pushes its offer to d-forty-two, And so does pod B. The driver accepts both, and two riders stand at the kerb for one car. And it isn't rare: chapter two's contention estimate says about fifteen colliding pairs per hot cell, every two seconds.
 
 #### V1 does a read in the index, then an unguarded write in the store
 
@@ -650,37 +690,23 @@ Six options. I'll go fast on the ones that fail on one obvious axis, and slow on
 
 ![Runner-up R1: A Redis lock per driver](video/svg/ru-redis.svg)
 
-Runner-up R1, drawn as its own container view. The rider sends the request, To stateless ride API pods. A pod reads the nearest driver from the index, Takes a lock on that driver in Redis, Then writes the trip in PostgreSQL. The driver, On the gateway, which carries the offer. The two boxes marked runner-up are what's different from the pick: the pods, And the lock store.
+Runner-up R1, drawn on the same board. Here's V1, exactly where we left it. R1 draws in one box: a Redis lock store, which a ride API pod calls before it writes a trip. The pods are coloured: they stay stateless, and each takes a lock on the driver it wants. And the lock store is coloured too: the one box V1 doesn't have. Everything in blue is unchanged.
 
 #### Lock the driver, write the trip, push the offer
 
 <sub>Challenge 1 · runner-up R1 · how it works</sub>
 
-| When | What happens |
-|---|---|
-| 1 | Pod A reads the nearest driver from the index: d-42 |
-| 2 | `SET lock:d-42 r-77 NX PX 15000` on the Redis primary → OK |
-| 3 | Pod A writes trip r-77 with `driver_id = d-42` in PostgreSQL |
-| 4 | Pod B tries `SET lock:d-42 … NX` → nil, so it takes its next candidate |
-| 5 | Accept, decline or the 15 s TTL releases the lock |
+![Runner-up R1, how it works: A Redis lock per driver](video/svg/seq-ru1-how.svg)
 
-How it works, step by step. Pod A reads the nearest driver: d-forty-two. It runs SET lock colon d-forty-two, with NX and a fifteen-second expiry. NX means only if the key doesn't exist. It gets OK. It writes trip r-seventy-seven with driver d-forty-two in PostgreSQL. Pod B tries the same lock and gets nil, so it moves to its next candidate. Accept, decline or the fifteen-second expiry releases the lock. On a normal day, this works.
+How it works, step by step. Pod A asks the index for the nearest available driver, And gets d-forty-two. It runs SET lock colon d-forty-two, with NX and a fifteen-second expiry. NX means only if the key doesn't exist. It gets OK: pod A holds d-forty-two. It writes trip r-seventy-seven with driver d-forty-two in PostgreSQL. Pod B tries the same lock, And gets nil, so it moves to its next candidate. Accept, decline or the fifteen-second expiry releases the lock. On a normal day, this works.
 
-#### A failover forgets the lock; two stores have no atomic write
+#### A failover forgets the lock
 
 <sub>Challenge 1 · runner-up R1 · where it breaks</sub>
 
-| When | What happens |
-|---|---|
-| 00.100 | Pod A: `SET NX` → OK; the primary acks before the replica has it |
-| 00.130 | The primary dies; the replica is promoted **without** the lock |
-| 00.900 | Pod B: `SET NX` → OK: **two riders, one driver** |
-| crash | Pod A dies between lock and trip write: an orphan lock for 15 s |
-| pause | Pod A stalls in GC past the TTL, then writes: no fencing token |
+![Runner-up R1 breaks: ~15 colliding pairs per hot cell per tick: every failover window catches some (chapter 2)](video/svg/seq-ru1-breaks.svg)
 
-- **The number.** ~15 colliding pairs per hot cell per tick: every failover window catches some (chapter 2)
-
-Where it breaks. Three ways. Pod A's SET NX succeeds. Redis replicates asynchronously, so the primary acknowledges before its replica has the key. Thirty milliseconds later the primary dies. The replica is promoted, without the lock. Pod B now takes the same lock, and gets OK. Two riders, one driver: `[S1-one-trip-per-driver]` is broken, against a requirement of zero. Second: the lock and the trip live in two stores, with no atomic write between them. A pod that crashes between the two leaves an orphan lock and an idle driver for fifteen seconds. Third: a pod that pauses for twenty seconds in garbage collection wakes up after the lock expired and still writes. Without a fencing token, nothing stops it. And chapter two's number says how often the race happens: fifteen pairs per hot cell per tick. Any failover window will catch some of them. And here's the twist: once you add a fenced check in the database to fix the third problem, the lock itself is redundant.
+Where it breaks. Pod A's SET NX goes to the Redis primary, Which acknowledges before its replica has the key. Redis replicates asynchronously. Thirty milliseconds later the primary dies, and the replica is promoted, without the lock. Pod B now takes the same lock, And gets OK. A second owner. Pod A writes its trip, And pod B writes its own, for the same driver. Two riders, one driver: `[S1-one-trip-per-driver]` is broken, against a requirement of zero. Second: the lock and the trip live in two stores, with no atomic write between them. A pod that crashes between the two leaves an orphan lock and an idle driver for fifteen seconds. Third: a pod that pauses for twenty seconds in garbage collection wakes up after the lock expired and still writes. Without a fencing token, nothing stops it. And chapter two's number says how often the race happens: fifteen pairs per hot cell per tick. Any failover window catches some of them. And once you add a fenced check in the database to fix the third problem, the lock itself is redundant.
 
 #### What the pick keeps from R1, and what it adds
 
@@ -697,36 +723,23 @@ So what does the pick keep from R1? Only the idea of a time limit. The fifteen-s
 
 ![Runner-up R2: Stateless pods + a SQL compare-and-set](video/svg/ru-cas.svg)
 
-Runner-up R2, the strongest rival. Same pods, no lock store. The rider, The ride API pods, The index, And the trip store, where the claim is now a conditional update. The driver, And the gateway. The pods are marked runner-up: any pod can claim. And so is the store: the claim happens there.
+Runner-up R2, the strongest rival, on the same board. V1 again: I've erased the lock store, because R2 doesn't need it. The ride API pods are coloured: any pod can claim a driver. And so is the trip store: the claim happens there, as one conditional update.
 
-#### The same conditional UPDATE, run by whichever pod got the request
+#### One conditional UPDATE, run by any pod
 
 <sub>Challenge 1 · runner-up R2 · how it works</sub>
 
-| When | What happens |
-|---|---|
-| 1 | Pod A reads candidates from the index: d-42 at version 18 |
-| 2 | `UPDATE driver_state … WHERE driver_id = d-42 AND state = 'available' AND version = 18` |
-| 3 | 1 row → pod A owns d-42, writes the offer and pushes it |
-| 4 | Pod B runs the same UPDATE 15 ms later → 0 rows; it re-reads the index and tries again |
+![Runner-up R2, how it works: Stateless pods + a SQL compare-and-set](video/svg/seq-ru2-how.svg)
 
-How it works. Pod A reads candidates: d-forty-two, at version eighteen. It runs one UPDATE on driver state: set it offered, where the driver is d-forty-two, the state is available and the version is still eighteen. One row comes back: pod A owns d-forty-two, writes the offer and pushes it. Pod B runs the same update fifteen milliseconds later and gets zero rows. It re-reads the index and tries again.
+How it works. Pod A asks the index for candidates, And gets d-forty-two, at version eighteen. It runs one UPDATE on driver state: set it offered, where the driver is d-forty-two, the state is available and the version is still eighteen. One row comes back: pod A owns d-forty-two, writes the offer and pushes it. Pod B runs the same update fifteen milliseconds later, And gets zero rows. It re-reads the index and tries again.
 
-#### Always correct; contention costs latency and match quality
+#### Always correct; contention costs time
 
 <sub>Challenge 1 · runner-up R2 · where it breaks</sub>
 
-| When | What happens |
-|---|---|
-| safety | Holds: exactly one UPDATE wins, on any pod, through any failover |
-| hot cell | ~74 requests chase ~180 drivers per tick: ~15 colliding pairs |
-| losers | ~1 in 5 downtown requests loses its first choice and retries |
-| latency | ~0.7 s per retry; two retries eat the 1.8 s spare |
-| quality | first come, first served: not the best match for the block (challenge 5) |
+![Runner-up R2 breaks: ~15 colliding pairs per hot cell per tick; ~1 in 5 loses (chapter 2)](video/svg/seq-ru2-breaks.svg)
 
-- **The number.** ~15 colliding pairs per hot cell per tick; ~1 in 5 loses (chapter 2)
-
-Where does it break? Honestly, on safety, it doesn't. Exactly one update wins, on any pod, through any failover. `[S1-one-trip-per-driver]` holds. It breaks on numbers. In a hot cell, seventy-four requests chase a hundred and eighty drivers every two seconds, nearest first: about fifteen colliding pairs. So about one downtown request in five loses its first choice, and retries. Each retry is about seven tenths of a second of lookup and claim. Two in a row eat the whole one point eight seconds of spare from our budget, and New Year's Eve is exactly when they stack. And first come, first served gives the nearest driver to whoever asked first, which is not the best match for the block. Hold that thought for challenge five. So R2 fails on the contention estimate and the derived budget, not on correctness.
+Where does it break? Honestly, on safety, it doesn't. Exactly one update wins, on any pod, through any failover. `[S1-one-trip-per-driver]` holds. It breaks on numbers. In a hot cell, seventy-four requests chase a hundred and eighty drivers every two seconds, Each pod claiming its nearest driver. About fifteen collide: one downtown request in five loses its first choice, And retries, at about seven tenths of a second each. Two retries in a row eat the one point eight seconds of spare from our budget, and New Year's Eve is exactly when they stack. And first come, first served gives the nearest driver to whoever asked first, which is not the best match for the block. Hold that thought for challenge five. So R2 fails on the contention estimate and the derived budget, not on correctness.
 
 #### What the pick keeps from R2, and what it adds
 
@@ -874,16 +887,9 @@ The regional PostgreSQL uses a synchronous cross-zone standby, so promotion neve
 
 <sub>Challenge 2 of 6 · the trace</sub>
 
-| When | What happens |
-|---|---|
-| 18:02:00 | driver d-42 accepts offer o-901; trip t-5512 moves to accepted |
-| 18:02:05 | d-42's phone crashes inside a tunnel; the gRPC stream goes silent |
-| 18:02:05 → 18:09 | the rider stares at a frozen car icon for seven minutes |
-| 18:09:10 | the rider cancels angry; d-42 reboots at 18:15 still stuck in state='on_trip' |
+![Challenge 2 trace: a silent phone strands the rider and leaks the driver](video/svg/seq-c2-vanish.svg)
 
-- **Two leaks at once.** The rider waits minutes for a ghost car, and the driver row stays locked until a human or a cron job cleans it up.
-
-Trace what happens without leases. Driver d-forty-two accepts offer o-nine-oh-one, and trip t-fifty-five-twelve starts. Five seconds later the phone crashes in a tunnel. The rider watches a frozen car icon for seven minutes. The rider cancels angry, and when the phone reboots, the driver is still marked on a trip. Two leaks: a stranded rider and a leaked driver.
+Trace what happens without leases. Driver d-forty-two accepts offer o-nine-oh-one, And trip t-fifty-five-twelve moves to accepted. The rider is told the car is four minutes away. Five seconds later the phone crashes in a tunnel, and the stream goes silent. The rider watches a frozen car icon for seven minutes, And cancels, angry. When the phone reboots, the driver is still marked on a trip. Two leaks: a stranded rider and a driver lost to the pool.
 
 #### Six components inside the Matcher container
 
@@ -1042,18 +1048,11 @@ The reconnecting phone claims trip t-fifty-five-twelve at version nineteen, whil
 
 #### Too few drivers in one cell, then too many in another
 
-<sub>Challenge 3 of 6 · the trace</sub>
+<sub>Challenge 3 of 6 · the picture</sub>
 
-| When | What happens |
-|---|---|
-| 07:15 suburb | pickup lands 20 m inside cell A (0 drivers); cell B across the street holds driver d-19 at 50 m |
-| 07:15 suburb | single-cell lookup returns 0 drivers → false 'no drivers available' |
-| 18:00 downtown | pickup lands in Midtown cell C holding 3,000 active drivers |
-| 18:00 downtown | query returns all 3,000 drivers → 3,000 routing pairs per request |
+![Challenge 3: one fixed H3 cell misses the driver next door and floods the ranker downtown](video/svg/cell-geo-break.svg)
 
-- **One fixed cell query fails both.** A single cell misses the car across the street, while a coarse cell downtown floods the ranker.
-
-Trace both extremes. Seven-fifteen in a suburb: a pickup lands twenty metres inside empty cell A, while driver d-nineteen sits fifty metres away in cell B. A single-cell lookup returns zero drivers. Six p.m. downtown: a pickup lands in cell C holding three thousand drivers. Returning all three thousand floods the ranker. One fixed cell lookup fails both.
+This one is geometry, so it's a picture, not a sequence. Seven-fifteen in a suburb: the pickup lands just inside empty cell A, while driver d-nineteen sits fifty metres away, in cell B. A single-cell lookup returns zero drivers. Six p.m. downtown: the pickup lands in cell C, holding three thousand drivers. Returning all of them floods the ranker with three thousand routing pairs. One fixed cell lookup fails both.
 
 #### Six components inside each city's in-memory Location index shard
 
@@ -1089,7 +1088,7 @@ Hashing into one cell bucket misses the car fifty metres across the border, And 
 - **Rules out.** Missing a driver across a cell border; scanning thousands of drivers in a dense downtown cell.
 - **Costs.** 19 map lookups for a k = 2 ring; maintaining a second resolution-9 map entry for hot cells.
 
-Mechanism three: H3 hexagonal k-rings with hot-cell splitting. It protects `[L1-offer-within-5s]`. Every point maps to an H3 resolution-eight hexagon with six equidistant neighbours. Queries always include ring one and expand out to ring three until they find twenty drivers; cells over three hundred drivers are dual-indexed at resolution nine. That rules out boundary blindness and three-thousand-driver scans. It costs nineteen hash-map lookups per query and a second map entry in hot cells.
+Mechanism three: H3 hexagonal k-rings with hot-cell splitting. It protects `[L1-offer-within-5s]`. This is the grid disk from chapter one, put to work. Every point maps to an H3 resolution-eight hexagon with six equidistant neighbours. Queries always include ring one and expand out to ring three until they find twenty drivers; cells over three hundred drivers are dual-indexed at resolution nine. That rules out boundary blindness and three-thousand-driver scans. It costs nineteen hash-map lookups per query and a second map entry in hot cells.
 
 #### Ring 0 + Ring 1 (6) + Ring 2 (12) = 19 hash-map lookups
 
@@ -1184,20 +1183,13 @@ Requests in a saturated event cell join a pickup-zone FIFO queue. The matcher pu
 
 > **Interviewer:** Your location index lives only in memory. The shard for a major city crashes with 50,000 active drivers on it. What breaks, for how long, and what happens when a phone flushes an old buffered GPS fix right after?
 
-#### Four seconds of an empty shard, then a 30-second-old buffered packet
+#### Four seconds of an empty shard, then a stale packet
 
 <sub>Challenge 4 of 6 · the trace</sub>
 
-| When | What happens |
-|---|---|
-| 18:00:00.0 | city 12's index shard crashes; 50,000 drivers disappear from RAM |
-| 18:00:00.4 | gateway pods switch routing to a fresh city-12 shard (0 drivers) |
-| 18:00:04.0 | every online driver has sent their next 4 s report → shard is 100 % refilled |
-| 18:00:04.3 | driver d-42's phone flushes a buffered fix from 17:59:34 (seq 4805) after seq 4812 |
+![Challenge 4 trace: a shard refills in 4 s, then a buffered packet overwrites a newer one](video/svg/seq-c4-shard.svg)
 
-- **Two distinct hazards.** Surviving the 4-second refill window without false 'no drivers', and stopping an old packet from teleporting a car backwards.
-
-Trace the crash. At eighteen hundred, city twelve's shard crashes with fifty thousand drivers in RAM. The gateway switches to an empty standby shard. Within four seconds every online driver reports once and refills the shard. Then at four point three seconds, a phone flushes a buffered packet from thirty seconds ago, sequence four thousand eight hundred and five, after sequence four thousand eight hundred and twelve. Two hazards: the four-second refill window, and out-of-order packets.
+Trace the crash. At eighteen hundred, city twelve's shard crashes with fifty thousand drivers in RAM. Four hundred milliseconds later the gateway routes city twelve to a fresh, empty shard. Every online driver sends its next four-second report, So within four seconds the shard is full again. Then, at four point three seconds, a phone flushes a buffered fix from thirty seconds ago, sequence four thousand eight hundred and five, And a blind overwrite accepts it after sequence four thousand eight hundred and twelve, So the car jumps thirty seconds backwards. Two hazards: the four-second refill window, and out-of-order packets.
 
 #### Volatile RAM loses the table, and blind overwrites accept stale packets
 
@@ -1343,20 +1335,13 @@ When a shard's uptime is under five seconds, the city matcher holds its batch on
 
 > **Interviewer:** The nearest driver by straight line is 200 metres away — across a river with the nearest bridge two kilometres upstream. And at rush hour, matching riders one by one leaves half the block with ten-minute waits. What do you change?
 
-#### 200 metres across a river, and greedy matching steals the wrong car
+#### 200 m across a river, and greedy takes the wrong car
 
 <sub>Challenge 5 of 6 · the trace</sub>
 
-| When | What happens |
-|---|---|
-| 18:00:00.1 | r-77 (west bank) asks; d-42 is 200 m across the river, d-51 is 900 m on west bank |
-| 18:00:00.1 | straight-line greedy gives d-42 to r-77 → 12 min via bridge (d-51 was 4 min) |
-| 18:00:00.8 | r-78 (east bank, 2 min from d-42) requests 700 ms later |
-| 18:00:00.8 | d-42 is gone → r-78 gets d-51 across bridge (11 min): 23 min total vs 6 min |
+![Challenge 5 trace: straight-line greedy matching costs 23 minutes where 6 were possible](video/svg/seq-c5-greedy.svg)
 
-- **Two mistakes.** Haversine ignores rivers, and greedy matching commits before seeing the request 700 ms later.
-
-Trace how straight-line greedy matching gets both riders wrong. Rider r-seventy-seven on the west bank requests; d-forty-two is two hundred metres across the river, d-fifty-one is nine hundred metres away on the same bank. Straight-line greedy sends d-forty-two across the bridge: twelve minutes instead of four. Seven hundred milliseconds later, r-seventy-eight on the east bank requests, two minutes from d-forty-two. With d-forty-two gone, r-seventy-eight gets d-fifty-one across the bridge: twenty-three minutes total wait instead of six. Haversine ignores rivers, and greedy matching ignores requests arriving half a second later.
+Trace how straight-line greedy matching gets both riders wrong. Rider r-seventy-seven, on the west bank, requests. By straight line, the nearest driver is d-forty-two, two hundred metres away, but across the river. Greedy sends d-forty-two: twelve minutes by the bridge, when d-fifty-one on the same bank was four. Seven hundred milliseconds later rider r-seventy-eight, on the east bank and two minutes from d-forty-two, requests. D-forty-two is gone, so r-seventy-eight gets d-fifty-one across the bridge: eleven minutes. Twenty-three minutes of waiting in total, where seeing both requests together gives six. Haversine ignores rivers, and greedy ignores the request half a second later.
 
 #### Distance ranking and per-request greedy assignment
 
@@ -1472,16 +1457,9 @@ On a three-hundred-millisecond timeout, the ranker first serves warm cell-pair t
 
 <sub>Challenge 6 of 6 · the trace</sub>
 
-| When | What happens |
-|---|---|
-| 17:40 | gateway canary deploy breaks city-ID routing for 15 % of driver streams in city 3 |
-| 17:40:12 | after 12 s of silence, those drivers expire cleanly from city 3's location index |
-| 17:41 → 18:30 | riders in those neighbourhoods get 'no drivers available' in 35 ms (HTTP 200, 0 errors) |
-| 18:30 | drivers complain on social media that their app says online with zero ride offers |
+![Challenge 6 trace: a canary bug hides drivers while every server metric stays green](video/svg/seq-c6-silent.svg)
 
-- **Why server metrics stayed green.** 'No drivers available' is a valid business outcome, not an HTTP 500.
-
-Trace the silent failure. At seventeen-forty, a gateway deploy drops location forwarding for fifteen percent of streams in city three. Twelve seconds later those drivers expire cleanly from the index while still online on the gateway. For fifty minutes nearby riders get no-drivers-available in thirty-five milliseconds: HTTP 200, zero errors. Complaints arrive on social media first. Server error dashboards cannot see this because no-drivers is a valid 200 response.
+Trace the silent failure. At seventeen-forty, a gateway canary drops city routing for fifteen percent of streams in city three. Those drivers keep reporting; their apps say online. Twelve seconds later they expire cleanly from the index. A rider nearby requests a ride. The ride API asks the index for candidates, And gets zero. The rider sees no drivers available, in thirty-five milliseconds: HTTP 200, zero errors. Server dashboards can't see it, because no drivers is a valid answer. Fifty minutes later, drivers post on social media that they're online with no offers.
 
 #### V4V4 adds Probe riders: synthetic driver + rider trips in every city
 

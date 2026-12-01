@@ -134,10 +134,10 @@ with the property that rules it out), `summary` (container · choice · rejected
 `dsl.props(...)`, imports the chapter files, then calls `dsl.write()` and `dsl.write_reference_markdown()`), and the chapter files
 `ch1.py ch2.py ch3.py ch4.py ch5_6.py`, following `templates/script-grammar.md`. Each `S()` call is one logical slide with its
 narration; helpers: `title_slide()` (first, before chapter 1; without it `write()` builds one from `META`), `chapter()`, `qs()`, `key()` and `say_slide()` (pass a list of takeaways), `plain()`, `dia()`, `stage()`, `table()`, `cards()`, `strip()`,
-`trace()`, `tech(**ST.tech(id))`, `mech_slide()`, `challenge()`, `push()`, `rejl(*ST.rej(n))`, `code()`/`pseudo()`, `followups()`;
+`trace()` (only for what has no messages: every step-by-step exchange is a `seqsvg` sequence shown with `stage()`), `tech(**ST.tech(id))`, `mech_slide()`, `challenge()`, `push()`, `rejl(*ST.rej(n))`, `code()`/`pseudo()`, `followups()`;
 the derivation helpers **`estimate()`** (one major number, four beats and `used_in`), **`api_build()`** (a contract field by field,
 every field tagged; `delta=True` in a challenge), **`runner_up(n, ST.runner(n, "R1"), say)`** (four slides, before the
-`mech_slide()`), `challenge(..., crux=True, race=True)`, `dsl.frs()` / `dsl.consumers()` for the API tags, `code(..., reveal=True)`;
+`mech_slide()`: drawn on the V1 whiteboard, how and breaks as sequences `how_seq`/`breaks_seq`), `challenge(..., crux=True, race=True)`, `dsl.frs()` / `dsl.consumers()` for the API tags, `code(..., reveal=True)`;
 and **`zoom(kicker, title, view, cards, say)`** for every C4 zoom with an explanation (the picture full frame, then the cards at
 reading size; the narration is split where the figure's reveal steps end). `stage()` refuses a header that would wrap.
 Reveal markers `[+]`, `[+N]`, `[+*]` place every unit; `REVEAL_REPORT=1 python3 $V/src/gen.py` lists every mismatch at once.

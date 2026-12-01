@@ -14,9 +14,9 @@ dsl.META.update(
     heading="# SD-39 Nearby / ride matching (geo): reference solution (Staff L6/L7)",
     svg=str(ROOT / "video" / "svg"),
     say="API=A-P-I HTTPS=H-T-T-P-S HTTP=H-T-T-P ID=I-D "
-        "GB=gigabytes MB=megabytes "
+        "MB/s=megabytes_a_second GB=gigabytes MB=megabytes "
         "ETA=E-T-A ETAs=E-T-As H3=H-three PostGIS=Post-G-I-S PostgreSQL=Postgres-Q-L SQL=S-Q-L "
-        "etcd=et-see-dee gRPC=G-R-P-C Kafka=Kahf-kah "
+        "etcd=et-see-dee gRPC=G-R-P-C "
         "202=two-oh-two 200=two-hundred "
         "SLIs=S-L-Is UPDATE=update CAS=cass SETNX=set-N-X",
     md=dict(title="SD-39 · Nearby / ride matching (geo) — reference design",

@@ -54,7 +54,7 @@ not caps.
 
 | # | Chapter | Min | What must be on screen |
 |:-:|---|:-:|---|
-| 1 | **Prompt, clarifying Q&A and C4 context** | 6–8 | Cold-open hook; the *what this question grades* table (weak against strong signal); the thesis; **the scale line** (§3.1); 4–6 clarifying questions asked aloud and answered by the interviewer; numbered FRs; quantified NFRs; the **properties** (safety and liveness, each with a slug, §4.3); IN/OUT scope; the **C4 system context (L1)** with synchronous `[HTTPS]` and asynchronous `[Event]`/`[Batch]` boundaries drawn distinctly; "the core is N things" |
+| 1 | **Prompt, clarifying Q&A and C4 context** | 6–8 | Cold-open hook; the *what this question grades* table (weak against strong signal); the thesis; **the scale line** (§3.1); 4–6 clarifying questions asked aloud and answered by the interviewer; numbered FRs; quantified NFRs; the **properties** (safety and liveness, each with a slug, §4.3); IN/OUT scope; the **C4 system context (L1)** with synchronous `[HTTPS]` and asynchronous `[Event]`/`[Batch]` boundaries drawn distinctly; the **background primer** when the design leans on a domain concept (§3.7); "the core is N things" |
 | 2 | **Back-of-the-envelope** | 10–14 | 5–7 **major numbers, each a causal chain** (§3.3): arithmetic **from the scale line** → the threshold it is compared with → the naive design and how it breaks → what it forces and where it is used later; always a **contention estimate** when the crux is a race and a **derived latency budget** (the bar); a closing summary table |
 | 3 | **API contracts and the data model** | 20–28 | **3.1 Journeys → API** (§3.4): one journey per core FR as a sequence, then its contract built field by field (`api_build()`), every field tagged with what needs it, unneeded fields cut aloud, a closing table of all interfaces; **3.2 Entities and names** (§3.5): the conceptual Chen ERD, then a slide per non-obvious name or boundary; **3.3 Physical**: the same physical ERD built column group by column group (`erdsvg` stages); the lifecycle as a state machine with only what the FRs need |
 | 4 | **The design, driven by challenges** | 40–65 | **V1 is the C4 container view** (L2, `c4-diagrams`), the simplest design that satisfies the happy path and is already correct on one key (the obvious algorithm choice is made in V1, not spent on a challenge), technologies on the boxes; its happy path walked once as a numbered flow; then **4–6 interviewer challenges** (§5), each a sub-chapter 4.1 … 4.6 that breaks the design and fixes it with a C4 delta (V2, V3, V4 …) or a C4 component zoom (L3), introducing the mechanism, the technology card, and the **ERD and API deltas** the mechanism needs **at that moment**; the crux challenge deep-dives its 1–2 closest **runner-ups** before the pick (§4.2) |
@@ -144,6 +144,18 @@ written or appended** (the record, the key and the condition of the write), **wh
 **why this tool and not the one under it**, and **when the simpler option is acceptable**. Status codes and protocol edges count as
 mechanisms too. The component the fix lives in is shown in a C4 component zoom (L3) of its container.
 
+### 3.7 · Prerequisites are stated, and a leaned-on concept is taught before first use
+
+The first content slide of chapter 1 is **"Before you watch"**: two cards, *Assumed* (what the video does not explain: C4,
+SQL transactions, a lease, Kafka basics …) and *Explained here* (the one or two domain concepts the design leans on, and where).
+A concept is **leaned on** when a chapter-2 number, the data model or V1 uses it (H3 cells in ride matching, a token bucket in a
+rate limiter, a CRDT in collaborative editing). Such a concept gets a **background primer at the end of chapter 1**, before any
+number uses it: 2–4 slides kicked `Background · <concept> n of N`, pictures before text, its vocabulary as one table with
+*where it is used* in this video, and public sources named aloud (an engineering blog, the project's documentation). The
+challenge that later relies on it says "the … from chapter one" rather than re-defining it. The same concept gets a chapter in
+`theory/` if none covers it, and the *Explained here* card links it. A primer is not a technology tour: only what the design
+uses, never a product's feature list.
+
 ## 4 · Mechanisms, components and technologies: just in time
 
 ### 4.1 · A mechanism appears inside the challenge that needs it
@@ -161,19 +173,28 @@ The serious approaches (3–6) are compared where the choice is made, usually th
 (the matrix row of the pick says "to be earned" until then). For the **crux challenge**, and for any challenge whose pick an
 interviewer would contest, the **1–2 closest runner-ups** each get `runner_up()`, four slides:
 
-1. **A C4 view** from `workspace.dsl`, its distinctive boxes marked **RUNNER-UP** (`"runner_up": [aliases]` in `views.json`),
-   revealed in request order. A runner-up may use containers outside the master container view.
-2. **How it works**, step by step: what is written, where, with what condition.
-3. **Where and why it breaks**: the failing case with concrete IDs, tied to a **chapter-2 number** (`number_ref`, an estimate's
-   `ref`) or a stated property. A rival that is *correct* says so, and breaks on a number instead.
+1. **The whiteboard view.** The runner-up is drawn **on the diagram the viewer already has**, as in a whiteboard session with
+   one picture that is drawn on and erased: a view derived (`"from"`) from the view the challenge broke (V1's base with V1's
+   `"hide"`), so every box and arrow stays where it was, and only the runner-up's boxes change colour (`"runner_up": [aliases]`:
+   dashed yellow, pill RUNNER-UP). A box the design does not have (R1's lock store) is "drawn in": put it in a **board view**, a
+   copy of the master container view in `workspace.dsl` with that box in a free grid cell **inside the system boundary's
+   extent** (a cell in an outer column pulls external systems inside the boundary), so no box moves; an arrow may re-route, and
+   derive the runner-up from the board. The next runner-up "erases" it by deriving from the master again. Steps: V1's boxes as
+   one group, then each drawn-in box. The diagrams stage refuses a runner-up view with its own layout (no `"from"`).
+2. **How it works**: a **sequence diagram** (`seqsvg`, `how_seq`), one message per step: what is written, where, with what
+   condition.
+3. **Where and why it breaks**: a **sequence diagram** (`breaks_seq`) of the failing case with concrete IDs, ending on a note that
+   ties it to a **chapter-2 number** (`number_ref`, an estimate's `ref`) or a stated property. A rival that is *correct* says so,
+   and breaks on a number instead.
 4. **What the pick keeps from it, and what it adds.** Often the pick is the runner-up plus one or two named fixes.
 
 "Closest" means one of: it keeps the protected property but loses on a number; it is the one an interviewer will name; it is the
 alternate path at a lower scale. Rivals that fail on one obvious axis stay one matrix row. Caps: ≤ 2 runner-ups per challenge,
-≤ 4 per solution. Data: `stack.json` → `challenges.<n>` = `{"rejected": [tool, why], "runner_ups": [{id, name, view, how, breaks,
-breaks_at, number_ref, winner_keeps, winner_adds}]}` (the older `[tool, why]` shape still works). The gate (derivation-first):
+≤ 4 per solution. Data: `stack.json` → `challenges.<n>` = `{"rejected": [tool, why], "runner_ups": [{id, name, view, how_seq,
+breaks_seq, breaks_at, number_ref, winner_keeps, winner_adds}]}` (the older `[tool, why]` shape and `how`/`breaks` rows still work
+outside derivation-first). The gate (derivation-first):
 the crux challenge (`challenge(..., crux=True)`) has ≥ 1 runner-up, shown before its `mech_slide()`, with a rendered view and a
-resolvable `number_ref`. `option_slide()` remains for an option worth one infographic without a deep dive.
+resolvable `number_ref`, and both its how and breaks as sequences. `option_slide()` remains for an option worth one infographic without a deep dive.
 
 ### 4.3 · Properties carry descriptive slugs
 
@@ -199,7 +220,7 @@ Each challenge is a sub-chapter (`challenge(n, total, title, question)`) of 3–
 | Beat | Speaker | Slide | Content |
 |---|---|---|---|
 | 1 Question | Interviewer | `qs`, opened by `challenge()` | A concrete failure, scale bottleneck, race, hot key, crash or replay, late data, or observability gap, against the current design |
-| 2 Case | Candidate | `trace()`: one event per reveal | Concrete IDs, times and numbers that break the naive answer |
+| 2 Case | Candidate | a **sequence diagram** shown with `stage()`, one message per reveal (§7.2); a figure when the case is pure geometry | Concrete IDs, times and numbers that break the naive answer |
 | 3 Break | Candidate | the **C4 container view** marked BREAKS (`breaks:`), or a **C4 component zoom** of the container involved (`keep:` + `breaks:` on the full component view, the rest dimmed), drawn with `zoom()`: the picture full frame, then the naive answer and the break as cards on their own slide | Where it breaks, one level down |
 | 4 Mechanism | Candidate | `mech_slide()`, then its sequence on its own slide if it has one | The property protected, how it works, what it rules out, what it costs |
 | 5 Fix | Candidate | (after the runner-ups of §4.2, when the challenge has them) the **C4 delta**: the next version with NEW boxes (`new:`), or the zoom with FIX marks (`fix:`, via `zoom()`); the version tag (`vtag="V2"`) when the container view changes | One named mechanism on one named technology, **one level down (§3.6)**, its coverage and limit as strips, and **one Rejected line** (`rejl(*ST.rej(n))`; the deep-dived runner-ups already showed *why* in full). Pseudocode when the steps are the mechanism (§7.7); the **ERD delta** and **API delta** the mechanism needs (§3.4, §3.5); the technology card if this is where the container first matters |
@@ -255,6 +276,11 @@ question (a view may only set its `box` size and `grid`). The SD-03 diagrams are
   BREAKS/FIX pill; the **recap** reveals one mechanism badge at a time. Sequences add one message per step; ERDs one table, **or one
   column group** (`"table.column"` in `order`), per step; ERD deltas reveal only the stage's new columns; state machines one state
   or transition per step; `api_build()` one field group per step; `code(..., reveal=True)` one line per step.
+- **An exchange is a sequence diagram, never a table of rows.** Whenever a slide walks steps between participants (pods, stores,
+  phones, services) with times, it is drawn with `seqsvg` (participants across, one message or note per reveal, timestamps in
+  the labels, the failure in red, the closing number as a note) and shown with `stage()`. A `trace()` timeline table is left only
+  for what has no messages (pure geometry is a figure; one actor's wall clock), and under derivation-first it needs
+  `trace(..., why_table="…")` or the build fails.
 - **One mental step per slide** (issue #18): a slide introduces one number, one field group, one column group, one entity
   boundary or one mechanism step. Progressive slides are **deltas**, never a re-narration of what is already on screen.
 - Narration places the steps with `[+]`, `[+N]`, `[+*]`; `gen.py` refuses a slide that leaves anything unrevealed
@@ -282,7 +308,7 @@ Every architecture picture comes from **`<solution>/workspace.dsl`** rendered by
 | a component zoom | `"from": "comp-x"` + `"keep": [2–4 components]` + `"breaks"`/`"fix"`: the rest of the component view dims, nothing moves (no `crop`) |
 | mechanism badges | `"badges": {"alias": "M1 · Dedup"}` |
 | the alternate path | its own exported view + `"alternate": [...]` |
-| a runner-up (§4.2) | its own exported view (or a filter of the master) + `"runner_up": [...]`: drawn like ALTERNATE, labelled RUNNER-UP (the diagrams stage translates it for `c4-diagrams`) |
+| a runner-up (§4.2) | **on the whiteboard**: `"from"` the master (or a board view = master + the runner-up's own boxes in free cells) with V1's `"hide"`, + `"runner_up": [...]`: drawn like ALTERNATE, labelled RUNNER-UP (the diagrams stage translates it for `c4-diagrams`, and refuses a runner-up with its own layout) |
 
 Rules (`c4-diagrams`, 2026-11-28 — c4model.com look, Google palette): `!identifiers hierarchical` and
 `!impliedRelationships false`; arrows in **C4 "uses" direction** (from the reader to what it reads); every relationship has a
@@ -401,6 +427,7 @@ rows, a section that overflows its box, a side that runs past its page, text und
 A reference solution is not done until every line holds.
 
 - [ ] Six chapters in order; the ribbon shows the current one on every chapter card; 60–120 minutes typical (longer only for derivation, hard limit 300), with words and slides per chapter reported against the outline budget
+- [ ] "Before you watch" (assumed vs explained here) opens chapter 1; a leaned-on domain concept has its background primer before first use and a `theory/` chapter (§3.7)
 - [ ] "What this question grades" near the start; the scale line opens chapter 1 and every number traces back to it
 - [ ] Properties stated as safety and liveness with slugs; every mechanism names the property it protects
 - [ ] C4 context (L1) in chapter 1 with sync and async boundaries drawn distinctly
@@ -409,9 +436,9 @@ A reference solution is not done until every line holds.
 - [ ] Chapter 3.2–3.3: the conceptual Chen ERD and a naming slide for each non-obvious entity; the physical model built column group by column group; no column before the problem that needs it (`since`); the lifecycle as a state machine with only what the FRs need
 - [ ] V1 is the C4 container view with technologies; its happy path is one numbered flow
 - [ ] 4–6 challenges chosen for coverage, every beat of §5; each fix one level down with a Rejected line and its ERD/API deltas; the last is observability; each ends with "if asked, I'd say"
-- [ ] The crux challenge: options matrix → 1–2 runner-ups (C4 view marked RUNNER-UP, how it works, where it breaks tied to a chapter-2 number, what the pick keeps) → the pick's mechanism
+- [ ] The crux challenge: options matrix → 1–2 runner-ups (drawn on the V1 whiteboard marked RUNNER-UP, how it works and where it breaks as sequence diagrams tied to a chapter-2 number, what the pick keeps) → the pick's mechanism
 - [ ] Versions V2, V3 … are deltas of one master layout (0 px shift); each container a challenge enters is shown as its whole component view once, and its zooms dim that same picture; no ad-hoc sketches, no PlantUML
-- [ ] Mechanisms, options and technology cards appear inside the challenge that needs them; no separate theory chapter or technology tour
+- [ ] Mechanisms, options and technology cards appear inside the challenge that needs them; no separate theory chapter or technology tour (the §3.7 primer teaches only a leaned-on concept)
 - [ ] The alternate path is shown, marked ALTERNATE, with what it gives up and the crossover number
 - [ ] The recap shows the final view with mechanism badges, every component view the design opened (badged), the whole physical ERD once, the stack table from `stack.json`, the mistakes and the follow-ups
 - [ ] The ERD passes the diagrams-stage gate (rows by `below()`, relations on their columns, a legend)
@@ -419,7 +446,7 @@ A reference solution is not done until every line holds.
 - [ ] `ref_solution.py diagrams` exits ok (`c4-diagrams` gate, no unknown alias); `deck` reports **0 failures** and no redraw warning
 - [ ] `ref_solution.py markdown` exits ok; the Markdown is generated, not edited, and renders on GitHub
 - [ ] `ref_solution.py author` exits ok (this adds `meta-check`: the publish data and the pronunciation keys)
-- [ ] Every table, trace and diagram is revealed step by step in request order
+- [ ] Every table, trace and diagram is revealed step by step in request order; every step-by-step exchange is a sequence diagram, not a table
 - [ ] `.srt` and `.vtt` beside the MP4; no subtitle stream; cues ≤ 2 × 42 characters
 - [ ] Nothing in §11's "no" list is left in the solution folder after the build
 - [ ] Third-party material: nothing copied; ideas and structure only, in our own words and drawings

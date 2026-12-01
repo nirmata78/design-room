@@ -1,6 +1,6 @@
 # Theory — the building blocks under every round
 
-Nine short chapters covering what system-design interviews actually test. They are written for the
+Ten short chapters covering what system-design interviews actually test. They are written for the
 moment an interviewer asks *"why?"* or *"what is that?"* — **mechanisms, trade-offs and the numbers
 that change decisions**, not product tours. The [reference solutions](../solutions/README.md) link
 into these pages instead of re-teaching.
@@ -16,6 +16,7 @@ into these pages instead of re-teaching.
 | 7 | [Correctness under failure](07-correctness-under-failure.md) | the unknown outcome, idempotency keys, state machines, sagas, reconciliation |
 | 8 | [Reliability & operations](08-reliability-and-operations.md) | SLIs/SLOs, overload control, blast radius, observability, cost |
 | 9 | [Real-time & connections](09-real-time-and-connections.md) | WebSockets vs push, the connection tier, reconnect storms, cursor sync |
+| 10 | [Geospatial indexing](10-geospatial-indexing.md) | geohash vs S2 vs H3, hexagon cells and resolutions, k-rings, the in-memory location index |
 
 ## Concept → where it is decisive
 
@@ -27,6 +28,7 @@ into these pages instead of re-teaching.
 | Token bucket, local vs shared state, fail-open | 8 | [SD-25 Rate limiter](../solutions/SD-25-rate-limiter/SD-25_Rate_Limiter_Reference_Design.md) |
 | Static stability, versioned config push, kill switches | 8 | [SD-26 Feature flags](../solutions/SD-26-feature-flags/SD-26_Feature_Flags_Reference_Design.md) |
 | Idempotency keys, sagas, double entry, reconciliation | 7 | [SD-44 Payments & ledger](../solutions/SD-44-payments-ledger.md) |
+| H3 cells, k-rings, hot-cell splits, fenced claims | 10, 4 | [SD-39 Ride matching](../solutions/SD-39-ride-matching/SD-39_Ride_Matching_Reference_Design.md) |
 
 ## How to study with it
 

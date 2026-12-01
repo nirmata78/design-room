@@ -148,8 +148,13 @@ def mech_mark():
     """Record that the mechanism of the current challenge is now on screen (mech_slide calls it)."""
     MECH.append(dict(chapter=_cur["n"], at=len(SL) - 1))
 
-def trace(kicker, title, events, hedge=None, red=True):
-    """events: [(time, html)]; one timeline row per event, revealed one at a time."""
+TRACES = []      # (where, why_table): every trace() table; derivation-first requires a sequence diagram instead (lint)
+def trace(kicker, title, events, hedge=None, red=True, why_table=None):
+    """events: [(time, html)]; one timeline row per event, revealed one at a time.
+    A step-by-step exchange between participants (pods, stores, phones) is a SEQUENCE DIAGRAM, not this table (GUIDELINES
+    §7.2): draw it with seqsvg in diagrams.py and show it with stage(). Under META["format"] = "derivation-first" a trace
+    table fails the build unless why_table says why no sequence fits (e.g. "pure geometry: no messages are exchanged")."""
+    TRACES.append((_where(), why_table))
     rows = "".join(f'<tr><th>{t}</th><td>{x}</td></tr>' for t, x in events)
     return plain(kicker, title, f'<table class="tl">{rows}</table>' +
                  (f'<div class="hedge"><b class="t">{hedge[0]}</b>{hedge[1]}</div>' if hedge else ""), q=True, red=red)
@@ -1106,16 +1111,28 @@ def runner_up(n, ru, say):
     if len(mine) >= MAX_RUNNERS_PER_CHALLENGE or len(RUNNERS) >= MAX_RUNNERS:
         raise SystemExit(f"{_where()}: runner-up {rid}: at most {MAX_RUNNERS_PER_CHALLENGE} per challenge and {MAX_RUNNERS} per "
                          "solution; a rival that fails on one obvious axis stays one row of the options matrix")
+    if META.get("format") == "derivation-first" and not (ru.get("how_seq") and ru.get("breaks_seq")):
+        raise SystemExit(f"{_where()}: runner-up {rid}: 'how it works' and 'where it breaks' are exchanges between participants, "
+                         "so they are sequence diagrams: draw them with seqsvg in diagrams.py and name them in stack.json as "
+                         "how_seq and breaks_seq (GUIDELINES §4.2, §7.2)")
     anchor(rid)
     head = f"Challenge {n} · runner-up {rid}"
     stage(head, f"{rid} · {ru['name']}", ru["view"], say["view"], name=f"runner-up {rid} view",
           cap=f"Runner-up {rid}: {ru['name']}")
     RUNNERS.append(dict(n=n, id=rid, view=ru["view"], number_ref=ru["number_ref"], at=len(SL) - 1))
-    S(trace(f"{head} · how it works", ru.get("how_title", "How it works, step by step"), ru["how"], red=False),
-      say["how"], name=f"runner-up {rid} how")
     num = ESTIMATES[ru["number_ref"]]["title"]
-    S(trace(f"{head} · where it breaks", ru["breaks_at"], ru["breaks"],
-            hedge=("The number", f"{ru.get('number_text') or num} (chapter 2)")), say["breaks"], name=f"runner-up {rid} breaks")
+    if ru.get("how_seq"):
+        stage(f"{head} · how it works", ru.get("how_title", "How it works, step by step"), ru["how_seq"], say["how"],
+              name=f"runner-up {rid} how", cap=f"Runner-up {rid}, how it works: {ru['name']}")
+    else:
+        S(trace(f"{head} · how it works", ru.get("how_title", "How it works, step by step"), ru["how"], red=False,
+                why_table="older shape"), say["how"], name=f"runner-up {rid} how")
+    if ru.get("breaks_seq"):
+        stage(f"{head} · where it breaks", ru["breaks_at"], ru["breaks_seq"], say["breaks"], q=True, red=True,
+              name=f"runner-up {rid} breaks", cap=f"Runner-up {rid} breaks: {ru.get('number_text') or num} (chapter 2)")
+    else:
+        S(trace(f"{head} · where it breaks", ru["breaks_at"], ru["breaks"], why_table="older shape",
+                hedge=("The number", f"{ru.get('number_text') or num} (chapter 2)")), say["breaks"], name=f"runner-up {rid} breaks")
     S(plain(f"{head} · what the winner keeps", ru.get("keeps_title", "What the pick keeps from it, and what it adds"),
             cards(("grn", "Keeps", ru["winner_keeps"]), ("amb", "Adds", ru["winner_adds"]))), say["keeps"],
       name=f"runner-up {rid} keeps")
@@ -1166,6 +1183,11 @@ def lint_derivation(svgdir):
         if any(c["race"] for c in CRUX) and "contention" not in kinds:
             bad.append("derivation-first: the crux is a race but no contention estimate (estimate(..., kind=\"contention\"))")
         if not APIS: bad.append("derivation-first: no contract is derived field by field (api_build)")
+        for where, why in TRACES:
+            if not why:
+                bad.append(f"{where}: a trace table; a step-by-step exchange between participants is a sequence diagram "
+                           "(seqsvg in diagrams.py, shown with stage()). Keep the table only with trace(..., why_table=\"…\") "
+                           "when nothing is exchanged (pure geometry, a wall-clock of one actor) (GUIDELINES §7.2)")
         if not CRUX: bad.append("derivation-first: no challenge is marked crux=True")
         for c in CRUX:
             rs = [r for r in RUNNERS if r["n"] == c["n"]]

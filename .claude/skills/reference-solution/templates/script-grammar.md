@@ -10,6 +10,7 @@ units; `REVEAL_REPORT=1 python3 gen.py` lists them all.
 
 ```
 ## 1 Prompt, questions and context                    chapter(1, …)
+plain before-you-watch  [+] C: Assumed: <what is not explained>.  [+] C: Explained here: <the leaned-on concept, where; the theory chapter>.  (GUIDELINES §3.7)
 qs  prompt            I: <the prompt, verbatim>.
 dia hook              C: <one hour / one request / one record, three numbers>. The whole design is about <…>.
 plain graded          N: Five axes, one at a time.  [+] N: Requirements. Weak: … Strong: …  (×5)  [+] C: <the rule I keep all round>.
@@ -21,6 +22,8 @@ plain FRs · NFRs      one requirement per [+]
 plain properties      V: ps("S1"): <…>.  (one per [+]; liveness by C)
 plain scope           [+] C: In scope …  [+] C: Out, on purpose …  [+] C: <the one out-of-scope item worth saying aloud>.
 stage c4-context      C: Before any boxes inside it, the system in its context.  [+] one actor or system per step, naming HTTPS vs event.
+stage background ×2–4  Background · <concept> n of N: pictures first, one idea per [+], public sources named aloud; then one
+                      vocabulary table, term · meaning · where it is used.  (only for a concept a number, the data model or V1 leans on)
 key core              V: The core is <N> things: <…>.   N: <what was graded in this chapter>.
 
 ## 2 Estimates                                         chapter(2, …)
@@ -50,7 +53,7 @@ stage flow-v1         C: The happy path, numbered, once.  [+] One: …  (one arr
 tech ×1–2             ST.say("<id>")   (cards for V1's containers)
 
 challenge(n, T, "<title>", "<the interviewer's question>", ["N: <one-sentence intro>"], crux=…, race=…)
-trace                 C: The trace.  [+] one event per step, concrete IDs and numbers.  Last line: why the naive answer fails.
+trace (a sequence)    C: The trace.  [+] one message or note per step, concrete IDs, times and numbers.  Last line: why the naive answer fails.
 dia/stage break       [+] C: <view>. <component> is marked.  [+] C: The naive answer: …  [+] C: But …   (pill, then the two strips)
 plain options         C: <N> options.  [+] one per row; the rivals that fail on one obvious axis in one sentence; the pick "to be earned"
 runner_up ×1–2        view: [+] one box per step in request order, then the RUNNER-UP pills · how: [+] one step per row ·

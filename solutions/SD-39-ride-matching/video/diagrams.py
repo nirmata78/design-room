@@ -2,7 +2,7 @@
 Every C4 view (context, containers, V1 -> V4, flows, challenge zooms, recap, alternate) comes from ../workspace.dsl +
 ../views.json through c4-diagrams; this file never draws a box of the architecture.
 Run by ref_solution.py diagrams (which renders the C4 views first, into the same folder); never clears svg/."""
-import math, pathlib, sys
+import json, math, pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parents[3]                     # the repo
 sys.path.insert(0, str(ROOT / ".claude/skills/reference-solution/kit"))
 import seqsvg as sq                                                     # noqa: E402
@@ -48,6 +48,100 @@ seq("seq-vanish",
      ("m", "om", "db", "expire lease: d42 -> unavailable (v20), trip t-5512 -> matching"),
      ("m", "om", "rd", "re-matched at front of next 2 s batch (no rider action)", dict(hl=True))])
 
+
+
+# ── step-by-step exchanges as sequences (GUIDELINES §7.2): the challenge traces and the runner-ups' how / breaks ──
+seq("seq-c1-race",
+    [("ra", "Rider r-77", "person"), ("pa", "API pod A", "container"), ("idx", "Location index", "db"),
+     ("pb", "API pod B", "container"), ("rb", "Rider r-78", "person"), ("drv", "Driver d-42", "person")],
+    [("m", "ra", "pa", "request a ride  (18:00:00.100)"),
+     ("m", "pa", "idx", "nearest available?"), ("r", "idx", "pa", "d-42"),
+     ("m", "rb", "pb", "request, 15 ms later"),
+     ("m", "pb", "idx", "nearest available?"), ("r", "idx", "pb", "d-42, again: the index has no claims", dict(hl=True)),
+     ("m", "pa", "drv", "offer r-77  (00.180)"), ("m", "pb", "drv", "offer r-78  (00.180)", dict(hl=True)),
+     ("n", "ra", "drv", "d-42 accepts both: two riders at the kerb, one car", "red")], size=22, row=56)
+
+seq("seq-ru1-how",
+    [("pa", "API pod A", "container"), ("idx", "Location index", "db"), ("lk", "Lock store (Redis)", "db"),
+     ("db", "Trip store (PostgreSQL)", "db"), ("pb", "API pod B", "container")],
+    [("m", "pa", "idx", "nearest available?"), ("r", "idx", "pa", "d-42"),
+     ("m", "pa", "lk", "SET lock:d-42 r-77 NX PX 15000"), ("r", "lk", "pa", "OK: pod A holds d-42"),
+     ("m", "pa", "db", "INSERT trip r-77, driver_id = d-42"),
+     ("m", "pb", "lk", "SET lock:d-42 r-78 NX"), ("r", "lk", "pb", "nil: take the next candidate"),
+     ("n", "lk", "lk", "freed by accept, decline or the 15 s TTL", "blue")], size=22, row=56)
+
+seq("seq-ru1-breaks",
+    [("pa", "API pod A", "container"), ("lp", "Redis primary", "db"), ("lr", "Redis replica", "db"),
+     ("pb", "API pod B", "container"), ("db", "Trip store", "db")],
+    [("m", "pa", "lp", "SET lock:d-42 NX  (00.100)"), ("r", "lp", "pa", "OK, acknowledged before replicating"),
+     ("n", "lp", "lr", "00.130 the primary dies; the replica is promoted without lock:d-42", "amber"),
+     ("m", "pb", "lr", "SET lock:d-42 NX  (00.900)"), ("r", "lr", "pb", "OK: a second owner", dict(hl=True)),
+     ("m", "pa", "db", "trip r-77 → d-42"), ("m", "pb", "db", "trip r-78 → d-42: two riders, one driver", dict(hl=True)),
+     ("n", "pa", "pa", "crash between lock and trip: orphan lock, 15 s", "red"),
+     ("n", "pa", "pa", "GC pause past the TTL, then writes: no fencing token", "red"),
+     ("n", "pa", "db", "~15 colliding pairs per hot cell per tick: every failover window catches some", "blue")],
+    size=22, row=52)
+
+seq("seq-ru2-how",
+    [("pa", "API pod A", "container"), ("idx", "Location index", "db"), ("db", "Trip store (PostgreSQL)", "db"),
+     ("pb", "API pod B", "container")],
+    [("m", "pa", "idx", "candidates?"), ("r", "idx", "pa", "d-42 at version 18"),
+     ("m", "pa", "db", "UPDATE driver_state SET offered WHERE d-42 AND available AND version = 18"),
+     ("r", "db", "pa", "1 row: pod A owns d-42, writes the offer, pushes it"),
+     ("m", "pb", "db", "the same UPDATE, 15 ms later"),
+     ("r", "db", "pb", "0 rows: re-read the index, try again")], size=22, row=60)
+
+seq("seq-ru2-breaks",
+    [("rd", "Riders in one hot cell", "person"), ("pods", "API pods", "container"), ("db", "Trip store", "db")],
+    [("n", "pods", "db", "safety holds: exactly one UPDATE wins, on any pod, through any failover", "green"),
+     ("m", "rd", "pods", "~74 requests per tick, for ~180 drivers"),
+     ("m", "pods", "db", "~74 conditional UPDATEs, each on its nearest driver"),
+     ("r", "db", "pods", "~15 get 0 rows: about 1 request in 5 loses", dict(hl=True)),
+     ("m", "pods", "db", "retry on the next candidate: ~0.7 s each"),
+     ("n", "pods", "db", "two retries ≈ 1.4 s of the 1.8 s spare in the budget", "red"),
+     ("n", "rd", "db", "first come, first served: not the best match for the block (challenge 5)", "amber")],
+    size=22, row=60)
+
+seq("seq-c2-vanish",
+    [("drv", "Driver d-42", "person"), ("gw", "Driver gateway", "container"), ("db", "Trip store", "db"),
+     ("rd", "Rider", "person")],
+    [("m", "drv", "gw", "Accept(offer o-901)  (18:02:00)"), ("m", "gw", "db", "trip t-5512 → accepted"),
+     ("r", "db", "rd", "matched: d-42, 4 min away"),
+     ("n", "drv", "gw", "18:02:05 phone crashes in a tunnel: the stream goes silent", "amber"),
+     ("n", "rd", "rd", "18:02 → 18:09 a frozen car icon", "red"),
+     ("m", "rd", "db", "cancel t-5512  (18:09:10)"),
+     ("n", "db", "db", "d-42 still 'on_trip' when the phone reboots at 18:15", "red")], size=22, row=58)
+
+seq("seq-c4-shard",
+    [("drv", "Driver d-42 (and 50,000 more)", "person"), ("gw", "Driver gateway", "container"),
+     ("old", "City-12 shard", "db"), ("new", "Fresh city-12 shard", "db")],
+    [("n", "old", "old", "18:00:00.0 crashes: 50,000 positions gone from RAM", "red"),
+     ("m", "gw", "new", "route city 12 here  (00.4): 0 drivers"),
+     ("m", "drv", "gw", "the next 4 s report, from every driver"), ("m", "gw", "new", "refilled to 100 %  (04.0)"),
+     ("m", "drv", "gw", "a buffered fix from 17:59:34, seq 4805  (04.3)"),
+     ("m", "gw", "new", "overwrite d-42 with seq 4805, after seq 4812", dict(hl=True)),
+     ("n", "new", "new", "the car jumps 30 s backwards", "red")], size=22, row=58)
+
+seq("seq-c5-greedy",
+    [("r77", "Rider r-77 (west bank)", "person"), ("m", "Ride API, greedy", "container"),
+     ("r78", "Rider r-78 (east bank)", "person"), ("d42", "Driver d-42 (east)", "person"),
+     ("d51", "Driver d-51 (west)", "person")],
+    [("m", "r77", "m", "request  (00.1)"),
+     ("n", "m", "m", "nearest by straight line: d-42 at 200 m, across the river", "amber"),
+     ("m", "m", "d42", "offer r-77: 12 min by the bridge (d-51 was 4 min)", dict(hl=True)),
+     ("m", "r78", "m", "request, 2 min from d-42  (00.8)"),
+     ("m", "m", "d51", "d-42 is gone: offer r-78 → 11 min by the bridge", dict(hl=True)),
+     ("n", "r77", "d51", "23 min of waiting in total; seen together, 6 min", "red")], size=22, row=58)
+
+seq("seq-c6-silent",
+    [("drv", "Drivers (15 % of city 3)", "person"), ("gw", "Gateway (canary)", "container"),
+     ("idx", "Location index", "db"), ("api", "Ride API", "container"), ("rd", "Rider", "person")],
+    [("n", "gw", "gw", "17:40 a canary drops city-ID routing for 15 % of streams", "amber"),
+     ("m", "drv", "gw", "4 s reports keep arriving: 'online'"),
+     ("n", "idx", "idx", "17:40:12 12 s of silence: they expire cleanly", "amber"),
+     ("m", "rd", "api", "request a ride"), ("m", "api", "idx", "candidates nearby?"), ("r", "idx", "api", "0 drivers"),
+     ("r", "api", "rd", "200 'no drivers available', 35 ms, 0 errors", dict(hl=True)),
+     ("n", "drv", "drv", "18:30 drivers post: online, zero offers", "red")], size=22, row=58)
 
 # ── chapter 3.1: one journey per core FR (what is known at each step decides the contract) ──
 seq("j-report",
@@ -225,6 +319,125 @@ def kring():
     ]
     (OUT / "kring.svg").write_text(svgdoc(1600, 520, "".join(p)))
 
+
+
+# ── chapter 1 · the H3 primer (sources: Uber Engineering's H3 post, 2018; h3geo.org resolution table) ──
+def figure(name, w, h, units, extra=""):
+    """units: [(key, svg)]: one <g data-k> per reveal unit, revealed in order (steps.json), then the always-on extra."""
+    body = extra + "".join(f'<g data-k="{k}">{x}</g>' for k, x in units)
+    (OUT / f"{name}.svg").write_text(svgdoc(w, h, body))
+    (OUT / f"{name}.steps.json").write_text(json.dumps([[k] for k, _ in units]))
+
+
+def why_hex():
+    sq_, q = 92, []
+    x0, y0 = 300, 330
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            corner = i and j
+            fill, st = ("#fef7e0", AMBER) if not (i or j) else (("#f8f9fa", GREY) if corner else ("#e8f0fe", BLUE))
+            q.append(R(x0 + i * sq_ - sq_ / 2, y0 + j * sq_ - sq_ / 2, sq_, sq_, fill, st, rx=0))
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            if i or j:
+                q.append(f'<line x1="{x0}" y1="{y0}" x2="{x0 + i * sq_}" y2="{y0 + j * sq_}" stroke="{RED if i and j else BLUE}" '
+                         f'stroke-width="3"/>')
+    q += [T(x0, 520, "Squares: 4 neighbours at d, 4 at 1.41 d", 24, INK, 700, "middle"),
+          T(x0, 556, "a ring of squares is a square, not a circle", 22, GREY, 500, "middle")]
+    r, hx = 66, []
+    cx, cy = 1050, 330
+    dx = r * math.sqrt(3)
+    hx.append(hexagon(cx, cy, r - 2, "#fef7e0", AMBER))
+    for k in range(6):
+        a = math.radians(60 * k)
+        nx, ny = cx + dx * math.cos(a), cy + dx * math.sin(a)
+        hx.append(hexagon(nx, ny, r - 2, "#e8f0fe", BLUE))
+    for k in range(6):
+        a = math.radians(60 * k)
+        hx.append(f'<line x1="{cx}" y1="{cy}" x2="{cx + dx * math.cos(a):.1f}" y2="{cy + dx * math.sin(a):.1f}" '
+                  f'stroke="{BLUE}" stroke-width="3"/>')
+    hx += [T(cx, 520, "Hexagons: 6 neighbours, all at the same distance", 24, INK, 700, "middle"),
+           T(cx, 556, "rings of hexagons approximate a circle", 22, GREY, 500, "middle")]
+    figure("h3-why-hex", 1600, 600, [("sq", "".join(q)), ("hx", "".join(hx))])
+
+
+def hier():
+    R8, cx, cy = 190, 360, 330
+    par = [hexagon(cx, cy, R8, "#e8f0fe", BLUE, 3), T(cx, cy - R8 - 16, "one resolution-8 cell (~0.74 km²)", 22, "#1967d2", 700, "middle")]
+    rc = R8 / math.sqrt(7); rot = math.degrees(math.atan(math.sqrt(3) / 5))   # aperture 7: children are rotated ~19.1°
+    def hexr(x, y, rr, fill, stroke, a0):
+        pts = " ".join(f"{x + rr * math.cos(math.radians(60 * i + a0)):.1f},{y + rr * math.sin(math.radians(60 * i + a0)):.1f}"
+                       for i in range(6))
+        return f'<polygon points="{pts}" fill="{fill}" fill-opacity="0.75" stroke="{stroke}" stroke-width="2"/>'
+    ch = [hexr(cx, cy, rc - 1, "#fef7e0", AMBER, 30 + rot)]
+    d = rc * math.sqrt(3)
+    for k in range(6):
+        a = math.radians(60 * k + rot)
+        ch.append(hexr(cx + d * math.cos(a), cy + d * math.sin(a), rc - 1, "#fef7e0", AMBER, 30 + rot))
+    ch.append(T(cx, cy + R8 + 46, "7 children at resolution 9: they do not tile the parent exactly", 21, "#b06000", 700, "middle"))
+    rows = [("res", "avg area", "avg edge", "used here for"), ("7", "5.2 km²", "1.4 km", "—"),
+            ("8", "0.74 km²", "530 m", "every driver's cell"), ("9", "0.105 km²", "200 m", "cells over 300 drivers"),
+            ("10", "0.015 km²", "76 m", "—")]
+    tb = []
+    for i, row in enumerate(rows):
+        y = 150 + i * 62
+        g = []
+        if i == 2 or i == 3: g.append(R(760, y - 40, 800, 58, "#fef7e0" if i == 3 else "#e8f0fe", "none", rx=6))
+        for j, c in enumerate(row):
+            g.append(T(780 + [0, 90, 290, 470][j], y, c, 24, INK, 800 if i == 0 else 500))
+        tb.append("".join(g))
+    figure("h3-hier", 1600, 640, [("par", "".join(par)), ("ch", "".join(ch)), ("tb", "".join(tb)),
+           ("note", T(780, 500, "16 resolutions (0–15); each finer one has ~1/7 the area.", 22, INK, 600) +
+                    T(780, 538, "Parent and children are a few bit operations on the ID.", 22, INK, 600))])
+
+
+def index_fig():
+    r = 70; dx = r * math.sqrt(3); cx0, cy0 = 330, 330
+    cells = [(0, 0, "…8281fffff"), (1, 0, "cell B"), (0, 1, "cell C"), (-1, 1, "cell D")]
+    g1 = []
+    for q, s_, lbl in cells:
+        x = cx0 + dx * (q + s_ / 2); y = cy0 + 1.5 * r * s_
+        g1 += [hexagon(x, y, r - 2, "#f8f9fa", GREY), T(x, y + 44, lbl, 17, GREY, 600, "middle")]
+    dots = [(cx0 - 20, cy0 - 10, "d-42"), (cx0 + 30, cy0 + 12, "d-19"), (cx0 + dx + 10, cy0 - 5, "d-07"), (cx0 + dx / 2, cy0 + 1.5 * r, "d-51")]
+    g2 = []
+    for x, y, nm in dots:
+        g2 += [f'<circle cx="{x:.0f}" cy="{y:.0f}" r="9" fill="{BLUE}"/>', T(x + 12, y - 10, nm, 18, "#1967d2", 700)]
+    g3 = [R(740, 150, 820, 70, "#ffffff", INK, rx=10),
+          T(764, 196, "latLngToCell(37.7759, -122.4180, 8) → 0x8828308281fffff", 24, INK, 700)]
+    g4 = [R(740, 260, 820, 200, "#e6f4ea", GREEN, rx=10), T(764, 300, "The cell table: a hash map in RAM per city", 24, "#188038", 800),
+          T(764, 346, "0x8828308281fffff → { d-42, d-19 }", 24, INK, 600),
+          T(764, 388, "cell B → { d-07 }", 24, INK, 600),
+          T(764, 430, "cell C → { d-51 }", 24, INK, 600)]
+    g5 = [T(740, 520, "gridDisk(cell, k): the cell plus k rings → 1, 7, 19, 37 cells", 24, INK, 700),
+          T(740, 560, "a 2-D \"near me\" becomes a handful of exact-key lookups", 22, GREY, 500)]
+    figure("h3-index", 1600, 620, [("cells", "".join(g1)), ("dots", "".join(g2)), ("fn", "".join(g3)), ("map", "".join(g4)),
+                                   ("disk", "".join(g5))])
+
+
+def cell_geo_break():
+    r = 120; dx = r * math.sqrt(3)
+    ax, ay = 260, 330; bx = ax + dx
+    g1 = [hexagon(ax, ay, r - 2, "#fce8e6", RED, 3), hexagon(bx, ay, r - 2, "#f8f9fa", GREY),
+          T(ax, ay - r - 14, "cell A: 0 drivers", 22, "#c5221f", 700, "middle"), T(bx, ay - r - 14, "cell B", 22, GREY, 700, "middle"),
+          f'<circle cx="{ax + dx / 2 - 22:.0f}" cy="{ay:.0f}" r="10" fill="{RED}"/>', T(ax + 10, ay + 40, "pickup", 20, "#c5221f", 700),
+          f'<circle cx="{ax + dx / 2 + 26:.0f}" cy="{ay - 6:.0f}" r="10" fill="{GREEN}"/>',
+          T(bx - 10, ay + 40, "d-19, 50 m", 20, "#188038", 700),
+          T(ax + dx / 2, ay + r + 50, "07:15 suburb: one-cell lookup → 'no drivers'", 23, INK, 800, "middle")]
+    cx, cy = 1180, 330
+    g2 = [hexagon(cx, cy, r + 40, "#fef7e0", AMBER, 3), T(cx, cy - r - 54, "cell C, Midtown", 22, "#b06000", 700, "middle")]
+    import random
+    rnd = random.Random(39)
+    for _ in range(260):
+        a, rr = rnd.uniform(0, 2 * math.pi), (r + 10) * math.sqrt(rnd.random())
+        g2.append(f'<circle cx="{cx + rr * math.cos(a):.0f}" cy="{cy + rr * math.sin(a):.0f}" r="4" fill="{BLUE}"/>')
+    g2.append(T(cx, cy + r + 90, "18:00 downtown: 3,000 drivers → 3,000 routing pairs", 23, INK, 800, "middle"))
+    figure("cell-geo-break", 1600, 640, [("sub", "".join(g1)), ("dt", "".join(g2))])
+
+
+why_hex()
+hier()
+index_fig()
+cell_geo_break()
 
 tension()
 kring()

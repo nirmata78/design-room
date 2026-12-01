@@ -124,16 +124,12 @@ workspace "SD-39 · Nearby / ride matching (geo)" "Match riders to nearby moving
             autoLayout lr 200 80
         }
 
-        # Challenge 1, runner-up R1: stateless API pods take a Redis lock per driver, then write the trip.
-        container rm "ru-redis" "Runner-up R1 — a Redis lock per driver" {
-            include rider driver rm.api rm.lock rm.geo rm.trips rm.gw
-            autoLayout lr 200 80
-        }
-
-        # Challenge 1, runner-up R2: the same stateless API pods, claiming with a conditional UPDATE and no city leader.
-        container rm "ru-cas" "Runner-up R2 — stateless pods + SQL compare-and-set" {
-            include rider driver rm.api rm.geo rm.trips rm.gw
-            autoLayout lr 200 80
+        # The whiteboard for challenge 1's runner-ups: the master view plus the one box only runner-up R1 has (a Redis lock
+        # store), in a free grid cell. R1 and R2 are derived from it or from the master in views.json, so every box stays
+        # where the viewer already saw it and only the runner-up's boxes change colour (GUIDELINES §4.2).
+        container rm "board" "Ride matching — the whiteboard for challenge 1" {
+            include rider driver eta life rm.api rm.gw rm.geo rm.match rm.trips rm.log rm.probe rm.lock
+            autoLayout tb 80 30
         }
 
         component rm.match "comp-match" "Matcher — components" {

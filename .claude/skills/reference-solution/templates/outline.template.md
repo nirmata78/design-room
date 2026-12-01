@@ -16,6 +16,7 @@ Volume per month: · Total over the retention period: · Peak and its cause:
 
 ## 1 · Prompt, clarifying Q&A and C4 context
 
+- **Before you watch** (GUIDELINES §3.7): assumed · explained here (the leaned-on concept, its primer slides, its `theory/` chapter):
 - **What this question grades** (weak · strong): Requirements · Correctness · Trade-offs · Depth · Operations
 - **Clarifying questions** (4–6) and the interviewer's answers, each with what it moves in the design:
 - **FR1 …** :
@@ -23,6 +24,7 @@ Volume per month: · Total over the retention period: · Peak and its cause:
 - **Properties** — safety `S1-<slug>` …, liveness `L1-<slug>` …:
 - **IN / OUT** of scope:
 - **C4 context (L1)**: actors and external systems; which boundaries are `[HTTPS]`, which `[Event]` / `[Batch]`:
+- **Background primer** (2–4 slides, only if a number, the data model or V1 leans on a domain concept): concept · pictures · vocabulary · sources:
 - **The core is N things**:
 
 ## 2 · Back-of-the-envelope — the causal chain (GUIDELINES §3.3)
@@ -85,7 +87,7 @@ I'd say" · the bridge to the next. Mark the crux (and whether it is a race).
 
 ### Runner-ups (GUIDELINES §4.2: the crux, and any contested pick; ≤ 2 per challenge, ≤ 4 in all)
 
-| Id | Challenge | Rival | View (`runner_up`) | How it works | Where it breaks | Number (`number_ref`) | The pick keeps / adds |
+| Id | Challenge | Rival | Whiteboard view (`from` + `runner_up`) | How it works (`how_seq`) | Where it breaks (`breaks_seq`) | Number (`number_ref`) | The pick keeps / adds |
 |---|---|---|---|---|---|---|---|
 
 ## 5 · When you don't need all this

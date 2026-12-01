@@ -10,7 +10,8 @@ diagrams through workspace.dsl's technology lines, and — via the slides — by
     S.runner(1, "R1")                           # a runner-up of challenge 1, for dsl.runner_up() (issue #18)
 
 challenges.<n> is either [tool, why] (the older shape) or {"rejected": [tool, why], "runner_ups": [{id, name, view, how,
-breaks, breaks_at, number_ref, winner_keeps, winner_adds}]}: how and breaks are [[step, text], …] rows, text Markdown-lite.
+breaks, breaks_at, number_ref, winner_keeps, winner_adds}]}: how and breaks are [[step, text], …] rows, text Markdown-lite;
+how_seq / breaks_seq name sequence diagrams (diagrams.py) that replace those rows, required under derivation-first.
 
 Text is Markdown-lite: `code` and **bold**. Replaces the per-solution video/src/stack.py and its marker-region sync
 (issue #5: the Markdown is generated, so no region is ever rewritten in place).
@@ -76,15 +77,17 @@ class Stack:
         r = next((r for r in (c.get("runner_ups", []) if isinstance(c, dict) else []) if r["id"] == id_), None)
         if r is None:
             raise SystemExit(f"stack.json: challenge {n} has no runner-up {id_!r} (challenges.{n}.runner_ups)")
-        missing = [k for k in ("id", "name", "view", "how", "breaks", "breaks_at", "number_ref", "winner_keeps", "winner_adds")
-                   if not r.get(k)]
+        need = ["id", "name", "view", "breaks_at", "number_ref", "winner_keeps", "winner_adds"]
+        need += [] if r.get("how_seq") else ["how"]          # how_seq / breaks_seq: sequence diagrams drawn in diagrams.py
+        need += [] if r.get("breaks_seq") else ["breaks"]
+        missing = [k for k in need if not r.get(k)]
         if missing:
             raise SystemExit(f"stack.json: runner-up {id_} of challenge {n} is missing {missing}")
         out = dict(r)
         for k in ("name", "breaks_at", "winner_keeps", "winner_adds", "how_title", "keeps_title", "number_text"):
             if k in out: out[k] = html(out[k])
-        out["how"] = [(html(a), html(b)) for a, b in r["how"]]
-        out["breaks"] = [(html(a), html(b)) for a, b in r["breaks"]]
+        out["how"] = [(html(a), html(b)) for a, b in r.get("how", [])]
+        out["breaks"] = [(html(a), html(b)) for a, b in r.get("breaks", [])]
         return out
 
 

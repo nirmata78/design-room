@@ -16,23 +16,27 @@
   "node_keys": [
     "e:rider",
     "e:driver",
+    "e:life",
     "e:api",
     "e:gw",
     "e:geo",
-    "e:trips"
+    "e:trips",
+    "e:log"
   ],
   "edge_keys": [
     "l:rider-api",
     "l:driver-gw",
     "l:gw-geo",
+    "l:gw-log",
+    "l:life-log",
     "l:api-geo",
     "l:api-gw",
     "l:api-trips"
   ],
   "unknown_aliases": [],
-  "canon": "c4:ru-cas",
+  "canon": "c4:containers",
   "full": false,
-  "source": "ru-cas",
+  "source": "containers",
   "overflow": [],
   "renderer": "native"
 }

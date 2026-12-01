@@ -18,7 +18,7 @@ BEATS = dict(calc="5 M ÷ 4 s = <b>1.25 M/s</b>", threshold="one primary: ~10–
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch, tmp_path):
     for name, val in dict(SL=[], _cur={"n": None}, ANCHORS={}, ESTIMATES={}, USED_IN=[], CRUX=[], MECH=[], RUNNERS=[],
-                          FRS={}, CONSUMERS={}, API_FIELDS={}, APIS=[], PROPS={}).items():
+                          FRS={}, CONSUMERS={}, API_FIELDS={}, APIS=[], PROPS={}, TRACES=[]).items():
         monkeypatch.setattr(dsl, name, val)
     svg = tmp_path / "svg"; svg.mkdir()
     monkeypatch.setattr(dsl, "META", dict(dsl.META, svg=str(svg), md=dict(title="SD-42 · Queues", question_id="SD-42")))
@@ -140,9 +140,9 @@ def test_erd_delta_is_not_a_redraw(fresh):
 
 
 # ── runner-ups ──────────────────────────────────────────────────────────────────────────────────────────────────────
-RU = dict(id="R1", name="Redis lock", view="ru-redis", how=[("1", "SET NX")], breaks=[("t0", "failover")],
+RU = dict(id="R1", name="Redis lock", view="ru-redis", how_seq="seq-ru1-how", breaks_seq="seq-ru1-breaks",
           breaks_at="Loses the lock", number_ref="E-contention", winner_keeps="the TTL", winner_adds="a fenced write")
-SAY = dict(view=[], how=["[+]", "C: set."], breaks=["[+]", "C: fail.", "[+]", "C: number."], keeps=["[+2]", "C: keep."])
+SAY = dict(view=[], how=["C: set."], breaks=["C: fail.", "C: number."], keeps=["[+2]", "C: keep."])
 
 
 def deck_with_crux(fresh, runner=True, mech_first=False):
@@ -154,7 +154,7 @@ def deck_with_crux(fresh, runner=True, mech_first=False):
     dsl.api_build("API", "Request", "POST /rides", [("POST /rides", ("FR2",))], ["[+]", "C: post."], lang="pseudo")
     dsl.chapter(4, "Design", 3, "sub", ["C: Design."])
     dsl.challenge(1, 1, "Race", "Two riders?", crux=True, race=True)
-    (fresh / "ru-redis.steps.json").write_text("[]")
+    for f in ("ru-redis", "seq-ru1-how", "seq-ru1-breaks"): (fresh / f"{f}.steps.json").write_text("[]")
     mech = lambda: dsl.mech_slide(1, 1, "CAS", "the one-trip rule", "how", "rules", "costs", ["[+4]", "C: m."])
     if mech_first: mech()
     if runner: dsl.runner_up(1, RU, SAY)
@@ -176,6 +176,41 @@ def test_runner_up_after_the_mechanism_fails(fresh, tmp_path):
 def test_crux_with_runner_up_passes(fresh, tmp_path):
     deck_with_crux(fresh)
     dsl.write(tmp_path)
+
+
+def test_runner_up_without_sequences_fails_in_derivation_first(fresh):
+    dsl.META["format"] = "derivation-first"
+    dsl.estimate("Estimates", "N", BEATS["calc"], BEATS["threshold"], BEATS["naive"], BEATS["forces"], ["C1"],
+                 ["[+4]", "C: b."], ref="E-contention")
+    (fresh / "ru-redis.steps.json").write_text("[]")
+    ru = {k: v for k, v in RU.items() if k not in ("how_seq", "breaks_seq")}
+    with pytest.raises(SystemExit, match="sequence diagrams"):
+        dsl.runner_up(1, dict(ru, how=[("1", "SET")], breaks=[("t", "x")]), SAY)
+
+
+def test_trace_table_fails_in_derivation_first_unless_justified(fresh, tmp_path):
+    deck_with_crux(fresh)
+    dsl.S(dsl.trace("K", "T", [("t0", "pod A reads"), ("t1", "pod B reads")]), ["[+2]", "C: rows."])
+    with pytest.raises(SystemExit, match="is a sequence diagram"):
+        dsl.write(tmp_path)
+
+
+def test_trace_table_with_a_reason_passes(fresh, tmp_path):
+    deck_with_crux(fresh)
+    dsl.S(dsl.trace("K", "T", [("A", "cell A empty"), ("B", "cell B full")], why_table="pure geometry"), ["[+2]", "C: rows."])
+    dsl.write(tmp_path)
+
+
+def test_runner_up_view_must_be_drawn_on_the_existing_diagram(tmp_path):
+    sys.path.insert(0, str(SKILL / "scripts"))
+    import ref_solution
+    v = tmp_path / "views.json"
+    v.write_text(json.dumps({"views": {"containers": {"grid": ["a b"]}, "ru": {"grid": ["a c"], "runner_up": ["c"]}}}))
+    with pytest.raises(ValueError, match="whiteboard"):
+        ref_solution.runner_up_spec(v, tmp_path)
+    v.write_text(json.dumps({"views": {"containers": {"grid": ["a b"]}, "ru": {"from": "containers", "runner_up": ["b"]}}}))
+    spec, names = ref_solution.runner_up_spec(v, tmp_path)
+    assert names == ["ru"] and json.loads(spec.read_text())["views"]["ru"]["alternate"] == ["b"]
 
 
 def test_runner_up_number_ref_must_resolve(fresh):
@@ -218,3 +253,16 @@ def test_chen_note_is_drawn(fresh):
     c.entity("a", 200, 200, "A"); c.note(20, 320, 700, "a note under the model")
     c.save(fresh / "chen.svg")
     assert "a note under the model" in (fresh / "chen.svg").read_text()
+
+
+# ── pronunciation: a per-script respelling beats a shorter shared key ──────────────────────────────────────────────
+def test_longer_respelling_wins_over_a_shared_prefix(tmp_path, monkeypatch):
+    monkeypatch.setenv("KOKORO_REEXEC", "1")                # build_video re-execs into the Kokoro venv unless told not to
+    try:
+        import build_video as bv
+    except ImportError as e:                                # the audio modules live with the audio-version skill
+        pytest.skip(f"build_video not importable here: {e}")
+    bv.SAY = {**bv.SAY, "MB": "megabytes"}
+    text = "# T\n<!-- say: MB/s=megabytes_a_second -->\nC: 125 MB/s of history.\n"
+    *_, items, say = bv.parse(text, tmp_path)
+    assert bv.spoken(items[0][2], say) == "125 megabytes a second of history."

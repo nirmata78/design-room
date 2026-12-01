@@ -1,27 +1,21 @@
 [
   [
-    "e:rider"
-  ],
-  [
+    "e:rider",
     "e:api",
-    "l:rider-api"
-  ],
-  [
-    "e:geo",
-    "l:api-geo"
-  ],
-  [
     "e:trips",
-    "l:api-trips"
-  ],
-  [
-    "e:driver"
-  ],
-  [
+    "e:driver",
     "e:gw",
+    "e:geo",
+    "e:log",
+    "e:life",
+    "l:rider-api",
     "l:driver-gw",
     "l:gw-geo",
-    "l:api-gw"
+    "l:gw-log",
+    "l:life-log",
+    "l:api-geo",
+    "l:api-gw",
+    "l:api-trips"
   ],
   [
     "p:alternate:api"

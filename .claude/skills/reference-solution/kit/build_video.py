@@ -138,6 +138,8 @@ def parse(text, frames):
     if m:
         for tok in m.group(1).split():
             w, r = tok.split("="); say[w.replace("_", " ")] = r.replace("_", " ")
+    # Longest key first, so a per-script "MB/s" wins over the shared "MB" (dict order would otherwise keep "MB" first).
+    say = dict(sorted(say.items(), key=lambda kv: -len(kv[0])))
     names = {}
     m = re.search(r"<!--\s*names:(.*?)-->", text, flags=re.S)
     if m:

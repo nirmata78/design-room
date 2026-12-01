@@ -1,4 +1,4 @@
-Nearby drivers sounds like a geometry question. The geometry is the easy half: the hard half is that two riders can be handed the same driver in the same second. A Staff-bar (L6/L7) reference solution run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. 90 minutes, 162 numbered slides.
+Nearby drivers sounds like a geometry question. The geometry is the easy half: the hard half is that two riders can be handed the same driver in the same second. A Staff-bar (L6/L7) reference solution run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. 95 minutes, 167 numbered slides.
 
 The thesis: keep where drivers are as fast, overwrite-only, lossy memory, and keep who gets which driver as one exact, fenced conditional write, owned by one matcher per city.
 
@@ -15,20 +15,20 @@ Run the round cold first. Then watch once straight through. On the second pass, 
 
 CHAPTERS
 0:00 1 Prompt, questions and context
-9:00 2 Estimates
-19:17 3 API and data model
-19:40 3.1 Journeys → API
-28:03 3.2 Entities and names
-29:49 3.3 The physical model
-32:02 4 Design, driven by challenges
-35:24 4.1 Challenge 1: Two riders, one driver
-49:52 4.2 Challenge 2: The driver who vanishes
-58:23 4.3 Challenge 3: Boundaries and hot cells
-1:04:36 4.4 Challenge 4: A location shard dies
-1:10:50 4.5 Challenge 5: Nearest is not closest
-1:16:42 4.6 Challenge 6: “No drivers” next to idle drivers
-1:21:02 5 When you don't need all this
-1:22:44 6 Recap
+12:54 2 Estimates
+23:11 3 API and data model
+23:34 3.1 Journeys → API
+31:58 3.2 Entities and names
+33:43 3.3 The physical model
+35:57 4 Design, driven by challenges
+39:19 4.1 Challenge 1: Two riders, one driver
+54:01 4.2 Challenge 2: The driver who vanishes
+1:02:39 4.3 Challenge 3: Boundaries and hot cells
+1:09:00 4.4 Challenge 4: A location shard dies
+1:15:25 4.5 Challenge 5: Nearest is not closest
+1:21:21 4.6 Challenge 6: “No drivers” next to idle drivers
+1:25:52 5 When you don't need all this
+1:27:34 6 Recap
 
 LINKS
 Written reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-39-ride-matching/SD-39_Ride_Matching_Reference_Design.md

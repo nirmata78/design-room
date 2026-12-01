@@ -182,108 +182,28 @@
      "name": "A Redis lock per driver",
      "view": "ru-redis",
      "how_title": "Lock the driver, write the trip, push the offer",
-     "how": [
-      [
-       "1",
-       "Pod A reads the nearest driver from the index: d-42"
-      ],
-      [
-       "2",
-       "`SET lock:d-42 r-77 NX PX 15000` on the Redis primary → OK"
-      ],
-      [
-       "3",
-       "Pod A writes trip r-77 with `driver_id = d-42` in PostgreSQL"
-      ],
-      [
-       "4",
-       "Pod B tries `SET lock:d-42 … NX` → nil, so it takes its next candidate"
-      ],
-      [
-       "5",
-       "Accept, decline or the 15 s TTL releases the lock"
-      ]
-     ],
-     "breaks_at": "A failover forgets the lock; two stores have no atomic write",
-     "breaks": [
-      [
-       "00.100",
-       "Pod A: `SET NX` → OK; the primary acks before the replica has it"
-      ],
-      [
-       "00.130",
-       "The primary dies; the replica is promoted **without** the lock"
-      ],
-      [
-       "00.900",
-       "Pod B: `SET NX` → OK: **two riders, one driver**"
-      ],
-      [
-       "crash",
-       "Pod A dies between lock and trip write: an orphan lock for 15 s"
-      ],
-      [
-       "pause",
-       "Pod A stalls in GC past the TTL, then writes: no fencing token"
-      ]
-     ],
+     "breaks_at": "A failover forgets the lock",
      "number_ref": "E-contention",
      "number_text": "~15 colliding pairs per hot cell per tick: every failover window catches some",
      "keeps_title": "What the pick keeps from R1, and what it adds",
      "winner_keeps": "Only the idea of a time limit: the 15 s TTL becomes the offer's `expires_at` in challenge 2.",
-     "winner_adds": "The claim lives in the same durable row as the trip state, behind a synchronous standby. Add a fenced database check to Redis and the lock becomes redundant."
+     "winner_adds": "The claim lives in the same durable row as the trip state, behind a synchronous standby. Add a fenced database check to Redis and the lock becomes redundant.",
+     "how_seq": "seq-ru1-how",
+     "breaks_seq": "seq-ru1-breaks"
     },
     {
      "id": "R2",
      "name": "Stateless pods + a SQL compare-and-set",
      "view": "ru-cas",
-     "how_title": "The same conditional UPDATE, run by whichever pod got the request",
-     "how": [
-      [
-       "1",
-       "Pod A reads candidates from the index: d-42 at version 18"
-      ],
-      [
-       "2",
-       "`UPDATE driver_state … WHERE driver_id = d-42 AND state = 'available' AND version = 18`"
-      ],
-      [
-       "3",
-       "1 row → pod A owns d-42, writes the offer and pushes it"
-      ],
-      [
-       "4",
-       "Pod B runs the same UPDATE 15 ms later → 0 rows; it re-reads the index and tries again"
-      ]
-     ],
-     "breaks_at": "Always correct; contention costs latency and match quality",
-     "breaks": [
-      [
-       "safety",
-       "Holds: exactly one UPDATE wins, on any pod, through any failover"
-      ],
-      [
-       "hot cell",
-       "~74 requests chase ~180 drivers per tick: ~15 colliding pairs"
-      ],
-      [
-       "losers",
-       "~1 in 5 downtown requests loses its first choice and retries"
-      ],
-      [
-       "latency",
-       "~0.7 s per retry; two retries eat the 1.8 s spare"
-      ],
-      [
-       "quality",
-       "first come, first served: not the best match for the block (challenge 5)"
-      ]
-     ],
+     "how_title": "One conditional UPDATE, run by any pod",
+     "breaks_at": "Always correct; contention costs time",
      "number_ref": "E-contention",
      "number_text": "~15 colliding pairs per hot cell per tick; ~1 in 5 loses",
      "keeps_title": "What the pick keeps from R2, and what it adds",
      "winner_keeps": "The compare-and-set, exactly: the same `WHERE state = 'available' AND version = $v`.",
-     "winner_adds": "**One writer per city**: no two pods race, collisions inside a tick vanish and a 2 s batch becomes possible. And the **epoch**, which fences that one writer when it is deposed."
+     "winner_adds": "**One writer per city**: no two pods race, collisions inside a tick vanish and a 2 s batch becomes possible. And the **epoch**, which fences that one writer when it is deposed.",
+     "how_seq": "seq-ru2-how",
+     "breaks_seq": "seq-ru2-breaks"
     }
    ]
   },

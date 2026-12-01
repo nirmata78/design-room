@@ -20,6 +20,7 @@ the evening rush** (2,100 ride requests/s globally), and **one large city on New
 
 ## 1 · Prompt, clarifying Q&A and C4 context
 
+- **Before you watch** (GUIDELINES §3.7): assumed: C4, SQL transactions and a conditional `UPDATE`, a lease-backed leader, Kafka basics, envelope arithmetic · explained here: H3, in four primer slides at the end of chapter 1; deeper in `theory/10-geospatial-indexing.md`.
 - **What this question grades** (weak · strong):
   - **Requirements**: "find the nearest driver" · asks what must never happen: one driver assigned to two riders.
   - **Estimates**: skips the location write rate · computes 1.25 M writes/s (11 TB/day if durable) and rules out a relational database for live positions.
@@ -37,6 +38,7 @@ the evening rush** (2,100 ride requests/s globally), and **one large city on New
 - **Properties**: `S1-one-trip-per-driver` · `S2-one-trip-per-accept` · `L1-offer-within-5s` · `L2-ghost-drivers-released` · `L3-fresh-positions-only`.
 - **IN / OUT of scope**: IN: location streams, in-memory cell index, candidate shortlist, ETA ranking, batched assignment, fenced claims, offer/trip leases, rider car tracking, synthetic probes. OUT: surge pricing models, payments, turn-by-turn routing engine (SD-40), fraud, onboarding, pooled multi-rider capacity.
 - **C4 context (L1)**: Rider → Ride matching (`[HTTPS]`) · Driver → Ride matching (`[gRPC]`) · Ride matching → Routing / ETA (`[gRPC]`, synchronous matrix call) · Ride matching → Trip lifecycle (`[Kafka]`, asynchronous trip and breadcrumb events).
+- **Background primer: H3** (4 slides; sources: Uber Engineering's H3 post, 2018; h3geo.org): why hexagons (one neighbour distance) · 16 resolutions, aperture 7, res 8 ≈ 0.74 km² and res 9 ≈ 0.1 km² · `latLngToCell` → a 64-bit key in a hash map, `gridDisk` 1/7/19/37 cells · the vocabulary table (cell, resolution, gridDisk, hot-cell split, boundary) with where each is used.
 - **The core is three things**: a lossy, overwrite-only in-memory cell index per city; one matcher per city making fenced conditional claims in a regional transactional store; and time-bounded leases on every offer and accepted trip.
 
 ## 2 · Back-of-the-envelope — the causal chain (GUIDELINES §3.3)
@@ -119,10 +121,10 @@ Technology cards shown with V1: `api` (Ride API), `geo` (Location index).
 
 ### Runner-ups (GUIDELINES §4.2) — Challenge 1, after the matrix and before the mechanism
 
-| Id | Rival | View (`runner_up`) | How it works | Where it breaks | Number | The pick keeps / adds |
+| Id | Rival | Whiteboard view (`from` + `runner_up`) | How it works (`how_seq`) | Where it breaks (`breaks_seq`) | Number | The pick keeps / adds |
 |---|---|---|---|---|---|---|
-| R1 | Redis lock per driver (the one interviewers name) | `ru-redis` (`api`, `lock`) | `SET lock:d NX PX 15000` → write trip → push offer | async replication loses the lock on failover → two riders, one driver; two stores, no atomic write (orphan lock); no fencing token after a GC pause | E-contention | keeps the TTL idea (→ `offer.expires_at`); adds the claim in the durable row behind a sync standby |
-| R2 | Stateless pods + SQL compare-and-set, no leader (the closest; the Ch. 5 shape) | `ru-cas` (`api`, `trips`) | the same `UPDATE … WHERE state='available' AND version=$v` from any pod | safety holds; ~15 collisions per hot cell per tick → ~1 in 5 retries, two retries eat the 1.8 s spare; greedy first-come quality (→ C5) | E-contention, E-budget | keeps the CAS exactly; adds one writer per city and the epoch fence |
+| R1 | Redis lock per driver (the one interviewers name) | `ru-redis` from `board` (V1 + the lock store drawn in; `api`, `lock`) · `seq-ru1-how` / `seq-ru1-breaks` | `SET lock:d NX PX 15000` → write trip → push offer | async replication loses the lock on failover → two riders, one driver; two stores, no atomic write (orphan lock); no fencing token after a GC pause | E-contention | keeps the TTL idea (→ `offer.expires_at`); adds the claim in the durable row behind a sync standby |
+| R2 | Stateless pods + SQL compare-and-set, no leader (the closest; the Ch. 5 shape) | `ru-cas` from `containers` (V1, lock erased; `api`, `trips`) · `seq-ru2-how` / `seq-ru2-breaks` | the same `UPDATE … WHERE state='available' AND version=$v` from any pod | safety holds; ~15 collisions per hot cell per tick → ~1 in 5 retries, two retries eat the 1.8 s spare; greedy first-come quality (→ C5) | E-contention, E-budget | keeps the CAS exactly; adds one writer per city and the epoch fence |
 
 Options matrix A–F: A all in one SQL DB · B nearest wins (V1) · C Redis lock (R1) · D one global solver · F stateless CAS (R2) · E the pick.
 
