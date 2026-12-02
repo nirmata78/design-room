@@ -394,6 +394,7 @@ solutions/SD-NN-<slug>/
 ├── workspace.dsl                       tracked: the one C4 workspace (c4-diagrams)
 ├── sheet.json                          tracked: the one-page recap sheet's data (§11.1)
 ├── SD-NN_<Title>_Recap_Sheet.pdf       generated, local only (gitignored): the landscape A4 page to print
+├── social.json                         tracked: the animated social card's data (§11.2)
 ├── views.json                          tracked: every derived view
 └── video/
     ├── OUTLINE.md  README.md            tracked
@@ -401,7 +402,7 @@ solutions/SD-NN-<slug>/
     ├── diagrams.py                      tracked: sequences, ERDs, state machines, figures
     ├── svg/                             tracked: every SVG with its .steps.json and .meta.json (shared by video and Markdown)
     ├── src/                             tracked: gen.py and the chapter files
-    ├── publish/                         tracked: meta.json, youtube.md, youtube-title.txt, youtube-description.txt, deck.json, thumbnail.png, linkedin.md, recap-sheet.png (the sheet's preview)
+    ├── publish/                         tracked: meta.json, youtube.md, youtube-title.txt, youtube-description.txt, deck.json, thumbnail.png, linkedin.md, recap-sheet.png (the sheet's preview), social-card.gif (§11.2)
     └── <slug>-reference.mp4 · .srt · .vtt   local only (gitignored)
 ```
 
@@ -410,17 +411,62 @@ build (`ref_solution.py clean`; `--keep-intermediates` keeps them for debugging)
 
 ### 11.1 · The recap sheet: one A4 sheet per question, printed on both sides
 
-A landscape A4 sheet, front and back, to re-read the evening before an interview (`kit/sheet.py`, stage `sheet`, part of `author`). Seven named
-sections in reading order: **1 Scale · 2 Functional requirements** (with what is out on purpose) **· 3 Non-functional
-requirements · 4 Estimates** (number, arithmetic, what it forces) **· 5 API** (call, what it returns, the FR it serves) **· 6 Final
-design** (the recap container view, badges included, cropped to what is drawn) **· 7 How V1 became Vn** (V1 in one line, then one
-row per challenge: the push, what breaks, the fix with its mechanism in bold, the version). The back adds **8 Inside the most
-important container** (its badged `recap-<comp>` component view) **· 9 Data model** (the ERD) **· 10 Key contracts** (2–4 wire
-formats, events, scripts or decision orders, verbatim and short) **· 11 The stack and the rival each beat** (from `stack.json`).
-The data is `sheet.json` (`back`: `component`, `component_title`, `erd`, `contracts`): short forms of
-chapters 1–4 in the solution's own words and numbers, never new claims. The gate refuses a missing field, a section with too many
-rows, a section that overflows its box, a side that runs past its page, text under 6.5 pt or diagram labels under 5 pt as printed. Worked example:
-`solutions/SD-25-rate-limiter/sheet.json`.
+A landscape A4 sheet, front and back, printed in colour on both sides and re-read before an interview (`kit/sheet.py`, stage
+`sheet`, part of `author`). Numbered in reading order, row by row. **Front:** the final design (the recap container view, badges
+included, unnumbered hero) **· 1 Scale · 2 Functional requirements** (with what is out on purpose) **· 3 Non-functional
+requirements · 4 Estimates** (number, arithmetic, what it forces) **· 5 API** (call, what it returns, the FR it serves) **· 6 How V1
+became Vn** (V1 in one line, then one row per challenge: the push, what breaks, the fix with its mechanism in bold, the version)
+**· 7 Ask first & traps** (`ask`: 3 clarifying questions with their answers; `traps`: 2 mistakes and what to do instead).
+**Back:** **8 Inside the most important container** (its badged `recap-<comp>` view) **· 9 Key contracts** (2–4 wire formats,
+events, scripts or decision orders, verbatim; `# / -- //` comments print muted, `**invariants**` print bold) **· 10 Data model**
+(the ERD) **· 11 The stack and the rival each beat** (from `stack.json`) **· 12 Ops, SLIs, cost & org** (`back.ops`: `sli` the two
+signals that catch a silent failure, `cost` the top bill and its levers, `rollout` the canary and the kill, `org` the team seams
+and their contract).
+
+Colour is semantic and duplex-safe: light tints with one crisp accent and dark ink, no solid blocks. **Red means the crux** and
+nothing else: the rows named by `crux` (`{"estimates": [n], "challenges": [n]}`, 1-based), the ERD's hinge table, the traps.
+C4 relationships are coloured by what they do (read blue, write amber, async or control dashed purple) from their labels;
+`flows` (`{"<from>-<to>": "read" | "write" | "async"}`) corrects one, and the stage's JSON lists every classification to check.
+The video's SVGs stay in the locked grey look: the sheet recolours its own copies. **The containers wear their version**: V1,
+the minimum that works, stays white with a dark grey frame; everything a challenge added is ocean blue, lighter to darker for each later version,
+with a `V2`/`V3` chip on its corner, and the key above the picture names V1 · MVP and each later version. The versions come from
+`views.json` (`v1` … `vn` derived from the master view: a container belongs to the first version that shows it), so nothing is
+written by hand; an external system or person added later wears the same blue, those there from the start keep their look.
+The version cells of "How V1 became Vn" carry the same colour, so the table and the picture read together. The ramp is sky/ocean blue,
+kept apart from the royal blue of the read arrows; amber and purple are the other flows, red is the crux. The header carries the track and level
+(`--level`, default `EM · Staff L6/L7`), the archetype pill and the side (`FRONT · 1/2`). Each side picks its own split (hero row
+against the bottom row; the back's diagram column against its text column) to fit the text and print the diagrams largest.
+
+The data is `sheet.json`: short forms of chapters 1–4 in the solution's own words and numbers, never new claims. The gate refuses
+a missing field, a section with too many rows, a malformed recall field, a section that overflows its box, a side that runs past
+its page, text under 6.5 pt or diagram labels under 5 pt as printed; a sheet without `ask`, `traps`, `crux` or `back.ops` renders
+without those parts and warns. Worked examples: `solutions/SD-08-news-feed/sheet.json`, `solutions/SD-26-feature-flags/sheet.json`.
+
+### 11.2 · The social card: one animated page that advertises the solution
+
+A single 1080 × 1350 (4:5) page for LinkedIn, X and the GitHub README (`kit/social_card.py`, stage `social`; `social-check`, the
+HTML and the gate without media, is part of `author`). Top to bottom: **the header** (the `SD-NN · DOMAIN` pill in the
+archetype's colour, the title, a one-line thesis, the `design-room` mark) **· the KPI ribbon** (4–5: volume, peak, p99,
+availability or durability, the extreme outlier) **· the hero**: the final container view drawn again by c4-diagrams on the
+card's own canvas, without descriptions or badges, so its labels stay ≥ 12 px on a phone (the video's SVGs are untouched),
+relationships coloured read cyan, write amber, async dashed violet, every edge label on a plate with a halo **· four cards**:
+core APIs (method pills), deciding math (`number → decision`, the crux row), core data model (the hinge store in coral),
+trade-offs (`✓` the choice, `✗` the rival, the number) with one ops guardrail **· the footer** with the repository.
+
+**Only the packets move.** Text and boxes are static; one loop (10–12 s, default 11) runs the write path (amber packets along
+`paths.write.legs`), the read path (cyan, `paths.read.legs`) and the crux spotlight (a coral glow on `crux.elements`, `crux.edges`
+and the `crux.math` row), which eases back to the frame at t = 0, so the loop is seamless. `window.__seek(p)` sets every style
+from p alone; frames are screenshotted one by one and piped to ffmpeg, never screen-recorded. **The only output is
+`video/publish/social-card.gif`** (900 × 1125, 15 fps, two-pass `palettegen`/`paletteuse`, under 8 MB, tracked so the README
+and posts can use it); the page and the video it is cut from live in a temporary folder. Flags: `--theme dark|light` (dark by
+default: it stands out on LinkedIn's white feed), `--aspect 4:5|16:9`, `--duration 10–12`. When the master grid makes two edge
+labels collide on the card's smaller canvas, `social.json` may carry its own `grid` for the hero (SD-12, SD-47).
+
+The data is `social.json` (schema: `schemas/social-card.schema.json`), copied from `sheet.json`, `stack.json` and the reference
+design: no new figure. A leg is `"a->b"` in the direction the data moves; the view's arrow may point either way (an event a
+consumer reads). The gate refuses a missing field, a leg or crux key that is not in the view, a card or the phase pill that does
+not fit, text under 12 px, overlapping edge labels and a loop whose last frame differs from its first; an edge label grazing a
+box is a warning. Worked example: `solutions/SD-08-news-feed/social.json`.
 
 ## 12 · Acceptance checklist
 
@@ -443,6 +489,7 @@ A reference solution is not done until every line holds.
 - [ ] The recap shows the final view with mechanism badges, every component view the design opened (badged), the whole physical ERD once, the stack table from `stack.json`, the mistakes and the follow-ups
 - [ ] The ERD passes the diagrams-stage gate (rows by `below()`, relations on their columns, a legend)
 - [ ] `sheet.json` (front and back) is written and `ref_solution.py sheet` exits ok; the printed sheet reads as the whole design
+- [ ] `social.json` is written and `ref_solution.py social-check` exits ok; after `social`, frames of the GIF from the write, read and crux phases are looked at
 - [ ] `ref_solution.py diagrams` exits ok (`c4-diagrams` gate, no unknown alias); `deck` reports **0 failures** and no redraw warning
 - [ ] `ref_solution.py markdown` exits ok; the Markdown is generated, not edited, and renders on GitHub
 - [ ] `ref_solution.py author` exits ok (this adds `meta-check`: the publish data and the pronunciation keys)

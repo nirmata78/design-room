@@ -48,8 +48,9 @@ Act on the `remedy`, re-run the stage, and stop only if the same stage fails twi
 SKILL.md · GUIDELINES.md · DESIGN-TOKENS.md      the workflow, the standard, the visual tokens
 templates/outline.template.md                    the outline to fill first
 templates/script-grammar.md                      the spoken grammar of every chapter and challenge
-schemas/tool-definition.json                     the five stages as function-calling tools
-scripts/ref_solution.py                          the staged runner: doctor · outline · diagrams · deck · markdown · sheet · meta-check · author
+schemas/tool-definition.json                     the stages as function-calling tools
+schemas/social-card.schema.json                  the data of the animated social card (social.json)
+scripts/ref_solution.py                          the staged runner: doctor · outline · diagrams · deck · markdown · sheet · social-check · meta-check · author
                                                  (phase 1) · video · publish · clean · all · batch (phase 2)
 scripts/batch.py render_batch.sh                 the batch renderer behind `batch`, and its terminal wrapper
 scripts/ref_runtime.sh                           resolves REPO, KIT, PY (pdf-kit venv), TTS ($KOKORO_PYTHON), C4, AUDIO; `doctor` reports readiness
@@ -60,6 +61,7 @@ kit/                                             everything the build imports �
   check_layout.py render_slides.py build_video.py tts_cached.py publish_kit.py md_github.py paths.py
   meta_check.py textforms.py                               the publish data and META["say"] checked before any MP4 exists
   sheet.py                                                 the two-sided A4 recap sheet (sheet.json + recap views + ERD → PDF + PNGs)
+  social_card.py                                           the animated social card (social.json + recap view → video/publish/social-card.gif)
   frames_pool.py media_pool.py                             batch: the shared Chromium pool; the shared TTS, ffmpeg and encode pools
   video.css deck.css build-video.sh                        the theme; the per-solution entry point to copy into video/
 tests/                                           deck gates: pdf-kit/.venv/bin/python -m pytest .claude/skills/reference-solution/tests
@@ -156,17 +158,23 @@ challenge and the recap. Never edit the `.md`: change the slide or the narration
 `$V/publish/meta.json` (YouTube title ≤ 100 characters and 2–3 `title_alternatives`, thumbnail `chips`, description, tags,
 thumbnail text, LinkedIn post with a hook under ~140 characters; labels: synthetic voices, built with Claude Code, numbers
 illustrative; `mp4` is `<stem>.mp4`; leave `{DURATION}`, `{SLIDES}`, `{FOLLOWUPS}` and `{YOUTUBE_URL}` as placeholders).
-Write **`$Q/sheet.json`**, the two-sided recap sheet (GUIDELINES §11.1; copy SD-25's). Front: the scale, FRs with what is out, NFRs,
+Write **`$Q/sheet.json`**, the two-sided recap sheet (GUIDELINES §11.1; copy SD-08's or SD-26's). Front: the scale, FRs with what is out, NFRs,
 4–8 estimates (number, arithmetic, what it forces), 2–6 API calls, `"view": "recap"`, V1 in one line and one row per challenge.
-Back (`back`): the most important container's `recap-<comp>` view, the ERD, 2–4 key contracts verbatim; the stack comes from `stack.json`.
+`ask` (3) and `traps` (2); `crux` (the crux estimate and challenge rows). Back (`back`): the most important container's `recap-<comp>` view, the ERD, 2–4 key contracts verbatim (`**bold**` the invariants), `ops` (`sli`, `cost`, `rollout`, `org`); the stack comes from `stack.json`. Check the `flows` the stage prints.
 `$R sheet SD-NN` writes `$Q/SD-NN_<Title>_Recap_Sheet.pdf` (gitignored, to print) and `$V/publish/recap-sheet.png` + `recap-sheet-back.png`; look at both.
+The container view colours itself by version from `views.json` (V1 white with a dark grey frame, later versions lighter to darker ocean blue): check that the V1 boxes are the MVP you describe.
+Write **`$Q/social.json`**, the animated social card (GUIDELINES §11.2, schema `schemas/social-card.schema.json`; copy SD-08's): a one-line
+thesis, 4–5 KPIs, 2–3 APIs, 3 `math` rows (number, arithmetic, decision), 2–3 data stores (one hinge), 2 trade-offs, a guardrail,
+`paths.write.legs` and `paths.read.legs` as `"a->b"` along the recap view's relationships, and the `crux` (elements, edges, math
+row); every figure copied from `sheet.json` or the design. `author` runs `social-check` (HTML + gate). `$R social SD-NN` (about 30 s,
+ffmpeg) writes only `$V/publish/social-card.gif`; look at frames from the write, read and crux phases.
 Update `solutions/VIDEOS.md`, the bank row in `Question-Bank.md`, `solutions/README.md`, and `$V/README.md` (chapters, the
 challenge list, the rebuild command, QA done, the canon check). Length and chapter times exist only after Phase 2: write
 "pending render", never an invented figure.
 
 ### 7 · The authoring gate, acceptance and report
 
-`$R author SD-NN` runs `outline` → `diagrams` → `deck` → `markdown` → `sheet` → `meta-check` in about 3 s, with no TTS and no ffmpeg.
+`$R author SD-NN` runs `outline` → `diagrams` → `deck` → `markdown` → `sheet` → `social-check` → `meta-check` in about 4 s, with no TTS and no ffmpeg.
 It must print `ok`. `meta-check` applies the publish kit's own platform limits (with the longest likely timestamps), checks
 that `meta.json` names the MP4 the build will write and that the teaser chapter exists, and rejects a `META["say"]` entry that
 would crash the video build. Read its `warnings`: a pronunciation key that no spoken line contains is usually a typo.

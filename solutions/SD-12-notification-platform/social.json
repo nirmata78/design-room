@@ -1,0 +1,134 @@
+{
+  "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+  "grid": [
+    "team api gov bus .",
+    ". prober cache disp prov",
+    "user store . hook ."
+  ],
+  "thesis": "Governance is the product: dedup, consent, quiet hours and caps once, in memory, for every team.",
+  "kpis": [
+    [
+      "1 B",
+      "notifications a day"
+    ],
+    [
+      "116 k/s",
+      "campaign peak"
+    ],
+    [
+      "≤ 3 s",
+      "critical delivery, p99"
+    ],
+    [
+      "99.99 %",
+      "intake availability"
+    ],
+    [
+      "$12.4 M",
+      "SMS: 97 % of spend"
+    ]
+  ],
+  "api": [
+    [
+      "POST",
+      "/v1/notifications",
+      "Idempotency-Key · 202 notif_id · priority locked to template"
+    ],
+    [
+      "POST",
+      "/v1/campaigns/{id}:cancel",
+      "200 halted + sent count · < 1 s kill bit"
+    ],
+    [
+      "POST",
+      "/v1/webhooks/{provider}",
+      "HMAC receipts, 410 revoke, bounces, STOP"
+    ]
+  ],
+  "math": [
+    [
+      "116,000/s",
+      "1 B ÷ 86,400 s × 10× peak",
+      "an in-memory Lua gate; no SQL join per send"
+    ],
+    [
+      "208 GB",
+      "192 GB 72-h dedup + 16 GB caps",
+      "SET NX EX 72h + counter on {user_id}"
+    ],
+    [
+      "$12.0 M/month",
+      "20 M SMS/day × $0.02 × 30 d",
+      "no non-critical SMS fallback; $ quotas"
+    ]
+  ],
+  "data": [
+    [
+      "dedup + caps",
+      "Redis",
+      "per {user_id}: 72-h keys, 24-h counters",
+      true
+    ],
+    [
+      "ledger",
+      "Cassandra",
+      "(user_id, day_bucket), 90-day TTL",
+      false
+    ],
+    [
+      "templates",
+      "SQL",
+      "priority locked to template_id",
+      false
+    ]
+  ],
+  "tradeoffs": [
+    [
+      "One policy gate for 20 teams",
+      "each team checks its own rules",
+      "duplicates, 3 a.m. pushes"
+    ],
+    [
+      "Fallback driven by real receipts",
+      "SMS on a push timeout",
+      "an SMS storm at $0.02 each"
+    ]
+  ],
+  "guardrail": [
+    "Silent-failure SLI",
+    "canary prober: receipts per prefix, SIM loopbacks, conservation of sends"
+  ],
+  "paths": {
+    "write": {
+      "label": "Send: intake → policy gate → lane",
+      "legs": [
+        "team->api",
+        "api->gov",
+        "gov->cache",
+        "gov->bus",
+        "bus->disp",
+        "disp->prov"
+      ]
+    },
+    "read": {
+      "label": "Receipt: vendor webhook → dispatcher",
+      "legs": [
+        "prov->hook",
+        "hook->disp",
+        "disp->cache"
+      ]
+    }
+  },
+  "crux": {
+    "label": "Crux: governance once, in memory",
+    "elements": [
+      "gov",
+      "cache"
+    ],
+    "edges": [
+      "api-gov",
+      "gov-cache"
+    ],
+    "math": 1
+  }
+}

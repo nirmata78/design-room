@@ -39,6 +39,7 @@ workspace "SD-26 · Feature flags & config delivery" "Flags and configuration de
             snap  = container "Snapshot store" "Signed rulesets." "Blob store" "Bucket"
             cdn   = container "Edge cache" "Client rulesets." "CDN" "App"
             repo  = container "Config repo" "Flags as YAML." "Git" "Database"
+            kv    = container "Watch store" "Keys, revisions, watches." "etcd" "Database"
         }
 
         # ── L1 context ── arrows point from the user to what it uses (C4 "uses" direction)
@@ -90,6 +91,10 @@ workspace "SD-26 · Feature flags & config delivery" "Flags and configuration de
         ff.admin.pub -> ff.fdb "Versions" "SQL"
         ff.admin.pub -> ff.snap "Snapshots" "HTTPS"
 
+        # ── challenge 1, runner-up R2: a watch per instance on a consensus store (drawn in on the "board" view) ──
+        ff.admin -> ff.kv "Writes keys" "gRPC"
+        ff.sdk -> ff.kv "Watches a prefix" "gRPC"
+
         # ── chapter 5: the alternate, a config repo and a bucket ──
         eng -> ff.repo "Pull requests" "Git"
         ff.repo -> ff.snap "CI publishes" "HTTPS"
@@ -104,6 +109,12 @@ workspace "SD-26 · Feature flags & config delivery" "Flags and configuration de
         # The master container view: every container that ever appears. V1 … V5 are filters of it (views.json).
         container ff "containers" "Flag delivery — containers" {
             include eng prod mob push mon ff.sdk ff.admin ff.fdb ff.relay ff.snap ff.cdn
+            autoLayout tb 80 30
+        }
+
+        # The whiteboard for challenge 1's runner-ups: the master view plus R2's watch store in a free cell, so no box moves.
+        container ff "board" "Flag delivery — the V1 whiteboard with a watch store drawn in" {
+            include eng prod mob push mon ff.sdk ff.admin ff.fdb ff.relay ff.snap ff.cdn ff.kv
             autoLayout tb 80 30
         }
 

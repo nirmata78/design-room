@@ -1,0 +1,48 @@
+{
+  "key": "comp-create",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:owner",
+    "e:edge",
+    "e:api",
+    "e:limit",
+    "e:gen",
+    "e:holder",
+    "e:writer",
+    "e:tkd",
+    "e:store",
+    "e:events",
+    "e:alloc"
+  ],
+  "edge_keys": [
+    "l:owner-api",
+    "l:api-limit",
+    "l:api-gen",
+    "l:api-writer",
+    "l:api-tkd",
+    "l:gen-holder",
+    "l:holder-alloc",
+    "l:writer-store",
+    "l:tkd-store",
+    "l:tkd-events",
+    "l:tkd-edge"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-create",
+  "full": true,
+  "source": "comp-create",
+  "overflow": [],
+  "renderer": "native"
+}

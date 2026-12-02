@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "social-card.schema.json",
+  "title": "<solution>/social.json — the animated social card (kit/social_card.py)",
+  "description": "Every figure is copied from the solution's sheet.json, stack.json or reference design; nothing new is invented for the card. The id, title (unless overridden), archetype and the final version come from sheet.json; the picture is sheet.json's view (the recap container view) drawn again on the card's canvas.",
+  "type": "object",
+  "required": [
+    "thesis",
+    "kpis",
+    "api",
+    "math",
+    "data",
+    "tradeoffs",
+    "guardrail",
+    "paths",
+    "crux"
+  ],
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "optional; sheet.json title by default"
+    },
+    "thesis": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "one line: why the design is shaped this way"
+    },
+    "kpis": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 5,
+      "description": "volume, peak, p99, availability or durability, the extreme outlier",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "description": "value, ≤ 9 characters"
+          },
+          {
+            "type": "string",
+            "description": "label"
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "api": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "enum": [
+              "GET",
+              "HEAD",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "RPC"
+            ]
+          },
+          {
+            "type": "string",
+            "description": "path"
+          },
+          {
+            "type": "string",
+            "description": "contract or latency note"
+          }
+        ],
+        "minItems": 3,
+        "maxItems": 3
+      }
+    },
+    "math": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "metric → the decision it forces",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "description": "the number"
+          },
+          {
+            "type": "string",
+            "description": "its arithmetic"
+          },
+          {
+            "type": "string",
+            "description": "the decision"
+          }
+        ],
+        "minItems": 3,
+        "maxItems": 3
+      }
+    },
+    "data": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "description": "table, key or topic"
+          },
+          {
+            "type": "string",
+            "description": "store"
+          },
+          {
+            "type": "string",
+            "description": "what it holds"
+          },
+          {
+            "type": "boolean",
+            "description": "true: the hinge store (coral)"
+          }
+        ],
+        "minItems": 4,
+        "maxItems": 4
+      }
+    },
+    "tradeoffs": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "description": "the choice"
+          },
+          {
+            "type": "string",
+            "description": "the rejected option"
+          },
+          {
+            "type": "string",
+            "description": "the number or reason"
+          }
+        ],
+        "minItems": 3,
+        "maxItems": 3
+      }
+    },
+    "guardrail": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "string",
+          "description": "e.g. Silent-failure SLI or Cost lever"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "paths": {
+      "type": "object",
+      "required": [
+        "write",
+        "read"
+      ],
+      "properties": {
+        "write": {
+          "$ref": "#/$defs/path"
+        },
+        "read": {
+          "$ref": "#/$defs/path"
+        }
+      }
+    },
+    "crux": {
+      "type": "object",
+      "required": [
+        "elements",
+        "edges",
+        "math"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "element ids of the view"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "relationship keys 'src-dst' as the arrow points"
+        },
+        "math": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3,
+          "description": "the math row the crux lights"
+        }
+      }
+    },
+    "grid": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "optional: the card's own grid for the hero (views.json grid syntax) when the master grid makes two edge labels collide on the smaller canvas; the video and the sheet keep views.json"
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "object",
+      "required": [
+        "legs"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "the phase pill, ≤ 52 characters"
+        },
+        "legs": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "string",
+            "pattern": "^[\\w]+->[\\w]+$"
+          },
+          "description": "'a->b' in the direction the data moves; the arrow of the view may point either way"
+        }
+      }
+    }
+  }
+}

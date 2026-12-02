@@ -40,6 +40,10 @@ stage("Recap · the final container view", "Where every mechanism landed on the 
  "C: The post cache in an isolated Memcached pool: fifty-key multi-gets, five-minute TTL, and a one-hour tombstone set.", P,
  "C: And the feed service: read-time visibility filtering, an eighty-millisecond ranking deadline, and rate-limited rebuilds."], vtag="V3", cap="The final C4 container view with its seven mechanism badges")
 
+stage("Recap · the whole data model", "The physical model once, and which challenge added what", "erd-physical", [
+ "C: The whole physical model, once. Chapter three built the post and the author index. Challenge one added the outbox and the timeline cache, challenge two the author tier, challenge three the post cache and the recently-removed set, and challenge four the session snapshot. Only the post table is truth; everything below it can be rebuilt."],
+ cap="The physical model: post is truth; the author index is durable and derived; the caches are rebuildable")
+
 stage("Recap · inside the fan-out workers", "Every component touched in Challenge 2, badged", "recap-fanout", [
  "C: One level down, inside the fan-out workers container.", P,
  "C: The event consumer drains the fast lane ahead of the general lane and commits the Kafka offset last.", P,

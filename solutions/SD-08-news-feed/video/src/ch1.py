@@ -9,6 +9,13 @@ title_slide("SD-08 · Staff reference solution", "News feed &amp; home timeline:
 chapter(1, "Prompt, questions and context", 0, "Push post IDs for ordinary accounts; pull celebrities; filter on read", [
  "C: The news feed is the question everyone has studied. Push or pull, and every textbook says: both. Interviewers keep asking it anyway, because the grade is not on the word hybrid. It is on what comes after it: where the threshold sits and the arithmetic that puts it there, what happens when an account crosses it overnight, how a deleted post disappears from millions of precomputed timelines, and how the feed stays inside two hundred milliseconds when the ranker is slow or a cache shard is lost."])
 
+S(plain("Before you watch", "What this video assumes, and what it explains", cards(
+  ("blu", "Assumed: you know these", "C4 diagrams (context, container, component) · SQL transactions · Kafka topics, partitions and consumer offsets · a cache in front of a database · back-of-the-envelope arithmetic."),
+  ("grn", "Explained here, before it is used", "<b>A timeline as a sorted set</b> and <b>time-ordered 64-bit IDs</b>: three slides at the end of this chapter. For more depth, the theory chapter <i>Feeds and fan-out</i> (<code>theory/11-feeds-and-fan-out.md</code>)."))), [
+ "C: Before we start, what this video assumes.", P,
+ "C: You should know C4 diagrams, SQL transactions, Kafka topics and consumer offsets, a cache in front of a database, and back-of-the-envelope arithmetic. Those aren't explained here.", P,
+ "C: Two small things are explained, because the numbers and the data model lean on them: a timeline stored as a sorted set, and a post ID that sorts by time. Three slides at the end of this chapter. The theory chapter on feeds and fan-out goes deeper."])
+
 qs("Interviewer · the prompt", "“Design the home feed for a social network with a billion users: the ranked list of posts a user sees when they open the app.”", [
  "I: Design the home feed for a social network with a billion users: the ranked list of posts a user sees when they open the app.", "[pause: 1.5]"])
 
@@ -136,6 +143,39 @@ stage("C4 level 1 · system context", "The system in its context, before any box
  "C: To the left, the social graph service, owned by a partner team: we read followers, followees, blocks and follower counts over gRPC, and consume block and tier events.", P,
  "C: To the right, the ranking service: we send two hundred candidate post IDs over gRPC with an eighty-millisecond deadline, and get scores back."],
  cap="C4 system context: authors, readers, and two external dependencies behind strict contracts")
+
+# ── Background: what the numbers and the data model lean on (sources: the Redis sorted-set documentation; Twitter
+#    Engineering's 2010 post announcing Snowflake, its time-ordered ID service) ──
+stage("Background · timelines 1 of 3", "A timeline is a sorted set: one key per reader", "tl-zset", [
+ "C: Before the numbers, the background this design leans on. First: how a timeline is stored. Not as a table of rows, but as a sorted set, the structure Redis documents as Z-SET.", P,
+ "C: One key per reader, here t-l colon u-seven. Each member is a post ID, and each member's score is the post's time, so the set is always in time order.", P,
+ "C: Z-ADD inserts a post. Members are unique: adding the same post ID again changes nothing new. Remember that: it matters when a worker crashes and replays.", P,
+ "C: Z-REV-RANGE returns the newest fifty, already sorted, in one call.", P,
+ "C: And a trim keeps the newest five hundred, so a timeline has a hard upper bound in memory."],
+ cap="A timeline as a sorted set: member = post ID, score = time; insert, newest 50, trim to 500")
+
+stage("Background · timelines 2 of 3", "A 64-bit post ID that sorts by time", "tl-id", [
+ "C: Second: the post ID. Twitter described this layout in 2010 under the name Snowflake, and most large feeds use a variant.", P,
+ "C: The high forty-two bits are milliseconds since an epoch,", P,
+ "C: the next twelve name the shard that minted it,", P,
+ "C: and the low ten bits are a sequence within that millisecond.", P,
+ "C: So sorting by ID is sorting by time, and the post service mints IDs itself, without asking anyone.", P,
+ "C: And a timeline entry is the eight-byte ID plus an eight-byte score: sixteen bytes. Chapter two multiplies that number."],
+ cap="A time-ordered 64-bit ID: 42 bits of time, 12 of shard, 10 of sequence; a timeline entry is 16 bytes")
+
+S(plain("Background · timelines 3 of 3", "The words this video uses, and where", table(["Term", "Meaning", "Used in"], [
+  ["<b>fan-out on write (push)</b>", "copy a new post's ID into each follower's timeline", "chapter 2; runner-up R1"],
+  ["<b>fan-out on read (pull)</b>", "gather followees' recent posts when the reader opens", "V1; runner-up R2"],
+  ["<b>timeline</b>", "a reader's sorted set of post IDs: derived, rebuildable", "the data model; challenge 1"],
+  ["<b>hydration</b>", "turning 50 IDs into 50 post bodies for the screen", "chapter 2; challenge 3"],
+  ["<b>cursor</b>", "where the last page ended, as a value, not an offset", "the read API; challenge 4"]], "bt sm")), [
+ "C: Five words, so nothing later is new vocabulary.", P,
+ "C: Fan-out on write, or push: copy a new post's ID into every follower's timeline when it is posted. Chapter two prices it.", P,
+ "C: Fan-out on read, or pull: gather the followees' recent posts when the reader opens the app. That's V1.", P,
+ "C: A timeline: one reader's sorted set of post IDs. Derived, so it can always be rebuilt.", P,
+ "C: Hydration: turning the fifty winning IDs into fifty post bodies. Chapter two prices that too.", P,
+ "C: And a cursor: where the last page ended, carried as a value rather than an offset. Challenge four explains why.",
+ "N: The names are background. Which one to use, and where the line between them sits, is the round. That is derived, not assumed."])
 
 key("The core", [
  "<b>A durable source of truth</b> for posts and per-author indexes",

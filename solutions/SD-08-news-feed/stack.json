@@ -199,10 +199,42 @@
     }
   ],
   "challenges": {
-    "1": [
-      "Push to every follower for every author",
-      "a 110-million-follower post is 110 million inserts — 15 minutes of fleet capacity that blocks everyone else."
-    ],
+    "1": {
+      "rejected": [
+        "Push to every follower for every author",
+        "a 110-million-follower post is 110 million inserts — 15 minutes of fleet capacity that blocks everyone else."
+      ],
+      "runner_ups": [
+        {
+          "id": "R1",
+          "name": "Pure push: every post to every follower",
+          "view": "ru-push",
+          "how_title": "One post, one ID into every follower's timeline",
+          "breaks_at": "One celebrity post holds the whole fleet for 15 minutes",
+          "number_ref": "E-celeb",
+          "number_text": "110 M followers ÷ 120,000 inserts/s ≈ 900 s of the whole fan-out fleet",
+          "keeps_title": "What the pick keeps from R1, and what it adds",
+          "winner_keeps": "Almost all of it: the outbox, the log keyed by author, the workers, and 16-byte IDs pushed into a 500-ID timeline per active follower. That is how 99 % of posts travel.",
+          "winner_adds": "**A line**: authors above it are never pushed. Their post is one write to their own recent list, merged at read time.",
+          "how_seq": "seq-ru1-how",
+          "breaks_seq": "seq-ru1-breaks"
+        },
+        {
+          "id": "R2",
+          "name": "Pull from a cached recent list per author",
+          "view": "ru-pull",
+          "how_title": "Each post appended once; every open reads 200 lists",
+          "breaks_at": "Correct, but 18 M reads a second and a 200-way tail",
+          "number_ref": "E-opens",
+          "number_text": "90,000 opens/s × 200 lists = 18 M key reads/s; each open waits for its slowest shard",
+          "keeps_title": "What the pick keeps from R2, and what it adds",
+          "winner_keeps": "The recent list per author, exactly: it becomes `celeb:{author_id}`, but only for the ~20 celebrities a reader follows.",
+          "winner_adds": "**Push for everyone else**, so an open reads 1 timeline + ~20 lists, not 200, and the read cost no longer grows with followees.",
+          "how_seq": "seq-ru2-how",
+          "breaks_seq": "seq-ru2-breaks"
+        }
+      ]
+    },
     "2": [
       "One fixed follower-count threshold",
       "accounts near the line flap between push and pull, and a 1 M threshold still takes 8 seconds per post."

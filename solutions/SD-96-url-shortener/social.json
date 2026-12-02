@@ -1,0 +1,130 @@
+{
+  "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+  "thesis": "A read path with a write path attached: the redirect is one memory read, and nothing more.",
+  "kpis": [
+    [
+      "100 M",
+      "new links a month"
+    ],
+    [
+      "10 B",
+      "redirects a month"
+    ],
+    [
+      "< 20 ms",
+      "redirect, p99"
+    ],
+    [
+      "99.99 %",
+      "redirect availability"
+    ],
+    [
+      "40 k/s",
+      "one viral code"
+    ]
+  ],
+  "api": [
+    [
+      "POST",
+      "/v1/links",
+      "Idempotency-Key; url, alias? → 201 code · 409"
+    ],
+    [
+      "GET",
+      "/{code}",
+      "302 Location · CDN 60 s · Surrogate-Key"
+    ],
+    [
+      "POST",
+      "/v1/takedowns",
+      "code, reason → 202, deadline"
+    ]
+  ],
+  "math": [
+    [
+      "12 B links",
+      "100 M × 120 months; 62⁷ 0.34 % full",
+      "seven characters; the key decides"
+    ],
+    [
+      "4,000/s",
+      "10 B ÷ 2.6 M s; 100 : 1 vs creates",
+      "cache-aside; ~40 misses/s"
+    ],
+    [
+      "40,000/s, one key",
+      "40 % of one shard",
+      "a copy in every server; single flight"
+    ]
+  ],
+  "data": [
+    [
+      "links",
+      "PostgreSQL",
+      "code PK; insert if absent; 16 shards",
+      true
+    ],
+    [
+      "hot codes",
+      "Shared cache",
+      "100 GB; ~200 M clicked a month",
+      false
+    ],
+    [
+      "clicks",
+      "ClickHouse",
+      "per minute from the log; asOf",
+      false
+    ]
+  ],
+  "tradeoffs": [
+    [
+      "302 + 60 s edge, purgeable",
+      "301 by default",
+      "never counted, never recallable"
+    ],
+    [
+      "Count after the answer",
+      "a counter update per click",
+      "40,000 updates/s on one row"
+    ]
+  ],
+  "guardrail": [
+    "Silent-failure SLI",
+    "probes create → follow → block per region; 404 everywhere ≤ 5 min"
+  ],
+  "paths": {
+    "write": {
+      "label": "Create: insert if absent, then events",
+      "legs": [
+        "owner->create",
+        "create->alloc",
+        "create->store",
+        "create->events"
+      ]
+    },
+    "read": {
+      "label": "Redirect: edge → memory → store; count",
+      "legs": [
+        "user->edge",
+        "edge->redirect",
+        "redirect->cache",
+        "redirect->store",
+        "redirect->events",
+        "events->stats"
+      ]
+    }
+  },
+  "crux": {
+    "label": "Crux: one viral code, every server",
+    "elements": [
+      "redirect",
+      "cache"
+    ],
+    "edges": [
+      "edge-redirect",
+      "redirect-cache"
+    ],
+    "math": 3
+  }
+}

@@ -33,6 +33,18 @@
         "cdn    mob     .     push    .  "
       ]
     },
+    "board": {
+      "slot": "stage",
+      "box": [
+        290,
+        170
+      ],
+      "grid": [
+        "prod   sdk    relay  fdb    eng ",
+        " .     snap   kv     admin  mon ",
+        "cdn    mob     .     push    .  "
+      ]
+    },
     "alt": {
       "slot": "stage",
       "box": [
@@ -163,6 +175,58 @@
       ],
       "breaks": [
         "admin"
+      ]
+    },
+    "ru-etag": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "relay",
+        "snap",
+        "cdn",
+        "push",
+        "mon"
+      ],
+      "steps": [
+        [
+          "prod",
+          "sdk",
+          "admin",
+          "fdb",
+          "eng",
+          "mob"
+        ]
+      ],
+      "runner_up": [
+        "sdk",
+        "admin"
+      ]
+    },
+    "ru-watch": {
+      "from": "board",
+      "slot": "stage",
+      "hide": [
+        "relay",
+        "snap",
+        "cdn",
+        "push",
+        "mon",
+        "sdk->admin"
+      ],
+      "steps": [
+        [
+          "prod",
+          "sdk",
+          "admin",
+          "fdb",
+          "eng",
+          "mob"
+        ],
+        "kv"
+      ],
+      "runner_up": [
+        "sdk",
+        "kv"
       ]
     },
     "v2": {
@@ -324,30 +388,6 @@
         "roll": "1 → 10 → 50 → 100 %",
         "guard": "SLOs per variant"
       }
-    },
-    "sticky-break": {
-      "from": "comp-sdk",
-      "slot": "stage",
-      "keep": [
-        "api",
-        "eval",
-        "cache"
-      ],
-      "breaks": [
-        "eval"
-      ]
-    },
-    "sticky-fix": {
-      "from": "comp-sdk",
-      "slot": "stage",
-      "keep": [
-        "api",
-        "eval",
-        "cache"
-      ],
-      "fix": [
-        "eval"
-      ]
     },
     "stream-fix": {
       "from": "comp-sdk",

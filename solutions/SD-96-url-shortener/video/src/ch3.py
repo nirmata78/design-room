@@ -1,170 +1,229 @@
 from dsl import *
-import dsl
 P = "[+]"
 
-def th(): dsl.SL[-1]["cls"] = (dsl.SL[-1]["cls"] + " theory").strip()
+# ───────────────────────── 3 · API contracts and the data model, derived (GUIDELINES §3.4, §3.5) ─────────────────────────
+chapter(3, "API and data model", 2, "Journeys → contracts → entities → columns, one step at a time", [
+ "C: Chapter three. I won't write a finished API and five finished tables. I'll walk each requirement as a journey, let the contract fall out of it, and add each field only when something needs it. Then the entities, their names, and the columns, one group at a time."])
 
-chapter(3, "Theory", 2, "What makes this problem hard, in words that outlive any product name", [
- "C: A theory chapter before the design, so the design can lean on it. What a shortener is and is not, the properties, the central tension, six mechanisms, then three pictures of those mechanisms at work, an options matrix, and the failure catalogue."]); th()
+# ═════════ 3.1 · journeys → API ═════════
+subchapter("3.1", "Journeys → API", ["N: Three point one: one journey per functional requirement. Watch what is known at each step; that is what decides the contract."])
 
-key("Theory · 1 of 6 · what it is", "A map from a <em>short, unique, hard-to-guess</em> code to a long URL, answered in <em>milliseconds from anywhere</em>, that can be <em>withdrawn everywhere</em> within a stated time.", [
- "V: A U-R-L shortener maps a short, unique, hard-to-guess code to a long U-R-L, answers a redirect for that code in milliseconds from anywhere, and can withdraw a code everywhere within a stated time.", "[pause: 1.0]",
- "C: Every clause is load-bearing. Unique: and the store, not the application, decides. Hard to guess: a code is not a secret, but it must not be walkable. In milliseconds from anywhere: the redirect is the product. Withdrawn everywhere within a stated time: every cached copy is a liability."], cls="theory")
+# ── FR1 · create ──
+stage("3.1 · journey for FR1", "An integrator creates a link: what is known, and what isn't", "j-create", [
+ "C: FR1 first, because the code is born here. An integrator's bulk job creates a link.", P,
+ "C: It sends the long URL, maybe an alias, and an idempotency key, so a retried call doesn't make a second link.", P,
+ "C: What does the create service know at this point? The URL, maybe an alias, and who's asking. What it doesn't know is the code.", P,
+ "C: So it has to pick one. Seven characters, from chapter two. How it picks is a decision I'll make in two slides.", P,
+ "C: It inserts the code and the URL, with the code as the primary key.", P,
+ "C: The insert succeeds, because nobody else holds that code.", P,
+ "C: And it answers two-oh-one, with the short URL."],
+ cap="Journey FR1: the URL is known, the code is not; the store decides whether a code is free")
 
-S(plain("Theory · 1 of 6 · what it is not", "Four things it is confused with", cards(
-  ("", "Not a hash function", "Hashing the URL is one way to make a key. It is not the system, and it is not unique once truncated."),
-  ("amb", "Not a cache", "The map is the source of truth. A cache is a copy that may be wrong for a bounded time."),
-  ("red", "Not a secret", "Seven characters can be sampled. A link that must stay private needs authentication."),
-  ("", "Not a CDN", "The edge is a layer that answers for us, and that we must be able to take back."))), [
- "C: Four neighbours it is confused with.", P,
- "C: It is not a hash function: hashing the U-R-L is one way to get a key, and once you truncate it, it is not unique.", P,
- "C: It is not a cache: the map is the truth, and a cache is a copy allowed to be wrong for a bounded time.", P,
- "C: It is not a secret: seven characters can be sampled, so private content needs authentication, not a short code.", P,
- "C: And it is not a C-D-N: the edge is a layer that answers for us, and one we must be able to take back."], cls="theory")
+api_build("3.1 · API for FR1", "POST /v1/links, one field at a time", "POST /v1/links", [
+  ("POST /v1/links", ("FR1",)),
+  ("Idempotency-Key: 7f3a-91c2", ("FR1",)),
+  ('{"url": "https://example.com/spring-sale",', ("FR1",)),
+  (' "alias": "spring-sale",', ("FR1", "S1")),
+  (' "expiresAt": "2027-06-01T00:00Z"}', ("FR2",)),
+  ('201 Created\n{"code": "aZ3kQ9x",\n "shortUrl": "https://sho.rt/aZ3kQ9x"}', ("FR1",)),
+  ("409 Conflict   # the alias is taken", ("S1",))], [
+ "C: The contract falls out of the journey.", P,
+ "C: A POST, answered synchronously with two-oh-one: four hundred creates a second at peak is nothing, and the owner is waiting for the code.", P,
+ "C: The idempotency key: FR1 says a retried request gets the same code, and a bulk job will retry.", P,
+ "C: The long URL: what FR1 shortens.", P,
+ f"C: An optional alias. It's where two owners can collide, so it's tied to {ps('S1')}.", P,
+ "C: An optional expiry: FR2 must answer gone after it.", P,
+ "C: The response: the code and the full short URL, so the client never builds it.", P,
+ "C: And four-oh-nine when the alias is taken: the store's answer, passed straight through."], label="HTTP")
 
-S(plain("Theory · 2 of 6 · the two properties", "State safety and liveness separately",
-  '<div class="prop safe"><div class="lbl">Safety · must never happen</div><p><b>S1</b> Two different long URLs are given the same code.<br><b>S2</b> A withdrawn code is answered by any layer after the takedown bound.</p></div>'
-  '<div class="prop live"><div class="lbl">Liveness · must eventually happen</div><p><b>L1</b> A create gets a code without waiting for another create.<br><b>L2</b> A redirect for a live code answers within the target, even at a viral peak or with the store down.<br><b>L3</b> Every click is eventually counted, with a stated, measured loss.</p></div>'), [
- P, "V: Safety: two different long U-R-Ls never get the same code, and a withdrawn code is never answered by any layer after the takedown bound.", "[pause: 0.6]", P,
- "V: Liveness: a create never waits for another create, a live code always redirects within the target, and every click is eventually counted, with a stated loss.", "[pause: 0.8]",
- "C: S-one is the collision. S-two is the phishing link that will not die. L-two is the viral peak. Every fix from here names which one it serves."], cls="theory")
+S(plain("3.1 · the field audit", "What the create call does not take, and why I say it out loud", cards(
+  ("red", "the owner, in the body", "The authentication token says who is asking; a body field would let one owner create for another."),
+  ("red", "a code length", "The length is a property of the space (chapter 2), not of a request."),
+  ("red", "title, tags, notes", "No requirement here reads them. A dashboard feature, later."),
+  ("red", "a QR code", "Out of scope: a picture of the same short URL, drawn by the client."), cols=2)), [
+ "C: The fields I'm leaving out, said aloud, because an interviewer will ask.", P,
+ "C: The owner, in the body. The authentication token already says who's asking, and a body field would let one owner create links for another.", P,
+ "C: A code length. The length is a property of the space, decided in chapter two, not something a caller chooses.", P,
+ "C: Title, tags and notes. No requirement here reads them.", P,
+ "C: And a QR code: out of scope, and just a picture of the same short URL.",
+ "N: A field with no requirement behind it is a question the interviewer gets to ask you. Cut it first. And the rate limit per key is a header on the response, not a field."])
 
-S(dia("Theory · 3 of 6 · the central tension", "Speed of the answer against control over it", "tension"), [
- "C: The central tension. On the left, the browser: with a permanent redirect it answers in zero milliseconds, forever, and we never see that click again. Then the edge: fast and cheap, counted from logs, purgeable. Then our servers and caches: a millisecond, every click seen, recallable. Then the store: the truth, for misses only.",
- "C: Every layer closer to the user makes the redirect faster and cheaper, and counting and takedown harder or impossible. Three-oh-one against three-oh-two is the choice of where on this line the answer lives. That is a product decision, and challenge four."], cls="dia theory")
+S(plain("3.1 · how a code is made", "Four ways to pick the seven characters, one picked for V1", table(["Approach", "Unique without coordination", "Walkable?", "Fails when"], [
+  ["A · hash of the URL, first 7", "no: a cut hash collides", "no", "two owners shorten one URL and want separate links"],
+  ("pick", ["<b>B · random 7, the primary key decides</b>", "yes: retry on conflict", "no", "the space fills: 0.34 % retries at year ten"]),
+  ["C · one global counter, base 62", "no: a round trip per create", "<b>yes, in order</b>", "the counter is down, or someone walks it"],
+  ["D · counter ranges + a keyed shuffle", "yes: one lease per 1,000", "no", "a second system to run: earned in challenge 5"]], "bt xs mx") +
+  line("V1 takes the simplest correct choice; the store, not the application, has the last word.", "a")), [
+ f"C: Now the question from the journey: how is the code made? It's {ps('S1')} and {ps('S2')}, and it decides the primary key, so I settle it before version one.", P,
+ "C: A, hash the long URL and keep seven characters. A cut hash collides like a random code, so it needs the same retry anyway, and worse: two owners shortening the same URL get the same code, with one owner's expiry and one owner's counts.", P,
+ "C: B, which I pick for version one: draw seven random characters and insert. The primary key rejects a code that's taken, and we draw again: one and a half times a second at the peak, from estimate two. Nothing to coordinate, nothing to walk.", P,
+ "C: C, one global counter in base sixty-two. Short and never collides, but every create asks one counter, and the codes come out in order: anyone can walk them, and they tell the world how many links we create.", P,
+ "C: D, counter ranges with a keyed shuffle: no retries, not walkable, and a second system to run. Nothing in our numbers forces it yet. Challenge five will.", P,
+ "V: Version one takes the simplest correct choice, and the store, not the application, has the last word."])
 
-def mech(n, name, protects, how, rules, costs, say, live=True):
-    a, b, c, d = say
-    S(plain(f"Theory · 4 of 6 · mechanism {n} of 6", name,
-        f'<div class="prop {"live" if live else "safe"}"><div class="lbl">Property it protects</div><p>{protects}</p></div>'
-        f'<div class="prop"><div class="lbl">How it works</div><p>{how}</p></div>'
-        f'<div class="prop safe"><div class="lbl">Failure it rules out</div><p>{rules}</p></div>'
-        f'<div class="prop" style="border-left-color:var(--g-yellow)"><div class="lbl" style="color:var(--g-yellow-ink)">What it costs</div><p>{costs}</p></div>'),
-      [P, "C: " + a, P, "C: " + b, P, "C: " + c, P, "C: " + d], cls="theory")
+S(plain("3.1 · create, as pseudocode", "Draw, insert, let the key decide",
+  pseudo("def create(url, alias, key, owner):\n    if hit := idempotency.get(key, owner):\n        return hit            # a retry: same code\n    for attempt in range(3):\n        code = alias or random_base62(7)\n        ok = insert_if_absent(code, url, owner)\n        if ok:\n            return 201, code\n        if alias:\n            return 409        # taken: owner picks\n    return 503                # 1 in 10 M: page", hl=(2, 6, 10))), [
+ "C: As pseudocode, the key lines marked.",
+ "C: Line two: a retried request with the same idempotency key gets the code it got the first time.",
+ "C: Line six: insert if absent. That one statement is the whole uniqueness story; there is no read before it. Line ten: an alias that's taken is the owner's problem, a four-oh-nine; a random code that's taken just draws again.",
+ "C: Three random collisions in a row is about one in ten million at year ten. Worth a page, not a design.",
+ "N: The obvious algorithm is decided here, before version one, because the requirements already demand it. A Bloom filter to test whether a code exists is the trap answer: the insert already tells you, and a filter is a second truth to keep in sync."])
 
-mech(1, "Counter ranges plus base-62", "S1 and L1.", "Each create server leases a block of 1,000 IDs from an allocator in one conditional write, then hands them out locally and encodes each in base-62.",
-     "Two servers handing out the same code; a lock or a round trip on every create.", "Gaps when a server dies holding a range: harmless at 290× headroom. Codes are sequential, unless mechanism 2.", [
- "Mechanism one, counter ranges. It protects S-one and L-one.",
- "Each create server leases a block of a thousand I-Ds from an allocator in one conditional write, then hands them out from memory and encodes each in base sixty-two.",
- "It rules out two servers handing out the same code, and a round trip on every create.",
- "It costs gaps when a server dies holding a range, which is harmless with two hundred and ninety times headroom. And on its own it makes codes sequential."], live=False)
-mech(2, "A keyed permutation", "Non-enumerability.", "A small Feistel network over the code space with a secret round key, plus cycle walking to stay below 62⁷. A bijection: distinct in, distinct out.",
-     "Scrapers walking codes in order; codes that reveal how many links we create.", "A key to keep and rotate. It is not secrecy: private links still need authentication.", [
- "Mechanism two, a keyed permutation. It protects against enumeration.",
- "A small Feistel network over the code space with a secret key, plus cycle walking to stay below sixty-two to the seventh. It is a bijection: different inputs always give different outputs, so uniqueness is untouched.",
- "It rules out scrapers walking codes in order, and codes that leak our volume.",
- "It costs a key to keep and rotate, and it is not secrecy."], live=False)
-mech(3, "The unique constraint as the final authority", "S1 for aliases and random codes.", "Insert with a unique key on the code. The one shard that owns the code accepts one insert and rejects the other.",
-     "Check-then-insert races between two creators.", "A conflict answer the API must surface (409); a retry loop if codes are random.", [
- "Mechanism three, the unique constraint as the final authority. It protects S-one where codes can collide: custom aliases, or random codes.",
- "Insert with a unique key; the one shard that owns that code accepts one insert and rejects the other.",
- "It rules out the check-then-insert race.",
- "It costs a conflict answer, four-oh-nine, and a retry loop for random codes."], live=False)
-mech(4, "Cache-aside with an in-process hot cache and single flight", "L2.", "Shared cache in front of the store; a small in-process cache on every redirect server; concurrent misses for one code wait on one lookup.",
-     "A miss storm on one key; every viral click paying a network hop.", "Bounded staleness per layer, which the takedown budget must absorb. Memory on every server.", [
- "Mechanism four, layered caching with single flight. It protects L-two, the redirect under load.",
- "A shared cache in front of the store, a small in-process cache on every redirect server, and concurrent misses for one code waiting on a single lookup.",
- "It rules out a miss storm on one key, and every viral click paying a network hop.",
- "It costs bounded staleness at each layer, which the takedown budget has to absorb, and memory on every server."])
-mech(5, "An asynchronous click log", "L2 and L3.", "The redirect answers first, then appends a click event to a local buffer; batches go to a log partitioned by code; an aggregator counts per minute.",
-     "A counter update on the hot path; a hot row per viral link.", "Counts are minutes late; a small, stated loss on a crash, or a durable buffer if clicks are billed.", [
- "Mechanism five, the asynchronous click log. It protects L-two and L-three.",
- "The redirect answers first, then appends a click event to a local buffer, which flushes batches to a log partitioned by code, and an aggregator counts per minute.",
- "It rules out a counter update on the hot path and a hot row per viral link.",
- "It costs minutes of lag and a small stated loss, or a durable buffer if clicks are ever billed."])
-mech(6, "Status, invalidation and bounded lifetimes everywhere", "S2.", "A status in the store; an invalidation event to every cache; a purge at the edge; and a maximum lifetime at every layer, chosen so their sum fits the bound.",
-     "A blocked phishing link still answered by a cache or an edge.", "Short lifetimes cost hit rate. A purge path to the CDN. 302 instead of 301.", [
- "Mechanism six, status, invalidation and bounded lifetimes. It protects S-two.",
- "A status in the store, an invalidation event to every cache, a purge at the edge, and a maximum lifetime at every layer, chosen so that even when a message is lost, the sum fits the bound.",
- "It rules out a blocked phishing link still being answered somewhere.",
- "It costs hit rate, a purge path, and the three-oh-two."], live=False)
+# ── FR2 · redirect ──
+stage("3.1 · journey for FR2", "A browser knows one thing: the code", "j-redirect", [
+ "C: FR2: the redirect, the product itself.", P,
+ "C: A browser asks for slash a-Z-3-k-Q-9-x. The code is all it knows.", P,
+ "C: The redirect service asks the shared cache, about a millisecond.", P,
+ "C: A miss: nobody has clicked this link today.", P,
+ "C: So it reads the store by primary key: the URL, the status and the expiry.", P,
+ "C: Active, with its URL.", P,
+ "C: It fills the cache for an hour, without waiting for that write,", P,
+ "C: and answers three-oh-two with the Location. Every later click for the next hour stops at the cache."],
+ cap="Journey FR2: cache, then store on a miss, fill the cache, answer 302")
 
-# mechanisms at work: a C4 view and two sequences (2026-11-21: theory shows the mechanism, not only its name)
-S(dia("Theory · 4 of 6 · the mechanisms at work", "Where each mechanism lives, on the container view", "th-map",
-      cap="Figure 3.1 — C4 container view, labelled with the mechanism each container carries"), [
- "C: Before any design decision, where these six mechanisms will live. This is the container view I'll build in chapter five, labelled by mechanism instead of by technology.", P,
- "C: Visitors come in through the edge, which carries mechanism six as a bounded lifetime: sixty seconds, purgeable. The classifier stays outside.", P,
- "C: The create service carries mechanisms one and two: it hands out I-Ds from leased ranges and permutes them.", P,
- "C: The range allocator is the consensus part of mechanism one: one conditional write per thousand I-Ds.", P,
- "C: The link store carries mechanism three. Its unique key on the code is the final authority.", P,
- "C: The redirect service carries mechanism four, the layered cache, and the start of mechanism five: the click is recorded after the answer.", P,
- "C: The shared cache is mechanism four, and mechanism six touches it too: a takedown deletes its key directly.", P,
- "C: The click pipeline is mechanism five.", P,
- "C: And the takedown service is mechanism six: status, events, purge. Two of the six mechanisms sit on the redirect path; four sit beside it. That ratio is the thesis."], cls="dia theory")
+api_build("3.1 · API for FR2", "GET /{code}: a redirect, not a page", "GET /{code}", [
+  ("GET /aZ3kQ9x  Host: sho.rt", ("FR2",)),
+  ("HTTP/1.1 302 Found", ("FR2", "FR3")),
+  ("Location: https://example.com/spring-sale", ("FR2", "browser")),
+  ("404 Not Found  ·  410 Gone", ("FR4", "FR2"))], [
+ "C: The contract is HTTP itself, because a browser is the client.", P,
+ "C: A GET on the code, at the short host.", P,
+ "C: Three-oh-two, Found: the browser asks us again next time, which FR3 needs to count and FR4 needs to withdraw. Challenge two argues this choice in full.", P,
+ "C: The Location: the one thing the browser needs.", P,
+ "C: And the two ways to say no: four-oh-four for a code that never existed or was deleted, four-ten Gone for one that expired or was blocked, so search engines drop it."], label="HTTP")
 
-S(dia("Theory · mechanism 1 at work", "A lease is one compare-and-set through a consensus log", "seq-th-lease",
-      cap="Figure 3.2 — two create servers race for the next range; the replicated log decides"), [
- "C: Mechanism one at work, at the level of the consensus protocol. The allocator is a three-node store that replicates a log with Raft. One node leads.", P,
- "C: Server A sends one transaction: if the key next was last modified at revision seventeen, set it to forty-one thousand. A compare-and-set, keyed on the revision.", P, P,
- "C: The leader appends the change as entry eighteen and sends it to both followers.", P,
- "C: Follower one acknowledges.", P,
- "C: Two of three now hold the entry: that is a majority, so it is committed. It will survive the loss of any one node, including the leader.", P,
- "C: Only now does A hear: you own forty thousand to forty thousand nine hundred and ninety-nine.", P,
- "C: Server B raced A with the same transaction, conditioned on revision seventeen.", P,
- "C: It fails, because the revision is now eighteen. No lock was held; the condition did the work.", P,
- "C: B reads again and its next transaction wins the following thousand. The guarantee needs only that the log is linearizable. It needs no clock and no timeout, unlike a lease that expires."], cls="dia theory")
+S(plain("3.1 · what the redirect leaves out", "No page, no cookie, no click ID", cards(
+  ("red", "an HTML page", "A page in between costs a round trip and a render; the Location alone is the product."),
+  ("red", "a click ID in the URL", "The destination would see it; counting happens on our side."),
+  ("red", "a cookie", "No requirement needs to know the clicker; a cookie would make every answer private."), cols=3)), [
+ "C: What the redirect response leaves out.", P,
+ "C: An HTML page in between. It costs the user a round trip and a render. The Location header alone is the product.", P,
+ "C: A click I-D in the destination URL. The destination would see it, and counting happens on our side anyway.", P,
+ "C: And a cookie. No requirement needs to know who clicked, and a cookie would make every answer private, which matters when the edge arrives in challenge two."])
 
-S(dia("Theory · mechanisms 4 and 6 at work", "Cache-aside, single flight, and a lifetime as the backstop", "seq-th-cache",
-      cap="Figure 3.3 — three concurrent misses become one lookup; an invalidation, or the lifetime, ends the copy"), [
- "C: Mechanisms four and six together, on one redirect server.", P,
- "C: Three requests for the same code arrive at once.", P,
- "C: The in-process cache misses. Single flight: the first request becomes the leader, the other two wait on its result instead of each doing the lookup.", P,
- "C: The leader asks the shared cache.", P, "C: Miss.", P,
- "C: It reads the link store by primary key.", P,
- "C: The U-R-L, and the status: live.", P,
- "C: It fills the shared cache with an hour's lifetime and ten percent random jitter, so keys loaded together do not expire together.", P,
- "C: All three requests get their three-oh-two from one lookup.", P,
- "C: Later, a takedown sends an invalidation for this code, asynchronously.", P,
- "C: The server drops it at once. If that message is lost, the sixty-second in-process lifetime ends the copy anyway. Mechanism six never trusts a message alone: every copy also has a maximum age."], cls="dia theory")
+# ── FR3 · count ──
+stage("3.1 · journey for FR3", "A click becomes a number on the owner's page", "j-count", [
+ "C: FR3: counting.", P,
+ "C: The click has already been answered.", P,
+ "C: In version one, the redirect service then adds one to a row: this link, this day, this country.", P,
+ "C: One row per link, per day, per country, in the link store. That's the simplest thing that works, and chapter two already said where it breaks.", P,
+ "C: Later the owner asks for November, by day and by country.", P,
+ "C: The create service, which serves the owner's API, reads the rows,", P,
+ "C: and returns them."],
+ cap="Journey FR3 in V1: one row per link, day and country, updated after the answer")
 
-S(plain("Theory · 5 of 6 · the options for codes", "Six ways to make a code", table(["Approach", "Unique without per-create coordination", "Length", "Guessable?", "Fails when"], [
-  ("rej", ["A · Hash the URL, keep 7 characters", "no: truncation collides", "7", "deterministic", "same URL, two owners; a probe loop anyway"]),
-  ("", ["B · Random 7 characters, insert with retry", "yes, via the constraint", "7", "no", "rarely: 0.34 % retries by year ten"]),
-  ("rej", ["C · One global counter, base-62", "no: a round trip each", "6–7", "<b>yes</b>", "the counter is a bottleneck and a single point"]),
-  ("pick", ["D · Ranges + keyed permutation + constraint", "yes, one lease per 1,000", "7", "no", "the allocator is down longer than a range lasts"]),
-  ("rej", ["E · Time-based IDs (time + machine + sequence)", "yes", "10–11", "partly", "too long for a short link"]),
-  ("rej", ["F · A pre-generated pool handed out from a queue", "yes", "7", "no", "a second system to fill, monitor and not lose"])], "bt xs mx")), [
- "C: Six ways to make a code.", P,
- "C: A, hash the U-R-L and keep seven characters: truncation collides, and the same U-R-L shortened by two owners wants two links, so you need a probe loop anyway.", P,
- "C: B, random codes with a retry on conflict. Simple, and honest.", P,
- "C: C, one global counter: a round trip per create, a single point of failure, and the codes are a counter anyone can read.", P,
- "C: D, ranges plus a keyed permutation plus the constraint.", P,
- "C: E, time-based I-Ds: unique without coordination, but ten or eleven characters, which is not short.", P,
- "C: F, a pre-generated pool: works, but it's a second system to fill and monitor.",
- "V: I pick D, and I say plainly that B is an honest equal.", "[pause: 0.8]"], cls="theory")
+api_build("3.1 · API for FR3", "GET …/stats, one field at a time", "GET stats", [
+  ("GET /v1/links/aZ3kQ9x/stats", ("FR3",)),
+  ("    ?from=2026-11-01&to=2026-11-30", ("FR3",)),
+  ("    &by=day,country", ("FR3", "owner")),
+  ("200 OK", ("FR3",)),
+  ('{"rows": [{"day": "2026-11-02",', ("FR3", "owner")),
+  ('   "country": "DE", "clicks": 1840}]}', ("FR3",))], [
+ "C: The contract.", P,
+ "C: A GET on the link's stats, synchronous, because the numbers already exist.", P,
+ "C: A date range, because FR3 counts by day.", P,
+ "C: And the grouping, by day and by country: what the owner's dashboard draws.", P,
+ "C: Two hundred.", P,
+ "C: Rows, one per day,", P,
+ "C: and country, with a count. Nothing per click: no requirement needs individual clicks, and they'd be the largest thing we store."], label="HTTP")
 
-S(plain("Theory · 5 of 6 · the pick, and what it gives up", "D, with B as the simpler equal", cards(
-  ("grn", "Why D", "No retry loop, ever; six-character codes possible for a premium tier; creation stays fast when the store is slow; coordination once per thousand links."),
-  ("red", "What it gives up", "An allocator service to run, and a permutation key to manage. B needs neither: the constraint does all the work.")) +
-  line("Choose B if creates stay under a few thousand a second and seven characters are always fine.", "a")), [
- P, "C: Why D. Generated codes never meet the constraint as a conflict, so there is no retry loop; the store's slowness never multiplies; and coordination happens once per thousand links.", P,
- "C: What it gives up: an allocator to run and a key to manage. B needs neither.", P,
- "C: So I'd say this in the room: if creates stay under a few thousand a second and seven characters are always fine, B is simpler and I'd pick it. At this scale, either is defensible. The reasoning is what is graded."], cls="theory")
+# ── FR4 · withdraw ──
+stage("3.1 · journey for FR4", "Trust and safety blocks a phishing link", "j-withdraw", [
+ "C: FR4: a takedown. Trust and safety has a report: k-7-P-q-2-m-Z is phishing.", P,
+ "C: They post a takedown with the code and a reason.", P,
+ "C: The create service, which owns writes to links, sets the status to blocked.", P,
+ "C: And deletes the shared cache's copy.", P,
+ "C: It answers two hundred.", P,
+ "C: The next browser to click", P,
+ "C: gets four-ten Gone, with a warning page. In version one that's true at once, because there's only one copy outside the store. Challenge four adds the copies."],
+ cap="Journey FR4 in V1: status in the store, one cached copy deleted, 410 from then on")
 
-S(plain("Theory · 6 of 6 · the failure catalogue", "What will go wrong", table(["#", "Failure", "Becomes"], [
-  ["F1", "Two servers, one code; a custom-alias race", "<b>Challenge 1</b>"],
-  ["F2", "Codes walked in order", "<b>Challenge 2</b>"],
-  ["F3", "One viral code; a cold cache after a restart", "<b>Challenge 3</b>"],
-  ["F4", "A layer answering that we cannot see or recall: 301, the edge", "<b>Challenge 4</b>"],
-  ["F5", "A phishing link still live after five minutes", "<b>Challenge 5</b>"],
-  ["F6", "Counting on the hot path; billed clicks", "<b>Challenge 6</b>"],
-  ["F7", "A region, or the store's primary, lost", "<b>Challenge 7</b>"],
-  ["F8", "Nobody notices a broken redirect", "<b>Challenge 8</b>"],
-  ["F9", "A creator floods the bulk API", "rate limit per key, on the API slide"]])), [
- "C: The failure catalogue, which becomes the challenge list.", P, "C: Two servers handing out one code.", P, "C: Codes walked in order.", P,
- "C: One viral code, and a cold cache.", P, "C: A layer we cannot see or recall.", P, "C: A phishing link still live.", P,
- "C: Counting on the hot path.", P, "C: A region lost.", P, "C: And nobody noticing.", P,
- "C: The ninth, a creator flooding the bulk A-P-I, is a rate limit per key. I'll put it on the A-P-I slide rather than spend a challenge on it."], cls="theory")
+api_build("3.1 · API for FR4", "Withdraw: an owner's delete and a takedown", "withdraw", [
+  ("DELETE /v1/links/aZ3kQ9x", ("FR4",)),
+  ("POST /v1/takedowns", ("FR4",)),
+  ('{"code": "k7Pq2mZ", "reason": "phishing"}', ("FR4",)),
+  ("200 OK", ("FR4",))], [
+ "C: Two calls, because two kinds of people withdraw.", P,
+ "C: An owner deletes their own link.", P,
+ "C: Trust and safety posts a takedown, for anyone's link.", P,
+ "C: With the code and a reason: the reason is what an appeal reads.", P,
+ "C: And a two hundred. In version one the takedown is complete when it returns. Hold on to that; challenge four changes it."], label="HTTP")
 
-S(plain("Theory · what each mechanism serves", "Every mechanism names its property", table(["Mechanism", "Serves", "Where it returns"], [
-  ["M1 Counter ranges", "S1, L1", "challenges 1 and 7"],
-  ["M2 Keyed permutation", "non-enumerability", "challenge 2"],
-  ["M3 Constraint as authority", "<b>S1</b>", "challenge 1"],
-  ["M4 Layered cache, single flight", "<b>L2</b>", "challenges 3 and 4"],
-  ["M5 Asynchronous click log", "L2, L3", "challenge 6"],
-  ["M6 Status, invalidation, lifetimes", "<b>S2</b>", "challenges 4 and 5"]]) +
-  grade("A mechanism with no stated property is decoration. Say which one each fix serves.")), [
- "C: The vocabulary in one table.", P, "C: Ranges: S-one and L-one, back in challenges one and seven.", P, "C: The permutation: enumeration, challenge two.", P,
- "C: The constraint: S-one, challenge one.", P, "C: The layered cache: L-two, challenges three and four.", P, "C: The click log: L-two and L-three, challenge six.", P,
- "C: And status, invalidation and lifetimes: S-two, challenges four and five.", P,
- "N: Good theory has a consequence for the design. Every mechanism here names the property it serves and where it comes back."], cls="theory")
+S(plain("3.1 · every interface", "Five contracts, each tagged with what needs it", table(["Interface", "Serves", "The deciding field or choice"], [
+  ["<code>POST /v1/links</code>", "FR1", "<code>Idempotency-Key</code>; the store decides: 201 or 409"],
+  ["<code>GET /{code}</code>", "FR2", "302 + Location; 404 or 410"],
+  ["<code>GET /v1/links/{code}/stats</code>", "FR3", "by day and country"],
+  ["<code>DELETE /v1/links/{code}</code>", "FR4", "the owner's own link"],
+  ["<code>POST /v1/takedowns</code>", "FR4", "any link, with a reason"]], "bt sm")), [
+ "C: Every interface on one slide.", P,
+ "C: Create, idempotent, where the store says two-oh-one or four-oh-nine.", P,
+ "C: The redirect: three-oh-two and a Location, or four-oh-four, or four-ten.", P,
+ "C: Stats, by day and country.", P,
+ "C: An owner's delete.", P,
+ "C: And a takedown, for any link, with a reason. Five contracts, and every field on them has a requirement behind it."])
+
+# ═════════ 3.2 · entities and names ═════════
+subchapter("3.2", "Entities and names", ["N: Three point two: which things the journeys talk about, how they relate, and why each is called what it is."])
+
+stage("3.2 · conceptual model", "Four things, and one name that must be unique", "erd-concept", [
+ "C: The things the journeys talked about, identity only.", P,
+ "C: An owner, identified by an owner I-D.", P,
+ "C: A link, identified by its code. The long URL is just an attribute.", P,
+ "C: An owner creates many links; every link has exactly one owner.", P,
+ "C: A click, which only exists as a click on a link.", P,
+ "C: A link receives many clicks.", P,
+ "C: A takedown, which only exists for a link.", P,
+ "C: And a link is withdrawn by at most one takedown.", P,
+ "C: The cardinality that is the protected property is the one in the note: a code names exactly one link. One URL can have many links, and that's exactly why a hash of the URL can't be the key."],
+ cap="Conceptual model (Chen): OWNER creates LINKs; a LINK receives CLICKs and is withdrawn by at most one TAKEDOWN")
+
+S(plain("3.2 · naming and boundaries", "One link, four places it lives", table(["Name", "What it is", "Store", "Truth?"], [
+  ["<b>link</b>", "code → URL, owner, dates, status", "PostgreSQL, sharded by code", "<b>yes</b>"],
+  ["<b>link_by_owner</b>", "the owner's list, newest first", "PostgreSQL, sharded by owner", "an index"],
+  ["<b>daily_count</b>", "clicks per link, day, country", "PostgreSQL in V1", "derived"],
+  ["<b>cached_link</b>", "a copy of code → URL, status", "Redis, 1 h", "a copy"]], "bt sm") +
+  line("The redirect only ever asks by <code>code</code>; every other way in is a second table, owned by someone else.", "a")), [
+ "C: The names, and why each is its own thing.", P,
+ "C: Link is the truth: code to URL, with the owner, the dates and the status. Sharded by code, because the code is the only key the redirect ever uses.", P,
+ "C: Link by owner: the owner's dashboard lists their links newest first. In a store sharded by code, that question would touch all sixteen shards, so it gets its own table, keyed by owner. It's an index we maintain, not a second truth.", P,
+ "C: Daily count: derived from clicks, so it can be rebuilt. In version one it lives in the same store. Challenge three moves it.", P,
+ "C: And the cached link: a copy with a lifetime. Copies are what make the redirect fast, and what a takedown has to chase.", P,
+ "V: The redirect only ever asks by code. Every other way in is a second table, owned by someone else."])
+
+# ═════════ 3.3 · the physical model, column group by column group ═════════
+subchapter("3.3", "The physical model", ["N: Three point three: the same physical model, built a few columns at a time. Each column appears with the reason it exists, and not before."])
+
+stage("3.3 · physical · link and idempotency", "The redirect's row, and the create's memory", "erd-3a", [
+ "C: The first step.", P,
+ "C: The link table, with the code as primary key: char seven. The key is the uniqueness authority.", P,
+ "C: The URL: what the redirect returns.", P,
+ "C: The owner and the creation time: FR1's who and when, and what the owner's list will sort by.", P,
+ "C: The expiry: FR2 answers four-ten after it.", P,
+ "C: And an idempotency table: the key the client sent, the owner, and the code it got. Written in the same transaction as the link, so a retry after a timeout finds the code instead of making a second link."],
+ cap="Physical model, step 1: link (the PK decides) and idempotency (same transaction)")
+
+stage("3.3 · physical · status, the owner's list, counts, the copy", "What FR3 and FR4 need, and V1's cache", "erd-3b", [
+ "C: The second step, for FR3 and FR4.", P,
+ "C: A status on the link: active, deleted or blocked. FR4 is a status change, never a delete of the row, so the audit and an appeal still have it.", P,
+ "C: Link by owner, keyed by owner and time: the dashboard's list.", P,
+ "C: Daily count, keyed by code, day and country: FR3 in version one.", P,
+ "C: And the cached copy in Redis: key link colon code, the URL and status, for an hour, plus or minus ten percent so a batch of links doesn't expire in the same second."],
+ cap="Physical model, step 2: status, link_by_owner, daily_count, and the cached copy")
+
+S(plain("3.3 · a create, as SQL", "One statement decides; one transaction remembers",
+  code("BEGIN;\nINSERT INTO link (code, url, owner_id,\n                  created_at, expires_at)\nVALUES ('aZ3kQ9x', 'https://…/spring-sale',\n        4411, now(), '2027-06-01')\nON CONFLICT (code) DO NOTHING\nRETURNING code;            -- no row: taken\nINSERT INTO idempotency (key, owner_id, code)\nVALUES ('7f3a-91c2', 4411, 'aZ3kQ9x');\nCOMMIT;", "sql", hl=(6, 7, 8))), [
+ "C: The create, as SQL, the key lines marked.",
+ "C: Line six: on conflict on the code, do nothing. Line seven: returning the code. If no row comes back, someone else holds it: draw again, or four-oh-nine for an alias. Two concurrent inserts of spring sale can't both succeed; the index decides, inside the database, at commit.",
+ "C: Line eight: the idempotency row, in the same transaction. Either both exist or neither does, so a retry either finds its code or creates it once."])
+
+stage("3.3 · the life of one link", "What a link can be, from the FRs alone", "state-link", [
+ "C: The lifecycle, with only what the requirements need.", P,
+ "C: A link is active, and redirects.", P,
+ "C: It can expire:", P,
+ "C: when its expiry passes, it answers four-ten.", P,
+ "C: It can be deleted:", P,
+ "C: by its owner, and then it's a four-oh-four.", P,
+ "C: Or it can be blocked:", P,
+ "C: by trust and safety, a four-ten with a warning page.",
+ "N: Notice what is not here: no in-process cache, no edge, no click log, no allocator. Each of those answers a problem we haven't met yet. They arrive in the challenge that needs them."],
+ cap="A link's lifecycle as the requirements define it: active, then expired, deleted or blocked")

@@ -70,84 +70,78 @@
   "estimates": [
     [
       "200 M/s",
-      "10,000 instances × 20,000 checks/s",
-      "no call per check: evaluate in process"
+      "10,000 instances × 20,000 checks/s; remote call 0.5–1 ms",
+      "evaluate in process: ~1 µs, 2 % of a core"
     ],
     [
-      "2 % of a core",
-      "20,000/s × ~1 µs per instance",
-      "cheap if the ruleset is immutable, lock-free"
+      "100 MB/s · 30 s",
+      "10,000 × 300 KB ÷ 30 s; real change 4 GB/day",
+      "push versioned deltas; poll only as fallback"
     ],
     [
-      "300 KB",
-      "~300 flags per service × ~1 KB (5 MB in all)",
-      "ship a ruleset per service"
+      "5–8 s · 3 GB",
+      "ETag poll: 5 s + jitter + retry; 10,000 × 300 KB per change",
+      "a poll can't carry a kill (runner-up R1)"
     ],
     [
-      "600 MB/s",
-      "full poll every 5 s: 10,000 × 300 KB ÷ 5 s",
-      "polling fast enough for a kill is waste"
+      "10,000 streams",
+      "3,300 per region; a watch each loads the consensus store",
+      "a relay tier; resume by version (R2)"
     ],
     [
-      "4 GB/day",
-      "pushed delta: ~1 KB × 10,000 × 400 changes",
-      "13,000× less; a kill in ~2 s"
+      "0.2 % collisions",
+      "0.33 changes/s × 5 ms row lock",
+      "one counter row per env: gapless, in order"
     ],
     [
       "50,000/s",
-      "phones: 10 % of 30 M in one minute after a push",
-      "one cacheable object per app version, at the edge"
+      "phones: 10 % of 30 M in one minute; 18 KB each",
+      "one cached object per app and schema"
     ],
     [
-      "10,000 / bucket",
-      "100 M users ÷ 10,000 buckets",
-      "0.01 % steps; a stable hash"
+      "2 s of 5 s",
+      "0.5 commit + 1.0 fan-out + 0.5 apply; 3 s spare",
+      "jitter ≤ 2 s; relays rolled one at a time"
     ]
   ],
   "api": [
     [
       "flag(key, user, default)",
-      "the variant, in process, ~1 µs",
+      "the variant, in process, ~1 µs; never blocks",
       "FR1"
     ],
     [
       "GET /v1/stream?env=&service=",
-      "Last-Event-ID: 812 → SSE events id 813…, versioned patches",
+      "Last-Event-ID: 812 → events id 813…: patch, skip, batch, resync_snapshot",
       "FR2"
     ],
     [
       "PUT /v1/flags/{key}/envs/{env}",
-      "If-Match version; rules, rollout plan, reason → 202, a proposal",
+      "If-Match; rules, plan, reason → 202, a proposal",
       "FR3"
     ],
     [
       "POST /v1/flags/{key}/kill",
-      "env, reason, incident → 200, the new version, already live",
+      "env, incident → 200, the new version, live",
       "FR3"
     ],
     [
       "GET /v1/snapshots/{env}/{service}/latest",
-      "a signed ruleset and its version",
+      "a signed ruleset; ETag = env_version",
       "FR2"
     ],
     [
-      "GET /v1/explain?flag=&user=",
-      "the variant and the rule that chose it",
+      "GET /v1/explain?flag=&user=&at=",
+      "variant, rule, bucket, version, who and why",
       "FR4"
     ]
   ],
   "view": "recap",
-  "v1": "Product services call an in-process SDK that polls the flag service every 30 s; flags live in PostgreSQL.",
+  "v1": "Product services call an in-process SDK (stable hash: salt + key mod 10,000) that polls the flag service every 30 s; flags live in PostgreSQL.",
   "challenges": [
     [
-      "new checkout, refresh, old checkout",
-      "a random draw per request flips users",
-      "<b>deterministic bucketing</b>: hash(salt + user) mod 10,000; a ramp only adds buckets",
-      "V1"
-    ],
-    [
       "turn it off, now",
-      "a 30 s poll: six times the kill budget",
+      "a 30 s poll is 6× the kill budget; ETag poll 5–8 s; etcd watch = blast radius",
       "<b>versioned delta stream</b> via a relay tier; apply n after n − 1",
       "V2"
     ],
@@ -183,20 +177,43 @@
     "contracts": [
       [
         "Evaluation (FR1): in process, deterministic",
-        "variant = flag(\"new-checkout\", user, default=false)\nbucket  = hash(flag.salt + user.key) mod 10,000\non if bucket < rule.rollout_bp   # 10 % = 1,000"
+        "variant = flag(\"new-checkout\", user, default=false)\nbucket  = hash(flag.salt + user.key) **mod 10,000**\non if bucket < rule.rollout_bp   # 10 % = 1,000"
       ],
       [
         "Delivery (FR2): a versioned delta stream",
-        "GET /v1/stream?env=prod&service=checkout\nLast-Event-ID: 812\n→ id: 813  event: patch\n  data: {\"flag\": \"new-checkout\", \"v\": 15, \"state\": \"killed\"}\napply 813 only after 812; on a gap, reconnect and resume"
+        "GET /v1/stream?env=prod&service=checkout\nLast-Event-ID: 812\n→ id: 813  event: patch\n  data: {\"flag\": \"new-checkout\", \"v\": 15, \"state\": \"killed\"}\n**apply 813 only after 812**; on a gap, reconnect and resume"
       ],
       [
         "Change and kill (FR3)",
-        "PUT  /v1/flags/{key}/envs/{env}  If-Match: v14 → 202, a proposal\nPOST /v1/flags/{key}/kill  {env, reason, incident}\n  → 200, the new version, already live"
+        "PUT  /v1/flags/{key}/envs/{env}  If-Match: v14 → **202, a proposal**\nPOST /v1/flags/{key}/kill  {env, reason, incident}\n  → **200, the new version, already live**"
       ],
       [
         "Start-up, never blocked (static stability)",
-        "stream (≤ 200 ms) → signed snapshot → last-known-good file\n  → compiled defaults; serve, keep trying in the background"
+        "stream (≤ 200 ms) → signed snapshot → last-known-good file\n  → compiled defaults; **serve**, keep trying in the background"
       ]
+    ],
+    "ops": {
+      "sli": "<b>version skew</b> per zone, read at the SDK (stuck at 790 while senders are green) · <b>defaults served</b> rate",
+      "cost": "polling 300 KB every 30 s is 100 MB/s at 10,000 instances; levers: versioned deltas, relays, one CDN object per app version",
+      "rollout": "1 → 10 → 50 → 100 %, one region first; the guard compares variant SLOs and reverts; kill bypasses with an incident ID",
+      "org": "SDKs per language · delivery (relays, snapshots, CDN) · change workflow and audit; contract: the versioned ruleset"
+    }
+  },
+  "ask": [
+    "A network call per check, or in process? (in process)",
+    "How fast must a kill land? (99 % of servers ≤ 5 s)",
+    "Servers only, or phones too? (phones: minutes)"
+  ],
+  "traps": [
+    "A network call per flag check: evaluate in process",
+    "Start-up waits for the flag service: snapshot, disk, defaults"
+  ],
+  "crux": {
+    "estimates": [
+      3
+    ],
+    "challenges": [
+      1
     ]
   }
 }

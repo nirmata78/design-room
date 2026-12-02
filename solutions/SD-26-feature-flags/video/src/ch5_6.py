@@ -15,11 +15,11 @@ zoom("Alternate path", "A config repo, a bucket, and a polling SDK", "alt", stri
  "C: What it gives up, precisely: a kill takes a pipeline run plus thirty seconds, not five. No staged rollout and no guard. Nothing for phones. And a PM needs a pull request."], cap="The alternate: flags as YAML, a bucket, and a polling SDK")
 
 key("Alternate · the crossover", [
- "<b>The cost of polling</b>: 300 KB every 30 s is <code>10 MB/s</code> at 1,000 instances, <code>100 MB/s</code> at 10,000",
+ "<b>The cost of polling</b> (estimate 2): 300 KB every 30 s is <code>10 MB/s</code> at 1,000 instances, <code>100 MB/s</code> at 10,000",
  "<b>Repo and bucket are enough</b> below ~1,000 instances, a few dozen changes a week",
  "<b>Only with</b> no phones, and a kill that may take a minute"], [
  "[+]",
- "C: Where is the line? Polling a three-hundred-kilobyte ruleset every thirty seconds is ten megabytes a second at a thousand instances, and a hundred at ten thousand. And thirty seconds is fine until a kill has to beat it.",
+ "C: Where is the line? Estimate two again. Polling a three-hundred-kilobyte ruleset every thirty seconds is ten megabytes a second at a thousand instances, and a hundred at ten thousand. And thirty seconds is fine until a kill has to beat it.",
  "[+]",
  "V: Below about a thousand instances, with a few dozen changes a week,", "[+]",
  "V: no phones, and a kill that may take a minute, I'd ship the repo and the bucket, and say out loud the number where I'd switch.", "[pause: 0.8]"], heading="When the simpler design wins")
@@ -37,6 +37,10 @@ stage("Recap · the final container view", "Where each mechanism ended up", "rec
  "C: The flag service rolls every change out in steps, guarded.", P,
  "C: The edge cache serves one client ruleset per app and version.", P,
  "C: And monitoring gives the guard its SLOs, per variant."], vtag="V5", cap="The final design with its mechanisms")
+
+stage("Recap · the whole data model", "Every table, and the challenge that added it", "erd-physical", [
+ "C: The whole physical model, once. Chapter three built the flag, its immutable versions, the change log with its counter row, and the ruleset in memory. Challenge two added the signed snapshot and where a ruleset came from. Challenge three, the client ruleset and which flags may go into one. Challenge four, risk, approval and the rollout steps. Challenge five, the expiry date. Three tables are written by people; everything else is derived from them."],
+ cap="The physical model, whole: three durable tables, a counter row, and the derived copies")
 
 stage("Recap · inside the SDK", "Where every flag is evaluated", "recap-sdk", [
  "C: One level down, inside the SDK, where every flag is evaluated. The same components, each with what it ended up doing.", P,

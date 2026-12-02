@@ -1,1 +1,25 @@
-[["n:vis"], ["n:sys", "e:0"], ["n:own", "e:1"], ["n:ts", "e:2"], ["n:cls", "e:3"]]
+[
+  [
+    "e:user"
+  ],
+  [
+    "e:sh",
+    "l:user-sh"
+  ],
+  [
+    "e:dest",
+    "l:user-dest"
+  ],
+  [
+    "e:owner",
+    "l:owner-sh"
+  ],
+  [
+    "e:clsf",
+    "l:sh-clsf"
+  ],
+  [
+    "e:wh",
+    "l:sh-wh"
+  ]
+]

@@ -1,0 +1,129 @@
+{
+  "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+  "thesis": "Driver positions: fast, lossy memory. Who gets which driver: one exact, fenced write per city.",
+  "kpis": [
+    [
+      "30 M",
+      "trips a day"
+    ],
+    [
+      "1.25 M/s",
+      "location writes"
+    ],
+    [
+      "≤ 5 s",
+      "request to offer, p95"
+    ],
+    [
+      "99.95 %",
+      "matching per city"
+    ],
+    [
+      "0",
+      "drivers on two trips"
+    ]
+  ],
+  "api": [
+    [
+      "POST",
+      "/v1/rides",
+      "Idempotency-Key · 202 ride_id, matching"
+    ],
+    [
+      "RPC",
+      "StreamDriver ↑ every 4 s",
+      "driver_id, lat, lng, seq → overwrites the shard"
+    ],
+    [
+      "GET",
+      "/v1/rides/{id}/events",
+      "SSE: matched, then the car every 4 s"
+    ]
+  ],
+  "math": [
+    [
+      "1.25 M writes/s",
+      "5 M drivers ÷ 4 s",
+      "positions in RAM, overwrite-only"
+    ],
+    [
+      "~15 pairs/cell/tick",
+      "74 requests vs 180 drivers per 2 s",
+      "one writer per city; an atomic claim"
+    ],
+    [
+      "2 s window",
+      "5 s − 0.5 push − 0.7 lookup/claim",
+      "a 2-s batch keeps time for a retry"
+    ]
+  ],
+  "data": [
+    [
+      "trips",
+      "PostgreSQL",
+      "fenced conditional UPDATE: one active trip per driver",
+      true
+    ],
+    [
+      "live positions",
+      "Location index",
+      "H3 cells, overwrite-only, 12 s expiry",
+      false
+    ],
+    [
+      "breadcrumbs",
+      "Kafka",
+      "1 s batches by city, never read by matching",
+      false
+    ]
+  ],
+  "tradeoffs": [
+    [
+      "One matcher per city, fenced claim",
+      "any server claims any driver",
+      "two riders, one driver"
+    ],
+    [
+      "Soft state for positions",
+      "durable writes for every fix",
+      "1.25 M writes/s"
+    ]
+  ],
+  "guardrail": [
+    "Silent-failure SLI",
+    "probe trips and per-pod conservation catch “no drivers” next to idle ones"
+  ],
+  "paths": {
+    "write": {
+      "label": "Location: fix every 4 s → cell → log",
+      "legs": [
+        "driver->gw",
+        "gw->geo",
+        "gw->log",
+        "log->life"
+      ]
+    },
+    "read": {
+      "label": "Ride: request → nearby → claim → offer",
+      "legs": [
+        "rider->api",
+        "api->match",
+        "match->geo",
+        "match->trips",
+        "match->gw",
+        "gw->driver"
+      ]
+    }
+  },
+  "crux": {
+    "label": "Crux: one exact claim per driver",
+    "elements": [
+      "match",
+      "trips"
+    ],
+    "edges": [
+      "match-trips"
+    ],
+    "math": 2
+  }
+}

@@ -32,6 +32,18 @@
         "reader  feed      .          .      ranker"
       ]
     },
+    "board": {
+      "slot": "stage",
+      "box": [
+        236,
+        172
+      ],
+      "grid": [
+        "author  post    postsdb    events   .     ",
+        "  .     pcache  timelines  fanout   graph ",
+        "reader  feed    acache     .      ranker"
+      ]
+    },
     "alt": {
       "slot": "stage",
       "box": [
@@ -82,11 +94,11 @@
       "slot": "stage",
       "box": [
         236,
-        156
+        172
       ],
       "grid": [
-        "reader     merge  filt   .      graph  ",
-        "timelines  page   rcli   probe  ranker ",
+        "reader     merge  filt   probe  graph  ",
+        "timelines  page   rcli   .      ranker ",
         "pcache     hydr   reb    .      postsdb"
       ],
       "steps": [
@@ -165,6 +177,60 @@
       "breaks": [
         "postsdb",
         "feed"
+      ]
+    },
+    "ru-push": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "pcache"
+      ],
+      "steps": [
+        [
+          "author",
+          "post",
+          "postsdb",
+          "reader",
+          "feed",
+          "graph",
+          "ranker"
+        ],
+        "events",
+        "fanout",
+        "timelines"
+      ],
+      "runner_up": [
+        "events",
+        "fanout",
+        "timelines"
+      ]
+    },
+    "ru-pull": {
+      "from": "board",
+      "slot": "stage",
+      "hide": [
+        "events",
+        "fanout",
+        "timelines",
+        "pcache",
+        "post->acache",
+        "feed->postsdb"
+      ],
+      "steps": [
+        [
+          "author",
+          "post",
+          "postsdb",
+          "reader",
+          "feed",
+          "graph",
+          "ranker"
+        ],
+        "acache"
+      ],
+      "runner_up": [
+        "feed",
+        "acache"
       ]
     },
     "v2": {

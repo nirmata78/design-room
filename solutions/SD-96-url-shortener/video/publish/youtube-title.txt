@@ -1,0 +1,6 @@
+URL Shortener System Design: Staff-Level Reference (Hot Keys, 301 vs 302, Takedowns)
+
+A/B alternatives:
+Design a URL Shortener: One Link at 40,000 Clicks a Second (Staff System Design)
+System Design Interview: URL Shortener for 10 Billion Clicks a Month
+The Redirect Is the Product: URL Shortener System Design (Staff L6/L7)

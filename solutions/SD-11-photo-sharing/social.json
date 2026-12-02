@@ -1,0 +1,130 @@
+{
+  "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+  "thesis": "Bytes go phone → object store → CDN, never through our servers; services only sign, record, decide.",
+  "kpis": [
+    [
+      "100 M",
+      "photos a day"
+    ],
+    [
+      "3,500/s",
+      "uploads at peak"
+    ],
+    [
+      "≤ 200 ms",
+      "first byte, p99"
+    ],
+    [
+      "11 nines",
+      "durability of an original"
+    ],
+    [
+      "10 ×",
+      "New Year's Eve peak"
+    ]
+  ],
+  "api": [
+    [
+      "POST",
+      "/v1/uploads",
+      "Idempotency-Key · 201 session + signed resumable URL"
+    ],
+    [
+      "POST",
+      "/v1/uploads/{id}:finalize",
+      "201 photo_id, processing · retry → 200"
+    ],
+    [
+      "GET",
+      "img…/p/{id}/{token}/{size}.webp",
+      "via CDN · immutable · Surrogate-Key photo-{id}"
+    ]
+  ],
+  "math": [
+    [
+      "10 GB/s",
+      "3,500/s × 3 MB",
+      "no server of ours in the byte path"
+    ],
+    [
+      "300 PB/day",
+      "100 B views × 3 MB original",
+      "never serve the original: sizes per screen"
+    ],
+    [
+      "$12.8 M/month",
+      "640 PB × $20/TB by year 5",
+      "originals cold at 30 days → ~$4.1 M"
+    ]
+  ],
+  "data": [
+    [
+      "originals + sizes",
+      "Object store",
+      "bytes only; cold at 30 days",
+      true
+    ],
+    [
+      "photos",
+      "PostgreSQL",
+      "rows by owner; ID carries the shard",
+      false
+    ],
+    [
+      "media events",
+      "Kafka",
+      "two lanes; sizes published when ready",
+      false
+    ]
+  ],
+  "tradeoffs": [
+    [
+      "Signed direct upload to the store",
+      "upload through the API",
+      "10 GB/s of bytes"
+    ],
+    [
+      "Resize on miss at an origin",
+      "every size up front",
+      "4 h behind on New Year's Eve"
+    ]
+  ],
+  "guardrail": [
+    "Silent-failure SLI",
+    "device beacons for grey squares, plus canary uploads end to end"
+  ],
+  "paths": {
+    "write": {
+      "label": "Upload: sign → bytes → finalize → sizes",
+      "legs": [
+        "up->api",
+        "up->blob",
+        "api->meta",
+        "api->queue",
+        "queue->proc",
+        "proc->blob"
+      ]
+    },
+    "read": {
+      "label": "View: list → CDN → origin → store",
+      "legs": [
+        "viewer->api",
+        "viewer->cdn",
+        "cdn->origin",
+        "origin->blob"
+      ]
+    }
+  },
+  "crux": {
+    "label": "Crux: bytes never touch our servers",
+    "elements": [
+      "blob",
+      "cdn"
+    ],
+    "edges": [
+      "up-blob",
+      "origin-blob"
+    ],
+    "math": 1
+  }
+}

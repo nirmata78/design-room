@@ -1,6 +1,6 @@
 # Theory — the building blocks under every round
 
-Ten short chapters covering what system-design interviews actually test. They are written for the
+Thirteen short chapters covering what system-design interviews actually test. They are written for the
 moment an interviewer asks *"why?"* or *"what is that?"* — **mechanisms, trade-offs and the numbers
 that change decisions**, not product tours. The [reference solutions](../solutions/README.md) link
 into these pages instead of re-teaching.
@@ -17,15 +17,20 @@ into these pages instead of re-teaching.
 | 8 | [Reliability & operations](08-reliability-and-operations.md) | SLIs/SLOs, overload control, blast radius, observability, cost |
 | 9 | [Real-time & connections](09-real-time-and-connections.md) | WebSockets vs push, the connection tier, reconnect storms, cursor sync |
 | 10 | [Geospatial indexing](10-geospatial-indexing.md) | geohash vs S2 vs H3, hexagon cells and resolutions, k-rings, the in-memory location index |
+| 11 | [Feeds and fan-out](11-feeds-and-fan-out.md) | push vs pull, the derived hybrid line, timelines as sorted sets of IDs, hydration, cursors |
+| 12 | [Feature flags and config delivery](12-feature-flags-and-config-delivery.md) | local evaluation, sticky hash bucketing, versioned delta streams, static stability, guarded rollouts |
+| 13 | [Short codes and redirects](13-short-codes-and-redirects.md) | base-62 code space, the key as the authority, counter ranges and keyed shuffles, 301 vs 302, hot keys, takedowns through every copy |
 
 ## Concept → where it is decisive
 
 | Concept | Chapter | Decisive in |
 |---|---|---|
-| Fan-out on write vs read | 5, 6 | [SD-08 News feed](../solutions/SD-08-news-feed.md) |
+| Fan-out on write vs read, the hybrid line, timelines as sorted sets | 11, 5, 6 | [SD-08 News feed](../solutions/SD-08-news-feed/SD-08_News_Feed_Reference_Design.md) |
+| Flags evaluated in process, delivered as versioned deltas, a kill faster than any cache | 12, 9, 8 | [SD-26 Feature flags](../solutions/SD-26-feature-flags/SD-26_Feature_Flags_Reference_Design.md) |
 | Store-before-deliver, cursors, sequence numbers | 6, 9 | [SD-09 Chat](../solutions/SD-09-chat-messaging.md) |
 | Quorums, consensus, PACELC, conflict resolution | 4 | [SD-15 Distributed KV store](../solutions/SD-15-distributed-kv-store.md) |
 | Token bucket, local vs shared state, fail-open | 8 | [SD-25 Rate limiter](../solutions/SD-25-rate-limiter/SD-25_Rate_Limiter_Reference_Design.md) |
+| Code space, the PK as authority, keyed shuffles, 301 vs 302, takedown budgets | 13, 5 | [SD-96 URL shortener](../solutions/SD-96-url-shortener/SD-96_URL_Shortener_Reference_Design.md) |
 | Static stability, versioned config push, kill switches | 8 | [SD-26 Feature flags](../solutions/SD-26-feature-flags/SD-26_Feature_Flags_Reference_Design.md) |
 | Idempotency keys, sagas, double entry, reconciliation | 7 | [SD-44 Payments & ledger](../solutions/SD-44-payments-ledger.md) |
 | H3 cells, k-rings, hot-cell splits, fenced claims | 10, 4 | [SD-39 Ride matching](../solutions/SD-39-ride-matching/SD-39_Ride_Matching_Reference_Design.md) |

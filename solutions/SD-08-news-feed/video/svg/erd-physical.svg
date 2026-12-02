@@ -1,109 +1,63 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 710" width="1620" height="710">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 700" width="1600" height="700">
 <rect width="100%" height="100%" fill="#ffffff"/>
-<g data-k="t:ox"><rect x="30" y="28" width="480" height="330" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
-<path d="M30,36 a8,8 0 0 1 8,-8 h464 a8,8 0 0 1 8,8 v47 h-480 z" fill="#4285f4"/>
-<text x="44" y="65.4" font-family="'Roboto Mono', monospace" font-size="27.3" font-weight="700" fill="#fff">outbox  (same PG shard)</text>
-<rect x="44" y="92.2" width="49.4" height="27.6" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="68.7" y="113.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#C5221F">PK</text>
-<text x="102.4" y="114.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124" font-weight="700">event_id</text>
-<text x="496" y="114.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">bigint</text>
-<rect x="31" y="129" width="478" height="46" fill="#f8f9fa"/>
-<rect x="44" y="138.2" width="49.4" height="27.6" rx="3" fill="#e8f0fe" stroke="#4285f4" stroke-width="0.8"/>
-<text x="68.7" y="159.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#1967D2">FK</text>
-<text x="102.4" y="160.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">post_id</text>
-<text x="496" y="160.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">bigint</text>
-<rect x="44" y="184.2" width="49.4" height="27.6" rx="3" fill="#fef7e0" stroke="#b06000" stroke-width="0.8"/>
-<text x="68.7" y="205.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#b06000">IX</text>
-<text x="102.4" y="206.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">author_id</text>
-<text x="496" y="206.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">bigint</text>
-<rect x="31" y="221" width="478" height="46" fill="#f8f9fa"/>
-<text x="102.4" y="252.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">event_type</text>
-<text x="496" y="252.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">text</text>
-<text x="102.4" y="298.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">created_at</text>
-<text x="496" y="298.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">ts</text>
-<text x="44" y="340.3" font-family="Inter, Roboto, sans-serif" font-size="22.4" font-style="italic" fill="#5f6368">committed in same SQL txn as post</text></g>
-<g data-k="t:po"><rect x="560" y="28" width="500" height="330" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
-<path d="M560,36 a8,8 0 0 1 8,-8 h484 a8,8 0 0 1 8,8 v47 h-500 z" fill="#ea4335"/>
-<text x="574" y="65.4" font-family="'Roboto Mono', monospace" font-size="27.3" font-weight="700" fill="#fff">post  (sharded PostgreSQL)</text>
-<rect x="574" y="92.2" width="49.4" height="27.6" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="598.7" y="113.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#C5221F">PK</text>
-<text x="632.4" y="114.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124" font-weight="700">post_id</text>
-<text x="1046" y="114.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">bigint</text>
-<rect x="561" y="129" width="498" height="46" fill="#f8f9fa"/>
-<rect x="574" y="138.2" width="49.4" height="27.6" rx="3" fill="#fef7e0" stroke="#b06000" stroke-width="0.8"/>
-<text x="598.7" y="159.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#b06000">IX</text>
-<text x="632.4" y="160.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">author_id</text>
-<text x="1046" y="160.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">bigint</text>
-<rect x="574" y="184.2" width="49.4" height="27.6" rx="3" fill="#f8f9fa" stroke="#5f6368" stroke-width="0.8"/>
-<text x="598.7" y="205.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#5f6368">UQ</text>
-<text x="632.4" y="206.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">client_key</text>
-<text x="1046" y="206.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">uuid</text>
-<rect x="561" y="221" width="498" height="46" fill="#f8f9fa"/>
-<text x="632.4" y="252.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">audience</text>
-<text x="1046" y="252.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">text</text>
-<text x="632.4" y="298.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">status</text>
-<text x="1046" y="298.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">text</text>
-<text x="574" y="340.3" font-family="Inter, Roboto, sans-serif" font-size="22.4" font-style="italic" fill="#5f6368">truth; 64-bit ID embeds ms + shard</text></g>
-<g data-k="t:ai"><rect x="1110" y="28" width="480" height="284" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
-<path d="M1110,36 a8,8 0 0 1 8,-8 h464 a8,8 0 0 1 8,8 v47 h-480 z" fill="#4285f4"/>
-<text x="1124" y="65.4" font-family="'Roboto Mono', monospace" font-size="27.3" font-weight="700" fill="#fff">author_index  (Cassandra)</text>
-<rect x="1124" y="92.2" width="49.4" height="27.6" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="1148.7" y="113.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#C5221F">PK</text>
-<text x="1182.4" y="114.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124" font-weight="700">author_id</text>
-<text x="1576" y="114.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">bigint</text>
-<rect x="1111" y="129" width="478" height="46" fill="#f8f9fa"/>
-<rect x="1124" y="138.2" width="49.4" height="27.6" rx="3" fill="#fef7e0" stroke="#b06000" stroke-width="0.8"/>
-<text x="1148.7" y="159.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#b06000">IX</text>
-<text x="1182.4" y="160.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">created_at</text>
-<text x="1576" y="160.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">ts</text>
-<rect x="1124" y="184.2" width="49.4" height="27.6" rx="3" fill="#e8f0fe" stroke="#4285f4" stroke-width="0.8"/>
-<text x="1148.7" y="205.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#1967D2">FK</text>
-<text x="1182.4" y="206.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">post_id</text>
-<text x="1576" y="206.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">bigint</text>
-<rect x="1111" y="221" width="478" height="46" fill="#f8f9fa"/>
-<text x="1182.4" y="252.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">status</text>
-<text x="1576" y="252.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">text</text>
-<text x="1124" y="294.3" font-family="Inter, Roboto, sans-serif" font-size="22.4" font-style="italic" fill="#5f6368">1 partition/author: pull &amp; rebuild</text></g>
-<g data-k="t:tc"><rect x="30" y="394" width="760" height="238" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
-<path d="M30,402 a8,8 0 0 1 8,-8 h744 a8,8 0 0 1 8,8 v47 h-760 z" fill="#202124"/>
-<text x="44" y="431.4" font-family="'Roboto Mono', monospace" font-size="27.3" font-weight="700" fill="#fff">timeline_cache  (Redis Cluster)</text>
-<rect x="44" y="458.2" width="49.4" height="27.6" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="68.7" y="479.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#C5221F">PK</text>
-<text x="102.4" y="480.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124" font-weight="700">tl:{viewer_id}</text>
-<text x="776" y="480.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">ZSET &lt;= 500</text>
-<rect x="31" y="495" width="758" height="46" fill="#f8f9fa"/>
-<rect x="44" y="504.2" width="49.4" height="27.6" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="68.7" y="525.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#C5221F">PK</text>
-<text x="102.4" y="526.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124" font-weight="700">celeb:{author_id}</text>
-<text x="776" y="526.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">ZSET &lt;= 100</text>
-<text x="102.4" y="572.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">sess:{viewer_id}</text>
-<text x="776" y="572.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">LIST TTL 5m</text>
-<text x="44" y="614.3" font-family="Inter, Roboto, sans-serif" font-size="22.4" font-style="italic" fill="#5f6368">derived: 16 B IDs = 4 TB (never bodies)</text></g>
-<g data-k="t:pc"><rect x="830" y="394" width="760" height="192" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
-<path d="M830,402 a8,8 0 0 1 8,-8 h744 a8,8 0 0 1 8,8 v47 h-760 z" fill="#202124"/>
-<text x="844" y="431.4" font-family="'Roboto Mono', monospace" font-size="27.3" font-weight="700" fill="#fff">post_cache  (Memcached, isolated)</text>
-<rect x="844" y="458.2" width="49.4" height="27.6" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/>
-<text x="868.7" y="479.4" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="21.8" font-weight="700" fill="#C5221F">PK</text>
-<text x="902.4" y="480.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124" font-weight="700">post:{post_id}</text>
-<text x="1576" y="480.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">body + status</text>
-<rect x="831" y="495" width="758" height="46" fill="#f8f9fa"/>
-<text x="902.4" y="526.3" font-family="'Roboto Mono', monospace" font-size="22.4" fill="#202124">removed:recent</text>
-<text x="1576" y="526.3" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="21.8" fill="#5f6368">SET TTL 1h</text>
-<text x="844" y="568.3" font-family="Inter, Roboto, sans-serif" font-size="22.4" font-style="italic" fill="#5f6368">4.5 M hydrations/s; delete invalidated</text></g>
-<g data-k="r:0"><path d="M510.0,152.0 L535.0,152.0 L535.0,106.0 L560.0,106.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
-<circle cx="510.0" cy="152.0" r="4" fill="#5f6368"/>
-<text x="526.0" y="174.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="23.4" font-weight="700" fill="#ea4335">N</text>
-<circle cx="560.0" cy="106.0" r="4" fill="#5f6368"/>
-<text x="544.0" y="102.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="23.4" font-weight="700" fill="#ea4335">1</text></g>
-<g data-k="r:1"><path d="M1110.0,198.0 L1085.0,198.0 L1085.0,106.0 L1060.0,106.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
-<circle cx="1110.0" cy="198.0" r="4" fill="#5f6368"/>
-<text x="1094.0" y="194.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="23.4" font-weight="700" fill="#ea4335">N</text>
-<circle cx="1060.0" cy="106.0" r="4" fill="#5f6368"/>
-<text x="1076.0" y="128.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="23.4" font-weight="700" fill="#ea4335">1</text></g>
-<g data-k="legend"><rect x="30" y="648.8" width="35.8" height="22.4" rx="3" fill="#4285f4"/>
-<text x="77.0" y="667.8" font-family="Inter, Roboto, sans-serif" font-size="22.4" fill="#5f6368">durable table</text>
-<rect x="261.2024" y="648.8" width="35.8" height="22.4" rx="3" fill="#ea4335"/>
-<text x="308.2" y="667.8" font-family="Inter, Roboto, sans-serif" font-size="22.4" fill="#5f6368">the table the design hinges on</text>
-<rect x="674.8624" y="648.8" width="35.8" height="22.4" rx="3" fill="#202124"/>
-<text x="721.8" y="667.8" font-family="Inter, Roboto, sans-serif" font-size="22.4" fill="#5f6368">in memory or key-value</text></g>
+<g data-k="t:ox"><rect x="20" y="24" width="340" height="237" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M20,32 a8,8 0 0 1 8,-8 h324 a8,8 0 0 1 8,8 v38 h-340 z" fill="#4285f4"/>
+<text x="34" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">outbox</text>
+<g data-k="c:ox.event_id"><rect x="34" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="54.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="84.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">event_id</text><text x="346" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">bigint</text></g>
+<g data-k="c:ox.post_id"><rect x="21" y="108" width="338" height="38" fill="#f8f9fa"/><rect x="34" y="115.6" width="41.8" height="22.8" rx="3" fill="#e8f0fe" stroke="#4285f4" stroke-width="0.8"/><text x="54.9" y="133.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#1967D2">FK</text><text x="84.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">post_id</text><text x="346" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">bigint</text></g>
+<g data-k="c:ox.type"><text x="84.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">type</text><text x="346" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">enum</text></g>
+<g data-k="c:ox.created_at"><rect x="21" y="184" width="338" height="38" fill="#f8f9fa"/><text x="84.8" y="209.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">created_at</text><text x="346" y="209.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">ts</text></g>
+<text x="34" y="245.1" font-family="Inter, Roboto, sans-serif" font-size="18.9" font-style="italic" fill="#5f6368">same shard, same transaction</text></g>
+<g data-k="t:po"><rect x="400" y="24" width="400" height="356" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M400,32 a8,8 0 0 1 8,-8 h384 a8,8 0 0 1 8,8 v38 h-400 z" fill="#ea4335"/>
+<text x="414" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">post (PostgreSQL)</text>
+<g data-k="c:po.post_id"><rect x="414" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="434.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="464.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">post_id</text><text x="786" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">bigint</text></g>
+<g data-k="c:po.author_id"><rect x="401" y="108" width="398" height="38" fill="#f8f9fa"/><rect x="414" y="115.6" width="41.8" height="22.8" rx="3" fill="#fef7e0" stroke="#b06000" stroke-width="0.8"/><text x="434.9" y="133.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#b06000">IX</text><text x="464.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">author_id</text><text x="786" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">bigint</text></g>
+<g data-k="c:po.text"><text x="464.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">text</text><text x="786" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">text</text></g>
+<g data-k="c:po.media_ids"><rect x="401" y="184" width="398" height="38" fill="#f8f9fa"/><text x="464.8" y="209.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">media_ids</text><text x="786" y="209.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">text[]</text></g>
+<g data-k="c:po.client_key"><rect x="414" y="229.6" width="41.8" height="22.8" rx="3" fill="#e6f4ea" stroke="#34a853" stroke-width="0.8"/><text x="434.9" y="247.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#188038">UK</text><text x="464.8" y="247.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">client_key</text><text x="786" y="247.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:po.created_at"><rect x="401" y="260" width="398" height="38" fill="#f8f9fa"/><text x="464.8" y="285.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">created_at</text><text x="786" y="285.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">ts</text></g>
+<g data-k="c:po.audience"><text x="464.8" y="323.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">audience</text><text x="786" y="323.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">enum</text></g>
+<g data-k="c:po.status"><rect x="401" y="336" width="398" height="38" fill="#f8f9fa"/><text x="464.8" y="361.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">status</text><text x="786" y="361.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">enum</text></g></g>
+<g data-k="t:ai"><rect x="840" y="24" width="390" height="199" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M840,32 a8,8 0 0 1 8,-8 h374 a8,8 0 0 1 8,8 v38 h-390 z" fill="#4285f4"/>
+<text x="854" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">author_index</text>
+<g data-k="c:ai.author_id"><rect x="854" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="874.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="904.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">author_id</text><text x="1216" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">bigint</text></g>
+<g data-k="c:ai.created_at"><rect x="841" y="108" width="388" height="38" fill="#f8f9fa"/><rect x="854" y="115.6" width="41.8" height="22.8" rx="3" fill="#fef7e0" stroke="#b06000" stroke-width="0.8"/><text x="874.9" y="133.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#b06000">IX</text><text x="904.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">created_at</text><text x="1216" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">ts</text></g>
+<g data-k="c:ai.post_id"><rect x="854" y="153.6" width="41.8" height="22.8" rx="3" fill="#e8f0fe" stroke="#4285f4" stroke-width="0.8"/><text x="874.9" y="171.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#1967D2">FK</text><text x="904.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">post_id</text><text x="1216" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">bigint</text></g>
+<text x="854" y="207.1" font-family="Inter, Roboto, sans-serif" font-size="18.9" font-style="italic" fill="#5f6368">Cassandra: one partition per author</text></g>
+<g data-k="t:at"><rect x="1270" y="24" width="310" height="204" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M1270,32 a8,8 0 0 1 8,-8 h294 a8,8 0 0 1 8,8 v38 h-310 z" fill="#4285f4"/>
+<text x="1284" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">author_tier</text>
+<g data-k="c:at.author_id"><rect x="1284" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="1304.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="1334.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">author_id</text><text x="1566" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">bigint</text></g>
+<g data-k="c:at.tier"><rect x="1271" y="108" width="308" height="38" fill="#f8f9fa"/><text x="1334.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">tier</text><text x="1566" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">enum</text></g>
+<g data-k="c:at.followers"><text x="1334.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">followers</text><text x="1566" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">bigint</text></g>
+<g data-k="c:at.changed_at"><rect x="1271" y="184" width="308" height="38" fill="#f8f9fa"/><text x="1334.8" y="209.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">changed_at</text><text x="1566" y="209.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">ts</text></g></g>
+<g data-k="t:tc"><rect x="20" y="424" width="790" height="166" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M20,432 a8,8 0 0 1 8,-8 h774 a8,8 0 0 1 8,8 v38 h-790 z" fill="#202124"/>
+<text x="34" y="455.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">timeline_cache (Redis)</text>
+<g data-k="c:tc.tl:{viewer_id}"><rect x="34" y="477.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="54.9" y="495.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="84.8" y="495.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">tl:{viewer_id}</text><text x="796" y="495.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">ZSET ≤ 500 IDs</text></g>
+<g data-k="c:tc.celeb:{author_id}"><rect x="21" y="508" width="788" height="38" fill="#f8f9fa"/><rect x="34" y="515.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="54.9" y="533.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="84.8" y="533.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">celeb:{author_id}</text><text x="796" y="533.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">ZSET ≤ 100 IDs</text></g>
+<g data-k="c:tc.sess:{viewer_id}"><text x="84.8" y="571.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">sess:{viewer_id}</text><text x="796" y="571.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">200 ranked IDs, 5 min</text></g></g>
+<g data-k="t:pc"><rect x="850" y="424" width="730" height="128" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M850,432 a8,8 0 0 1 8,-8 h714 a8,8 0 0 1 8,8 v38 h-730 z" fill="#202124"/>
+<text x="864" y="455.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">post_cache (Memcached)</text>
+<g data-k="c:pc.post:{post_id}"><rect x="864" y="477.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="884.9" y="495.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="914.8" y="495.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">post:{post_id}</text><text x="1566" y="495.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">body + status, 5 min</text></g>
+<g data-k="c:pc.removed:recent"><rect x="851" y="508" width="728" height="38" fill="#f8f9fa"/><text x="914.8" y="533.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">removed:recent</text><text x="1566" y="533.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">SET of IDs, 1 h</text></g></g>
+<g data-k="r:0"><path d="M360.0,127.0 L380.0,127.0 L380.0,89.0 L400.0,89.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="360.0" cy="127.0" r="4" fill="#5f6368"/>
+<text x="376.0" y="147.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">N</text>
+<circle cx="400.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="384.0" y="83.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="r:1"><path d="M840.0,165.0 L820.0,165.0 L820.0,89.0 L800.0,89.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="840.0" cy="165.0" r="4" fill="#5f6368"/>
+<text x="824.0" y="159.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">N</text>
+<circle cx="800.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="816.0" y="109.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="legend"><rect x="30" y="604.2" width="30.3" height="18.9" rx="3" fill="#4285f4"/>
+<text x="69.7" y="620.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">durable table</text>
+<rect x="225.6328" y="604.2" width="30.3" height="18.9" rx="3" fill="#ea4335"/>
+<text x="265.4" y="620.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">the table the design hinges on</text>
+<rect x="575.6528" y="604.2" width="30.3" height="18.9" rx="3" fill="#202124"/>
+<text x="615.4" y="620.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">in memory or key-value</text></g>
 </svg>

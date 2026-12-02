@@ -2,12 +2,12 @@
 
 Post from a computer, after the YouTube video is public. The link is still pending: rerun with --youtube-url.
 
-**Post** (1348/3000; hook 117 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
+**Post** (1349/3000; hook 117 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
 
 ```text
 Every news feed answer says "hybrid push and pull". The Staff grade is on the line between them, and nobody draws it.
 
-I've re-cut a 82-minute Staff-level reference solution for News Feed / Home Timeline (SD-08) in the six-chapter C4 format: one C4 diagram evolving through six interviewer challenges across 122 slides.
+I've re-cut a 109-minute Staff-level reference solution for News Feed / Home Timeline (SD-08) in the six-chapter C4 format: one C4 diagram evolving through six interviewer challenges across 161 slides.
 
 One 110M-follower post is 15 minutes of an entire fan-out fleet, while pure pull at 90,000 opens/s is 18 million author-index reads/s. Deriving the threshold from both sides—and keeping deletes and blocks on the read path—holds the whole design together.
 

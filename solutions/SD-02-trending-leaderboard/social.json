@@ -1,0 +1,126 @@
+{
+  "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+  "thesis": "Never sort on read: count a 10-minute window on write, sum before Top-K, serve an immutable blob.",
+  "kpis": [
+    [
+      "100 k/s",
+      "peak view beacons"
+    ],
+    [
+      "1 M/s",
+      "leaderboard reads"
+    ],
+    [
+      "≤ 5 s",
+      "staleness, p99"
+    ],
+    [
+      "99.99 %",
+      "read availability"
+    ],
+    [
+      "20 k/s",
+      "one premiere finale"
+    ]
+  ],
+  "api": [
+    [
+      "POST",
+      "/v1/views",
+      "batched 5-s beacons (UUIDv7) · 202 Accepted"
+    ],
+    [
+      "GET",
+      "/v1/trending?region=&limit=10",
+      "Top-10 + as_of · max-age=2 · edge p99 20 ms"
+    ],
+    [
+      "RPC",
+      "catalog takedowns",
+      "playable=false · filtered from Top-25 in < 2 s"
+    ]
+  ],
+  "math": [
+    [
+      "25,000 : 1",
+      "1 M reads/s vs 0.5 writes/s/region",
+      "precompute on write; serve a blob"
+    ],
+    [
+      "32 deltas/s",
+      "20 k/s finale ÷ 1-s local combine",
+      "combine before the shuffle: no hot task"
+    ],
+    [
+      "3 TB",
+      "200 regions × 50 M clips × 300 B",
+      "exact maps are out: Count-Min Sketch"
+    ]
+  ],
+  "data": [
+    [
+      "60 × 10-s ring",
+      "Flink state",
+      "sliding window per title; Top-1,000 exact rings",
+      true
+    ],
+    [
+      "Top-25 blob",
+      "Redis",
+      "201 regions × 2 KB · SET EX 60",
+      false
+    ],
+    [
+      "1-min counts",
+      "ClickHouse",
+      "baselines for the lift score",
+      false
+    ]
+  ],
+  "tradeoffs": [
+    [
+      "Sum across partitions, then Top-K",
+      "Top-K per partition",
+      "20 k/s on one title"
+    ],
+    [
+      "Count-Min Sketch + exact Top-1,000",
+      "exact counts for every clip",
+      "3 TB vs 6 GB"
+    ]
+  ],
+  "guardrail": [
+    "Silent-failure SLI",
+    "edge as_of freshness and a pulsed __canary__ title catch a frozen leaderboard"
+  ],
+  "paths": {
+    "write": {
+      "label": "View: beacon → log → window → blob",
+      "legs": [
+        "player->col",
+        "col->log",
+        "log->win",
+        "win->cache"
+      ]
+    },
+    "read": {
+      "label": "Trending: edge → API RAM → blob",
+      "legs": [
+        "viewer->cdn",
+        "cdn->api",
+        "api->cache"
+      ]
+    }
+  },
+  "crux": {
+    "label": "Crux: sum before Top-K, combine first",
+    "elements": [
+      "win"
+    ],
+    "edges": [
+      "win-log",
+      "win-cache"
+    ],
+    "math": 2
+  }
+}

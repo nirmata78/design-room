@@ -1,7 +1,7 @@
 # SD-08 · News feed / home timeline — reference-solution outline (six-chapter, C4-first format)
 
-Target level: staff (manager layer as one follow-up) · Format: GUIDELINES 2026-11-28 · Target 45–58 min · Word budget 6,000–7,200 ·
-6 challenges. The slides and narration are `src/*.py`; the C4 views are `../workspace.dsl` + `../views.json`; the technologies
+Format: derivation-first (issue #18, GUIDELINES 2026-12-01) · Target level: staff (manager layer as one follow-up) ·
+Target 95–110 min (60–120 typical, hard limit 300) · ~11,000–13,000 words · 6 challenges, 2 runner-ups on the crux. The slides and narration are `src/*.py`; the C4 views are `../workspace.dsl` + `../views.json`; the technologies
 `../stack.json`. Every number below is illustrative or derived from the scale line.
 
 ## Thesis and hook
@@ -21,6 +21,14 @@ Volume per month: **1.5 B posts published** (50 M a day from 500 M DAU, 1 B tota
 (6,000 posts/s for ten minutes).
 
 ## 1 · Prompt, clarifying Q&A and C4 context
+
+- **Before you watch** (GUIDELINES §3.7): *Assumed*: C4, SQL transactions, Kafka topics/partitions/offsets, a cache in front of a
+  database, estimation. *Explained here*: a timeline as a sorted set and time-ordered 64-bit IDs (primer at the end of chapter 1;
+  depth in `theory/11-feeds-and-fan-out.md`).
+- **Background primer** (3 slides, before `key("The core")`): `tl-zset` (member = post ID, score = time; ZADD idempotent,
+  ZREVRANGE, trim to 500), `tl-id` (42 bits ms · 12 shard · 10 sequence; sorts by time; 16 B per timeline entry), vocabulary table
+  (fan-out on write / read, timeline, hydration, cursor, each with where it is used). Sources named aloud: the Redis sorted-set
+  documentation; Twitter Engineering's 2010 Snowflake post.
 
 - **What this question grades** (weak · strong):
   - **Requirements**: "Show friends' posts sorted by time" · Asks the follower distribution and finds the 110 M tail; asks "twice or never: which is worse?"; puts numbers on freshness and latency
@@ -58,41 +66,57 @@ Volume per month: **1.5 B posts published** (50 M a day from 500 M DAU, 1 B tota
   - `News feed` → `Ranking service` (`[gRPC, 80 ms]`, scores candidate post IDs under a hard deadline)
 - **The core is four things**: a durable source of truth for posts and author indexes; a per-reader bounded ID view built by hybrid push and pull; a read path that filters, ranks under a deadline, and hydrates inside 200 ms; and a rate-limited rebuild path when a view is lost.
 
-## 2 · Back-of-the-envelope
+## 2 · Back-of-the-envelope — the causal chain (GUIDELINES §3.3)
 
-| Number | From (scale line) | Arithmetic | Label | The constraint it forces (rules out · requires) |
-|---|---|---|---|---|
-| Feed opens | 75 B/month, 3 × peak | 2.5 B ÷ 86,400 s ≈ **29,000/s** avg; × 3 ≈ **90,000/s** peak | derived | rules out database joins on read; requires serving from memory |
-| Pure pull reads | 90,000/s × 200 followees | 90,000 × 200 = **18 M author-index reads/s** at peak | derived | rules out pure pull at 500 M DAU; requires precomputing timelines |
-| Post writes & fan-out | 1.5 B/month (50 M/day) | 50 M ÷ 86,400 ≈ **580/s** avg (1,700/s peak); × 200 ≈ **120,000 inserts/s** | derived | writes are small at the source; push fan-out is affordable for ordinary authors |
-| Active-only fan-out | 120,000 inserts/s | ~50 % of followers active in 30 days → **60,000 inserts/s** | illustrative | skip inactive followers; rebuild returning users by pull on open |
-| One celebrity post | 110 M followers | 1.1 × 10⁸ ÷ 120,000 inserts/s ≈ **900 s (15 min)** of the entire fleet | derived | kills pure push; requires pulling celebrities above a threshold |
-| Hybrid threshold | 5 s freshness, 200 ms read | Write: 10⁴–10⁵ followers ≈ 0.08–0.8 s; Read: 20 celebs × 0.5 ms = **10 ms** | derived | push below ~10 k, mid tier 10 k–100 k (1-day active), pull above 100 k |
-| Timeline RAM (IDs vs bodies) | 500 M DAU × 500 entries | IDs: 500 M × 500 × 16 B = **4 TB** (12 TB × 3); bodies (1 KB) = **250 TB** | derived | rules out storing post bodies in timelines (60 × RAM); store 16-byte IDs only |
-| Hydration reads | 90,000 opens/s × 50 posts | 90,000 × 50 = **4.5 M post reads/s** at peak; hot 48 h set ≈ **100 GB** | derived | rules out hydrating from PostgreSQL; requires an isolated Memcached post cache |
-| Shard-loss rebuild wave | 5 M users/shard (100 shards) | 20 % open in 10 min → 1,700/s × 200 = **340,000 author-index reads/s** | illustrative | requires per-user coalescing, a global rebuild rate limit, and a degraded feed |
-| Post storage | 1.5 B/month × 1 KB | 1.5 TB/month → **18 TB/year** of durable post rows and author indexes | derived | shard PostgreSQL by time-ordered `post_id`; partition Cassandra `author_index` by `author_id` |
+Seven major numbers, each `estimate()` with four beats (calculation → labelled threshold → the naive design and how it breaks →
+what it forces) and `used_in`. The crux is not a race, so there is no contention estimate; the budget is derived by subtraction.
 
-Budget bar (`budget`): **200 ms p99 read latency** — timeline + celebrity fetch **10 ms** (`data`), graph blocks + visibility filter **10 ms** (`service`), ranking service **80 ms hard deadline** (`queue`), post cache multi-get hydration **20 ms** (`data`), serialization + network **20 ms** (`edge`) = **140 ms used, 60 ms spare** for GC/tail jitter.
+| ref | Number | Calculation (from the scale line) | Threshold (illustrative) | Naive design breaks | Forces · used in |
+|---|---|---|---|---|---|
+| E-opens | 90 k opens/s · 18 M reads/s if pulled | 2.5 B/day ÷ 86,400 × 3; × 200 followees | one Cassandra node ~10–20 k partition reads/s → ~1,000 nodes | pull on open waits for the slowest of 200 reads | one key per open: precompute · C1, R2, ch5 |
+| E-fanout | 120 k inserts/s (60 k active) | 50 M posts/day ÷ 86,400 × 200; × 50 % active | one Redis shard ~100 k+ writes/s: **not crossed** | nothing: push is cheap for the median | push for ordinary authors, active only · C1, R1, C2 |
+| E-celeb | 900 s per celebrity post | 110 M ÷ 120 k inserts/s | `L1-fresh-in-5s` | push to all: 15 min of the fleet; ordinary posts queue | pull above a line · C1, R1, C2 |
+| E-ram | 4 TB IDs (12 TB × 3) vs 250 TB bodies | 500 M × 500 × 16 B | cache node 64–100 GB → ~150 vs ~9,000 nodes | bodies in timelines: 60 × RAM, deletes chase copies | 16-byte IDs, 500 per active reader · C1, C3, C6 |
+| E-hydrate | 4.5 M post reads/s; 100 GB hot | 90 k × 50; 50 M/day × 2 d × 1 KB | PostgreSQL shard ~10–50 k point reads/s → 90–450 shards | hydrate from the database of record | isolated post cache · C3, V3 |
+| E-rebuild | 340 k rebuild reads/s | 5 M/shard × 20 % in 10 min ≈ 1,700/s × 200 | ~100 k reads/s spare in the author index | unthrottled rebuild on first open | singleflight + 500/s bucket + degraded feed · C5 |
+| E-budget | 80 ms for ranking | 200 − 20 − 10 − 10 − 20 = 140; 60 spare | `L2-open-in-200ms` | wait for ranking: 300 ms on a bad rollout | hard deadline + fallback · C5 |
 
-## 3 · API contracts and the data model
+Then the budget bar (`budget`) and the summary table (number · arithmetic · decision).
 
-| Endpoint / event | Serves | Idempotency key · status codes | What the response says |
+## 3 · API contracts and the data model, derived
+
+### 3.1 Journeys → API (one journey per core FR; every field tagged, untagged fields cut aloud)
+
+- **FR2 · read** (`j-read`, first: reads are 50 × writes) → `GET /v1/feed?limit=50` (FR2) · `&cursor=` (FR2, S3) ·
+  `Authorization` (FR2) · `200 OK` (L2: synchronous) · `items[].post_id` (FR2) · author, text, media (FR2) · `next_cursor` (FR2, S3).
+  Field audit, cut aloud: like/comment counts, the rank score, offset/page, seen state.
+- **FR1 · publish** (`j-publish`) → `POST /v1/posts` (FR1) · `Idempotency-Key` (S2, S3) · text, media_ids (FR1) · audience (FR4) ·
+  `201 Created` (S2: durable on return) · `post_id`, `created_at` (FR1, FR4).
+- **FR3 · follow** (`j-follow`) and **FR4 · remove** (`j-remove`) → `PUT /v1/follows/{id}` (FR3) · `PUT /v1/blocks/{id}` (FR4, S1) ·
+  `DELETE /v1/posts/{id}` (FR4, S1), all 204 and idempotent.
+- Interfaces table: the four public calls and `Rank(viewer, candidate_ids[])`.
+- API deltas in challenges: C1 a new contract `PostCreated {post_id, author_id, created_ms}` (consumer: fan-out workers) ·
+  C2 `PostCreated.tier` · C5 `GET /v1/feed` → `"fallback": true`.
+
+### 3.2 Entities and names
+
+- Conceptual (`erd-concept`, Chen): READER —FOLLOWS (N:M)— AUTHOR —WRITES (1:N, total)— POST; the note: one USER in two roles,
+  FOLLOWS skewed from 200 followees to 110 M followers — the skew is the design.
+- Naming slide: *feed* is four things — `post` (truth, PostgreSQL), `author_index` (derived, durable, Cassandra), `timeline`
+  (derived, rebuildable, memory; arrives in C1), `feed` (the response, never stored). Nothing in a store is called `feed`.
+
+### 3.3 Physical model, column group by column group (`erdsvg` stages `3a 3b C1 C2 C3 C4`, `since=` per column)
+
+| Stage | Slide | Adds | Why |
 |---|---|---|---|
-| `POST /v1/posts` | FR1 | `Idempotency-Key` header · `201 Created` (retry → `200 OK`) | `{post_id, created_at}` (64-bit time-sortable ID; commits post, author index, and outbox) |
-| `GET /v1/feed?limit=50&cursor=` | FR2 | — · `200 OK` | `{items[50], next_cursor, fallback}` (cursor encodes `(score, post_id)` of last item; `fallback` flags ranking/rebuild degradation) |
-| `POST /v1/follows/{id}` · `DELETE` | FR3 | idempotent edge write · `200 OK` | updates social graph; no timeline backfill (covered by read merge or next post) |
-| `DELETE /v1/posts/{id}` · `POST /v1/blocks/{id}` | FR4 | — · `200 OK` | sets `status = deleted` + outbox invalidation event; hidden on read within 5 s |
-| `Rank(viewer_id, candidate_ids[], deadline_ms=80)` | FR2 | internal gRPC · deadline 80 ms | `{scores[]}` for ~200 candidate IDs; timeout triggers local recency + close-tie fallback |
+| 3a | `erd-3a` | `post`: post_id · author_id, text, media_ids · client_key UK · created_at | FR1 journey; the Idempotency-Key |
+| 3b | `erd-3b` | `author_index` (author_id, created_at, post_id) · `post.audience, status` | FR2 pull; FR4 |
+| C1 | `erd-c1` | `outbox` · `timeline_cache` (`tl:{viewer_id}`, `celeb:{author_id}`) | the hybrid needs a reliable event and the per-reader view |
+| C2 | `erd-c2` | `author_tier` (tier, followers, changed_at) | three tiers with hysteresis |
+| C3 | `erd-c3` | `post_cache` (`post:{post_id}`, `removed:recent`) | hydration + read-time visibility |
+| C4 | `erd-c4` | `sess:{viewer_id}` | the cursor's session snapshot |
 
-Physical tables (`erd-physical`), in build order:
-1. `post` (sharded PostgreSQL, PK `post_id` 64-bit time-ordered, `author_id`, `text`, `media_refs`, `audience`, `status`, `created_at`) — the durable source of truth.
-2. ` outbox` (sharded PostgreSQL, same shard as `post`, `event_id` PK, `post_id` FK, `author_id`, `event_type`, `created_at`) — committed in one transaction with `post`.
-3. `author_index` (Cassandra wide-column, PK `(author_id, created_at DESC, post_id)`, `status`) — one partition per author, newest first, serving celebrity pull, shard-loss rebuild, and 48-hour catch-up.
-4. `timeline_cache` (Redis Cluster in memory, key `tl:{viewer_id}` sorted set of ≤ 500 `(post_id, author_id, ts)` and `celeb:{author_id}` sorted set of ≤ 100 post IDs, plus `sess:{viewer_id}` ranked snapshot).
-5. `post_cache` (Memcached in memory, key `post:{post_id}` hydrated post body + status, 5-min TTL, plus `removed:recent` tombstone set).
-
-Lifecycle (`state-post`): `Published` → `FannedOut` (ordinary/mid pushed to active timelines, or celebrity appended to `celeb:{author}`) → `Restricted` (audience narrowed, filtered on read) → `Deleted` (tombstone in `post` + `post_cache` invalidated, filtered on read within 5 s) → `Purged` (lazy background removal of stale IDs from timelines and storage).
+Lifecycle (`state-post`), FRs only: Published → Restricted → Deleted (delete from either). The recap shows `erd-physical` once.
 
 ## 4 · The design, driven by challenges
 
@@ -110,6 +134,17 @@ Technology cards shown with V1 (from `stack.json`): `post` (Post service), `post
 | 4 | Twice, or never: worker crashes and a shifting scroll | `comp-feed` whole, then `dup-break` (`merge`, `page`) | M4 Idempotent sorted-set inserts keyed by `post_id` and cursor pagination over a session snapshot; `seq-dedupe` | `dup-fix`, cursor pseudocode; tech: `feed` | Exactly-once delivery from the broker alone | zoom | Ranking reorders between page 1 and page 2, or fan-out lags for a close friend → session snapshot (~200 ranked IDs cached for scroll session) + read-time pull for top close ties |
 | 5 | A timeline shard is lost, and the ranker takes 300 ms | `resil-break` (`reb`, `rcli` on `comp-feed`: 340 k rebuild reads/s + 300 ms ranker) | M5 Protected rebuild by pull (singleflight + token bucket + degraded feed) and a hard 80 ms ranking deadline with fallback; `seq-rebuild` | `resil-fix`, read-path pseudocode; tech: `graph-ranking` | Replicating every timeline synchronously / waiting for ranking | zoom | Whole regional timeline cluster lost, or ranking wants 120 ms / runs at 30 % fallback unnoticed → cross-region timeline replica or degraded feed warmed by activity; pre-rank on prefetch; fallback rate is ranking's SLI with auto-rollback |
 | 6 | How would you know the feed silently got worse? | trace (30 % of mid-tier authors misrouted to pull; all servers 200 OK) | M6 Synthetic authors & followers per tier measuring `post-to-visible` freshness SLI, quality SLIs, and symptom-pair diagnosis | `obs-fix` (`probe`, `rcli`, `reb` on `comp-feed`), cards, symptom pairs | Dashboards of CPU and error rate | zoom | Timeline RAM bill doubled while DAU grew 10 % → cost observability (RAM/DAU, inactive insert share, entries/timeline) and pulling the 30-day active or 500→300 bound lever |
+
+### Runner-ups (GUIDELINES §4.2) — Challenge 1, after the matrix and before the mechanism
+
+| id | Name | View (on the V1 whiteboard) | How (`how_seq`) | Breaks (`breaks_seq`) · number | Pick keeps · adds |
+|---|---|---|---|---|---|
+| R1 | Pure push: every post to every follower | `ru-push`: V1 + post events, fan-out workers, timeline cache drawn in at their master positions | `seq-ru1-how` | `seq-ru1-breaks`: @star = 110 M ZADDs = 900 s; @ana 14 min late · `E-celeb` | keeps outbox, log, workers, 16 B IDs, 500 per active follower · adds a line above which authors are pulled |
+| R2 | Pull from a cached recent list per author | `ru-pull`: `board` view (master + `acache` in a free cell next to the feed service); the author-index arrow erased | `seq-ru2-how` | `seq-ru2-breaks`: correct, but 18 M key reads/s and the slowest of ~100 shards · `E-opens` | keeps the per-author list as `celeb:{author}` for ~20 celebrities · adds push for everyone else |
+
+Options matrix (challenge 1): A pull from the database (V1) · B push bodies · C push IDs to all (R1) · D cached pull (R2) · E managed
+activity-feed service · F hybrid ("to be earned"). Every challenge trace is a sequence: `seq-c1-melt`, `seq-c2-line`, `seq-c3-race`,
+`seq-c4-dupes`, `seq-c5-cascade`, `seq-c6-silent`.
 
 ## 5 · When you don't need all this
 
@@ -131,6 +166,8 @@ The stack table from `stack.json`; six common mistakes; five follow-up questions
 |---|---|---|---|
 | c4-context | exported | steps | ch1 |
 | containers | exported (master, grid 3 × 5, 11 elements) | — | Markdown only |
+| board | exported (master + `acache` at row 3, column 3) | — | the whiteboard for R2 |
+| ru-push · ru-pull | containers · board | V1's hide minus R1's boxes · V1's hide + `post->acache`, `feed->postsdb`; `runner_up` | ch4.1 |
 | v1 · flow-v1 · v1-break | containers | hide events, fanout, timelines, pcache · flow · breaks postsdb, feed | ch4, 4.1 |
 | v2 | containers | hide pcache · new events, fanout, timelines | ch4.1 |
 | del-break · v3 | containers | hide pcache + breaks timelines, postsdb · new pcache | ch4.3 |
@@ -161,13 +198,15 @@ The stack table from `stack.json`; six common mistakes; five follow-up questions
 | Freshness SLI from synthetic accounts per tier & silent quality degradation | ch 4.6 (`obs-fix`, symptom pairs) |
 | Media upload/CDN, notifications, social graph internals, like/comment counters | dismissed aloud in ch 1 scope OUT (SD-11, SD-12, SD-14, and a counter service) |
 
-## Budget
+## Budget (derivation-first: guidance, not caps)
+
+Measured from `gen.py` on 2026-12-02: 162 logical slides, 657 frames, 12,491 spoken words (candidate 83 %), ≈ 105 min.
 
 | Chapter | Minutes | Words | Logical slides |
 |---|---|---|---|
-| 1 · Prompt + context | 7–8 | ~1,100 | 17 |
-| 2 · Estimates | 4–5 | ~550 | 5 |
-| 3 · API + data | 4–5 | ~520 | 5 |
-| 4 · Design + challenges | 30–34 | ~4,100 | 57 |
-| 5 · Alternate | 2 | ~220 | 3 |
-| 6 · Recap | 4–5 | ~600 | 8 |
+| 1 · Prompt + context + primer | 14–17 | 1,935 | 22 |
+| 2 · Estimates (causal chains) | 9–11 | 1,193 | 10 |
+| 3 · Journeys, API, entities, physical | 10–12 | 1,299 | 18 |
+| 4 · Design + challenges + runner-ups | 55–60 | 6,816 | 98 |
+| 5 · Alternate | 2–3 | 284 | 4 |
+| 6 · Recap | 8 | 964 | 10 |

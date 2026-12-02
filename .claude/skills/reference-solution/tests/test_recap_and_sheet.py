@@ -106,7 +106,7 @@ def test_sheet_data_is_validated(tmp_path):
     d["fr"] = d["fr"][:2]; d["challenges"][0] = ["only two", "fields"]; del d["v1"]
     d["back"]["contracts"] = d["back"]["contracts"][:1]; del d["back"]["erd"]
     (tmp_path / "sheet.json").write_text(json.dumps(d))
-    _, errs = sheet.load(tmp_path)
+    _, errs, warn = sheet.load(tmp_path)
     text = "\n".join(errs)
     assert "'v1' is missing" in text and "'fr' has 2 rows" in text and "challenges[0] must be 4" in text
     assert "'back.erd' is missing" in text and "'back.contracts' has 1" in text
@@ -114,8 +114,94 @@ def test_sheet_data_is_validated(tmp_path):
 
 @pytest.mark.skipif(not (SD25 / "sheet.json").exists(), reason="SD-25 is the worked example")
 def test_sd25_sheet_fits_one_page():
-    d, errs = sheet.load(SD25)
+    d, errs, _ = sheet.load(SD25)
     assert not errs
-    errs, info = sheet.render(SD25, d, check_only=True)
+    errs, info = sheet.render(SD25, d, check_only=True, level=sheet.LEVEL)
     assert not errs, errs
     assert info["diagram_min_pt"] >= sheet.MIN_DIAGRAM_PT
+
+
+def test_sheet_recall_fields_are_validated(tmp_path):
+    shutil.copytree(SD25 / "video" / "svg", tmp_path / "video" / "svg")
+    shutil.copy(SD25 / "stack.json", tmp_path / "stack.json")
+    d = json.loads((SD25 / "sheet.json").read_text())
+    for k in ("ask", "traps", "crux", "flows"):
+        d.pop(k, None)
+    d["back"].pop("ops", None)
+    (tmp_path / "sheet.json").write_text(json.dumps(d))
+    _, errs, warn = sheet.load(tmp_path)
+    assert not errs and len(warn) == 4                       # an older sheet still renders, without the recall parts
+    d.update(ask=["one", "two"], traps=["a", "b"], crux={"estimates": [99], "challenges": [1]}, flows={"x-y": "sideways"})
+    d["back"]["ops"] = {"sli": "s", "cost": "c", "rollout": "r"}
+    d["back"]["contracts"][0][1] += "\n**unpaired"
+    (tmp_path / "sheet.json").write_text(json.dumps(d))
+    _, errs, _ = sheet.load(tmp_path)
+    text = "\n".join(errs)
+    assert "'ask' must be 3" in text and "crux.estimates 99" in text and "flows['x-y']" in text
+    assert "'back.ops' needs the four keys" in text and "unpaired **" in text
+
+
+def test_flows_contracts_and_erd_colours():
+    assert sheet.flow_of("Outbox relay [Kafka]") == "async"
+    assert sheet.flow_of("POST, DELETE [HTTPS]") == "write" and sheet.flow_of("Reads counts [SQL]") == "read"
+    assert sheet.flow_of("Multi-gets 50 posts [Memcached]") == "read"
+    svg = ('<defs><marker id="v--arrow"><path fill="#5F6368"/></marker></defs><g class="c4-rel" data-k="l:a-b">'
+           '<path d="M0,0" stroke="#5F6368" stroke-dasharray="10 7" marker-end="url(#v--arrow)"/>'
+           '<text fill="#3C4043">Writes rows</text><text fill="#5F6368" font-style="italic">[SQL]</text></g>')
+    seen = {}
+    out = sheet.color_c4(svg, {}, seen)
+    assert seen == {"a-b": "write"} and 'stroke="#C2410C"' in out and "dasharray" not in out and "url(#v--arrow-write)" in out
+    assert sheet.color_c4(svg, {"a-b": "async"}, {}).count("stroke-dasharray") == 1
+    c = sheet.contract("if x:   # **500/s cap**\nurl = 'https://a//b'")
+    assert '<span class="cm"># <b>500/s cap</b></span>' in c and "cm" not in c.split("\n")[1]
+    head = ('<path d="M20,32 a8,8 0 0 1 8,-8 h324 a8,8 0 0 1 8,8 v38 h-340 z" fill="#ea4335"/>\n'
+            '<text x="34" y="55" font-size="23" fill="#fff">post</text>')
+    erd = sheet.color_erd(head)
+    assert 'fill="#FEF2F2"' in erd and 'fill="#DC2626"' in erd and 'fill="#991B1B"' in erd and "#ea4335" not in erd
+
+
+# ── version colours on the sheet's container view (2026-12-02) ──────────────────────────────────────────────────────
+SD08 = paths.REPO / "solutions" / "SD-08-news-feed"
+
+
+def test_versions_come_from_views_json():
+    """A container belongs to the first vN view that shows it: SD-08 adds the fan-out in V2 and the post cache in V3."""
+    v = sheet.versions(SD08, "recap")
+    assert v["post"] == v["feed"] == v["postsdb"] == "V1"
+    assert v["events"] == v["fanout"] == v["timelines"] == "V2"
+    assert v["pcache"] == "V3"
+
+
+def test_version_colours_chips_and_ramp():
+    svg = sheet.svg_of(SD08, "recap")
+    out = sheet.color_versions(svg, sheet.versions(SD08, "recap"))
+    assert out.count('class="vchip"') == 4                         # events, fanout, timelines (V2) and pcache (V3)
+    assert "V3</text>" in out and "V1</text>" not in out           # V1 boxes carry no chip
+    v1, v2, v3 = (sheet.ver_style(f"V{n}", 3) for n in (1, 2, 3))
+    assert v1[0] == "#FFFFFF" and v2[0] != v3[0]                   # V1 white; each later version its own green
+    assert 'class="vers"' in sheet.ver_key(sheet.versions(SD08, "recap"))
+
+
+# ── the social card (2026-12-02) ───────────────────────────────────────────────────────────────────────────────────
+def test_social_card_data_and_legs(tmp_path):
+    import social_card
+    d, sh, errs = social_card.load(SD08)
+    assert errs == []
+    rels = {"author-post", "fanout-events"}
+    errs = []
+    legs = social_card.legs_of({"legs": ["author->post", "events->fanout", "a->b"]}, rels, set(), "paths.write", errs)
+    assert [(l["edge"], l["rev"]) for l in legs] == [("author-post", False), ("fanout-events", True)]
+    assert len(errs) == 1 and "'a->b'" in errs[0]
+    bad = tmp_path / "SD-99-x"
+    bad.mkdir()
+    (bad / "social.json").write_text(json.dumps({"thesis": "x" * 130, "kpis": [["1", "a"]]}))
+    _, _, errs = social_card.load(bad)
+    assert any("'kpis' has 1 rows" in x for x in errs) and any("over 120" in x for x in errs)
+
+
+@pytest.mark.skipif(not (paths.REPO / "pdf-kit" / ".venv").exists(), reason="needs the pdf-kit venv (Chromium)")
+def test_sd08_social_card_passes_its_gate():
+    import social_card
+    r = social_card.render(SD08, check_only=True)
+    assert r["status"] == "ok", r["errors"]
+    assert r["min_px"] >= social_card.MIN_PX and r["seam_px"] <= 150

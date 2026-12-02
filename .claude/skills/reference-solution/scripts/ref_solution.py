@@ -21,7 +21,10 @@ Stages (each prints one JSON object on stdout and exits 0 on "ok"):
     clean      removes every build intermediate (frames, slides HTML, scripts, layout reports, PDFs)
     meta-check video/publish/meta.json against the platform limits and META["say"], before any MP4 exists (meta_check.py)
     sheet      the one-page A4 recap sheet from sheet.json + the recap view → SD-NN_<Title>_Recap_Sheet.pdf (sheet.py)
-    author     phase 1: outline → diagrams → deck → markdown → sheet → meta-check
+    social     the animated social card from social.json + the recap view → video/publish/social-card.gif
+               (social_card.py; --theme dark|light, --aspect 4:5|16:9, --duration 10–12; about 30 s, ffmpeg)
+    author     phase 1: outline → diagrams → deck → markdown → sheet → social-check → meta-check
+               (social-check: the card's HTML and gate only, no media; skipped with a warning without social.json)
     batch      phase 2: gates → frames (one Chromium) → TTS (one pool) → masters + segments (one pool) → publish → QA →
                clean, for many solutions, with one report (batch.py)
     all        diagrams → deck → markdown → video → publish → clean   (--no-video stops after markdown)
@@ -278,6 +281,35 @@ def st_sheet(sol, a):
     return out("ok", "sheet", **j)
 
 
+def _social(sol, a, check: bool):
+    stage = "social-check" if check else "social"
+    if not (sol / "social.json").exists():
+        if check:
+            return out("ok", stage, warnings=["no social.json: the social card is not written (GUIDELINES §11.2)"])
+        return out("social_failed", stage, remedy="Write <solution>/social.json (GUIDELINES §11.2; worked example SD-08).")
+    cmd = [PY, str(KIT / "social_card.py"), str(sol), "--theme", a.theme, "--aspect", a.aspect, "--duration", str(a.duration)]
+    rc, log = run(cmd + (["--check"] if check else []))
+    try:
+        j = json.loads(log[log.index("{"):])
+    except (ValueError, json.JSONDecodeError):
+        return out("social_failed", stage, log=tail(log), remedy="social_card.py raised: see log (Chromium comes from the pdf-kit venv).")
+    j.pop("status", None)
+    if rc != 0:
+        return out("social_failed", stage, **j, remedy="Fix each entry of errors in <solution>/social.json (shorter rows; legs as "
+                                                        "'a->b' along a relationship of the recap view), then re-run.")
+    return out("ok", stage, **j)
+
+
+def st_social(sol, a):
+    """The animated social card (kit/social_card.py): social.json + the recap view → video/publish/social-card.gif."""
+    return _social(sol, a, check=False)
+
+
+def st_social_check(sol, a):
+    """The social card's HTML and gate, no media: part of the authoring gate."""
+    return _social(sol, a, check=True)
+
+
 def st_meta_check(sol, a):
     if not (sol / "video/src/gen.py").exists():
         return out("meta_check_failed", "meta-check", remedy="video/src/gen.py is missing: write the slide sources first.")
@@ -355,8 +387,8 @@ def st_clean(sol, a):
 
 
 STAGES = {"doctor": st_doctor, "outline": st_outline, "diagrams": st_diagrams, "deck": st_deck, "markdown": st_markdown,
-          "meta-check": st_meta_check, "sheet": st_sheet, "video": st_video, "publish": st_publish, "clean": st_clean}
-AUTHOR = ["outline", "diagrams", "deck", "markdown", "sheet", "meta-check"]
+          "meta-check": st_meta_check, "sheet": st_sheet, "social": st_social, "social-check": st_social_check, "video": st_video, "publish": st_publish, "clean": st_clean}
+AUTHOR = ["outline", "diagrams", "deck", "markdown", "sheet", "social-check", "meta-check"]
 
 
 def job_count(s: str) -> int:
@@ -381,6 +413,9 @@ def main() -> int:
     ap.add_argument("--no-video", action="store_true", help="all: stop after the markdown stage")
     ap.add_argument("--encoder", choices=["x264", "videotoolbox"], default="x264",
                     help="video: x264 (the published master, default) or videotoolbox (hardware, for drafts)")
+    ap.add_argument("--theme", choices=["dark", "light"], default="dark", help="social: the card's theme (dark for LinkedIn's white feed)")
+    ap.add_argument("--aspect", choices=["4:5", "16:9"], default="4:5", help="social: 4:5 = 1080×1350 (default), 16:9 = 1920×1080")
+    ap.add_argument("--duration", type=float, default=11.0, help="social: loop length in seconds (10–12)")
     ap.add_argument("--verbose", "-v", action="store_true", help="one log line per frame, sentence, audio line and segment")
     ap.add_argument("--log", nargs="?", const="auto", default=None,
                     help="write every tool's output with timestamps and step timings to a file (default for 'video' and 'all': "

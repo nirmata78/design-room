@@ -1,0 +1,17 @@
+[
+  [
+    "p:badge:resolve"
+  ],
+  [
+    "p:badge:local"
+  ],
+  [
+    "p:badge:emit"
+  ],
+  [
+    "p:badge:listen"
+  ],
+  [
+    "p:badge:cclient"
+  ]
+]

@@ -29,6 +29,15 @@ tags: [news-feed, fan-out, redis, caching, c4]
 
 The news feed is the question everyone has studied. Push or pull, and every textbook says: both. Interviewers keep asking it anyway, because the grade is not on the word hybrid. It is on what comes after it: where the threshold sits and the arithmetic that puts it there, what happens when an account crosses it overnight, how a deleted post disappears from millions of precomputed timelines, and how the feed stays inside two hundred milliseconds when the ranker is slow or a cache shard is lost.
 
+#### What this video assumes, and what it explains
+
+<sub>Before you watch</sub>
+
+- **Assumed: you know these.** C4 diagrams (context, container, component) · SQL transactions · Kafka topics, partitions and consumer offsets · a cache in front of a database · back-of-the-envelope arithmetic.
+- **Explained here, before it is used.** **A timeline as a sorted set** and **time-ordered 64-bit IDs**: three slides at the end of this chapter. For more depth, the theory chapter *Feeds and fan-out* (`theory/11-feeds-and-fan-out.md`).
+
+Before we start, what this video assumes. You should know C4 diagrams, SQL transactions, Kafka topics and consumer offsets, a cache in front of a database, and back-of-the-envelope arithmetic. Those aren't explained here. Two small things are explained, because the numbers and the data model lean on them: a timeline stored as a sorted set, and a post ID that sorts by time. Three slides at the end of this chapter. The theory chapter on feeds and fan-out goes deeper.
+
 > **Interviewer:** Design the home feed for a social network with a billion users: the ranked list of posts a user sees when they open the app.
 
 #### The follower distribution spans six orders of magnitude
@@ -174,6 +183,39 @@ In scope: post creation and the outbox, hybrid fan-out, the timeline, celebrity 
 
 Before any containers inside our boundary, the C4 system context. The author, on a phone or browser, publishes and deletes posts over synchronous HTTPS. In the centre, the news feed system, one box at level one: it stores posts, builds timelines, and serves the home feed. The reader opens and scrolls the home feed over synchronous HTTPS, fifty to a hundred times more often than authors post. To the left, the social graph service, owned by a partner team: we read followers, followees, blocks and follower counts over gRPC, and consume block and tier events. To the right, the ranking service: we send two hundred candidate post IDs over gRPC with an eighty-millisecond deadline, and get scores back.
 
+#### A timeline is a sorted set: one key per reader
+
+<sub>Background · timelines 1 of 3</sub>
+
+![A timeline as a sorted set: member = post ID, score = time; insert, newest 50, trim to 500](video/svg/tl-zset.svg)
+
+Before the numbers, the background this design leans on. First: how a timeline is stored. Not as a table of rows, but as a sorted set, the structure Redis documents as Z-SET. One key per reader, here t-l colon u-seven. Each member is a post ID, and each member's score is the post's time, so the set is always in time order. Z-ADD inserts a post. Members are unique: adding the same post ID again changes nothing new. Remember that: it matters when a worker crashes and replays. Z-REV-RANGE returns the newest fifty, already sorted, in one call. And a trim keeps the newest five hundred, so a timeline has a hard upper bound in memory.
+
+#### A 64-bit post ID that sorts by time
+
+<sub>Background · timelines 2 of 3</sub>
+
+![A time-ordered 64-bit ID: 42 bits of time, 12 of shard, 10 of sequence; a timeline entry is 16 bytes](video/svg/tl-id.svg)
+
+Second: the post ID. Twitter described this layout in 2010 under the name Snowflake, and most large feeds use a variant. The high forty-two bits are milliseconds since an epoch, The next twelve name the shard that minted it, And the low ten bits are a sequence within that millisecond. So sorting by ID is sorting by time, and the post service mints IDs itself, without asking anyone. And a timeline entry is the eight-byte ID plus an eight-byte score: sixteen bytes. Chapter two multiplies that number.
+
+#### The words this video uses, and where
+
+<sub>Background · timelines 3 of 3</sub>
+
+| Term | Meaning | Used in |
+|---|---|---|
+| **fan-out on write (push)** | copy a new post's ID into each follower's timeline | chapter 2; runner-up R1 |
+| **fan-out on read (pull)** | gather followees' recent posts when the reader opens | V1; runner-up R2 |
+| **timeline** | a reader's sorted set of post IDs: derived, rebuildable | the data model; challenge 1 |
+| **hydration** | turning 50 IDs into 50 post bodies for the screen | chapter 2; challenge 3 |
+| **cursor** | where the last page ended, as a value, not an offset | the read API; challenge 4 |
+
+Five words, so nothing later is new vocabulary. Fan-out on write, or push: copy a new post's ID into every follower's timeline when it is posted. Chapter two prices it. Fan-out on read, or pull: gather the followees' recent posts when the reader opens the app. That's V1. A timeline: one reader's sorted set of post IDs. Derived, so it can always be rebuilt. Hydration: turning the fifty winning IDs into fifty post bodies. Chapter two prices that too. And a cursor: where the last page ended, carried as a value rather than an offset. Challenge four explains why.
+
+> [!IMPORTANT]
+> **Coach:** The names are background. Which one to use, and where the line between them sits, is the round. That is derived, not assumed.
+
 > [!TIP]
 > **If asked, I'd say:** The core is four things. A durable source of truth for posts and per-author indexes. A per-reader bounded view of post IDs, built by push below the threshold and pull above it. A read path inside two hundred milliseconds that filters visibility, puts a deadline on ranking, and hydrates fifty posts. And a protected rebuild path for when a timeline shard is lost or an inactive user comes back.
 
@@ -182,118 +224,339 @@ Before any containers inside our boundary, the C4 system context. The author, on
 
 ## 2 · Estimates
 
-*Each number from the scale line, and the constraint it forces*
+*Seven numbers, each one ending in a decision*
 
-Back-of-the-envelope numbers next. Every number starts from the scale line in chapter one and ends in an architectural constraint: what it rules out, and what it forces.
+Numbers next. For each one I say which capacity it is compared with, what the obvious design is, how that design breaks at this number, and what it forces. Seven numbers. Every figure is illustrative, and every one starts from the scale line.
 
-#### Ninety thousand opens a second rule out pure pull
+#### 90,000 opens a second; 18 million reads if we pull
 
-<sub>Estimates · reads against writes</sub>
+<sub>Estimates · 1 of 7 · feed opens</sub>
 
-| Number | From | Arithmetic | Forces |
-|---|---|---|---|
-| Feed opens | 75 B/month, 3 × peak | 2.5 B/day ÷ 86,400 s ≈ **29,000/s**; × 3 = **90,000/s** peak | serve from memory; no relational join on open |
-| Pure pull reads | 90,000/s × 200 followees | 90,000 × 200 = **18 M author-index reads/s** | rules out pure pull at 500 M DAU; precompute |
-| Post writes | 1.5 B/month (50 M/day) | 50 M ÷ 86,400 s ≈ **580/s** avg; × 3 = **1,700/s** peak | source writes are small; 64 SQL shards take it easily |
-| Push fan-out | 580/s × 200 followers | 580 × 200 ≈ **120,000 inserts/s**; active-only (50 %) → **60,000/s** | affordable in Redis; skip followers inactive > 30 d |
+- **1 · Calculation.** 2.5 B opens/day ÷ 86,400 s ≈ 29,000/s; × 3 evening = **90,000/s**. × 200 followees = **18 M author-index reads/s**
+- **2 · Threshold.** One Cassandra node: ~10–20 k partition reads/s *(illustrative)*. 18 M/s is **~1,000 nodes** of reads alone
+- **3 · The naive design.** Pull on open: gather 200 followees' recent posts per open. Each open waits for the slowest of 200 reads, 90,000 times a second
+- **4 · Forces.** Reading must cost **one key per open**, not one per followee: some view per reader is **precomputed**
 
-Reads against writes first. Two and a half billion opens a day hits ninety thousand a second at peak—ruling out SQL joins on open. Pulling two hundred followees on ninety thousand opens a second is eighteen million author-index reads a second—ruling out pure pull at scale. Fifty million posts a day is five hundred and eighty a second on average, seventeen hundred at peak—tiny at the source. Five hundred and eighty posts times two hundred followers is a hundred and twenty thousand inserts a second, and skipping inactive users halves that to sixty thousand.
+*Used in:* Challenge 1 · R2 · Chapter 5
 
-#### One post takes fifteen minutes of the fleet
+The read side first, because reads outnumber writes fifty to one. Two and a half billion opens a day is about twenty-nine thousand a second. Three times that in the evening: ninety thousand opens a second. If every open gathers its two hundred followees' recent posts, that's eighteen million author-index reads a second. Compared with what? One Cassandra node serves roughly ten to twenty thousand partition reads a second. Illustrative, but the order of magnitude is the point: eighteen million a second is on the order of a thousand nodes, just for reads. The naive design is pull on open: fan-out on read. It's simple and always correct. But each open waits for the slowest of two hundred reads, ninety thousand times a second. So this number forces the first idea: an open must cost one key, not one per followee. Some view per reader has to be precomputed. How to build it is the crux of the round. V1 will still pull, on purpose, because it's correct. Challenge one breaks it with this number, runner-up R2 meets it again, and chapter five turns it into the crossover.
 
-<sub>Estimates · the celebrity tail and the threshold</sub>
+#### 1,700 posts a second become 120,000 inserts
 
-| Number | From | Arithmetic | Forces |
-|---|---|---|---|
-| One celebrity post | 110 M followers | 1.1 × 10⁸ ÷ 120,000 inserts/s ≈ **900 s (15 min)** | kills pure push; pull celebrities at read time |
-| Threshold, write side | 5 s freshness target | 10,000 followers ≈ 0.08 s of fleet; 1 M followers ≈ **8 s** | above ~100 k followers, one post alone misses 5 s |
-| Threshold, read side | 200 ms read budget | 20 pulled celebrities × 0.5 ms Redis read = **10 ms** | average reader pulls ≤ 20 stars; line sits at 10 k–100 k |
+<sub>Estimates · 2 of 7 · posts and fan-out</sub>
 
-Now the number that breaks pure push. One celebrity post to a hundred and ten million followers takes nine hundred seconds—fifteen minutes of the entire fleet. Pure push dies right there. On the write side, ten thousand followers takes under a tenth of a second, while a million takes eight seconds—already missing our five-second target. On the read side, twenty pulled celebrities at half a millisecond each cost ten milliseconds, putting the line around ten thousand to a hundred thousand followers.
+- **1 · Calculation.** 1.5 B posts/month ≈ 50 M/day ÷ 86,400 ≈ **580/s**; × 3 = **1,700/s**. × 200 followers = **120,000 inserts/s**; active only (~50 %) → **60,000/s**
+- **2 · Threshold.** One Redis shard: ~100 k+ simple writes/s *(illustrative)*. **Not crossed**: a handful of shards, a few dozen workers
+- **3 · The naive design.** Writing posts is not the problem: 1,700 rows/s fit a few SQL shards. Pushing to the **average** author's followers is cheap too
+- **4 · Forces.** Push is affordable for ordinary authors; **skip followers inactive for 30 days** and halve it
 
-#### IDs take 4 TB; post bodies would take 250 TB
+*Used in:* Challenge 1 · R1 · Challenge 2
 
-<sub>Estimates · memory, hydration and shard loss</sub>
+Second, the write side. One and a half billion posts a month is about fifty million a day: five hundred and eighty a second, seventeen hundred at peak. If each post's ID is copied to two hundred followers, that's a hundred and twenty thousand timeline inserts a second. About half of all followers haven't opened the app in thirty days; skip them, and it's sixty thousand. One Redis shard does well over a hundred thousand simple writes a second. This number does not cross its threshold: a handful of shards, a few dozen workers. So nothing breaks here. Seventeen hundred post rows a second fit a few SQL shards, and pushing the average post to its followers is cheap. The decision: push is affordable for ordinary authors, and the active-only filter halves it. A number that doesn't cross its threshold is still a decision. It's the case for runner-up R1, and challenge two sharpens the active filter.
 
-| Number | From | Arithmetic | Forces |
-|---|---|---|---|
-| Timeline RAM (IDs) | 500 M DAU × 500 entries | 500 M × 500 × 16 B = **4 TB**; × 3 replicas = **12 TB** | fits a Redis cluster — only because rows are 16-byte IDs |
-| Bodies in timelines | 500 M × 500 × 1 KB | 2.5 × 10¹¹ × 1 KB = **250 TB** (750 TB replicated) | 60 × larger, and breaks delete: never store bodies in timelines |
-| Hydration reads | 90,000 opens/s × 50 posts | 90,000 × 50 = **4.5 M post reads/s**; 48 h hot set ≈ 100 GB | rules out hydrating from PostgreSQL; isolated Memcached pool |
-| Shard-loss rebuild | 5 M users/shard (100 shards) | 20 % open in 10 min → 1,700/s × 200 = **340,000 reads/s** | requires singleflight coalescing, a rebuild rate limit, and fallback |
+#### One post, 110 million followers: 15 minutes of the fleet
 
-Memory, hydration, and failure recovery. Five hundred million active users times five hundred sixteen-byte IDs is four terabytes, or twelve terabytes replicated. Storing one-kilobyte post bodies instead would take two hundred and fifty terabytes—sixty times more—and break deletes. Hydrating fifty posts on ninety thousand opens a second is four and a half million reads a second, forcing an isolated hundred-gigabyte Memcached pool. And losing one of a hundred shards triggers three hundred and forty thousand Cassandra reads a second unless rebuilds are coalesced and rate-limited.
+<sub>Estimates · 3 of 7 · the celebrity post</sub>
 
-#### Ranking gets a hard 80 ms deadline inside the 200 ms
+- **1 · Calculation.** 110 M followers ÷ 120,000 inserts/s ≈ **900 s (15 min)** of the whole fan-out fleet, for one post
+- **2 · Threshold.** `[L1-fresh-in-5s]`: a post visible to active followers within **5 s**, p95
+- **3 · The naive design.** Push to every follower: one celebrity post is 110 M writes, and every ordinary post queues behind it
+- **4 · Forces.** Authors above some follower count are **never pushed**: their posts are **pulled** at read time
 
-<sub>Estimates · the 200 ms read budget</sub>
+*Used in:* Challenge 1 · R1 · Challenge 2
 
-*initial target p99 200 ms · 140 ms used, 60 ms spare*
+Third, the number that breaks push. A celebrity with a hundred and ten million followers posts once. At a hundred and twenty thousand inserts a second, the whole fleet's capacity, that's nine hundred seconds. Fifteen minutes, for one post. The threshold is the freshness requirement, `[L1-fresh-in-5s]`: five seconds at p-ninety-five. So the naive design, push to every follower, fails twice: the celebrity's own post arrives minutes late, and every ordinary post queues behind it. This forces the second idea: above some follower count, an author is never pushed. Their posts are pulled when the reader opens. Where that line sits is challenge two. It breaks runner-up R1 in challenge one.
 
-![The 200 ms read budget: 140 ms across five stages, 60 ms spare for tail jitter](video/svg/budget.svg)
+#### IDs take 4 terabytes; post bodies would take 250
 
-The two-hundred-millisecond read budget, as one bar. Ten milliseconds to read the viewer's timeline and followed celebrity lists from Redis. Ten milliseconds to read the block set and filter visibility. Eighty milliseconds as a hard deadline for the ranking service. Twenty milliseconds for a fifty-key multi-get from the post cache. And twenty milliseconds for serialization and network. One hundred and forty milliseconds used, sixty spare for garbage collection or a slow shard. The constraint it forces: ranking is half the active budget and belongs to another team, so it gets an eighty-millisecond timeout and an immediate local fallback.
+<sub>Estimates · 4 of 7 · timeline memory</sub>
+
+- **1 · Calculation.** 500 M readers × 500 entries × 16 B = **4 TB**; × 3 replicas = **12 TB**. With 1 KB bodies: **250 TB** (750 TB replicated)
+- **2 · Threshold.** One cache node: ~64–100 GB of usable RAM *(illustrative)*. 12 TB ≈ **150 nodes**; 750 TB ≈ **9,000**
+- **3 · The naive design.** Copy the post itself into every timeline: 60 × the memory, and an edit or delete must chase every copy
+- **4 · Forces.** Timelines hold **16-byte IDs only**, bounded at **500**, for **active** readers; bodies live in one place
+
+*Used in:* Challenge 1 · Challenge 3 · Challenge 6
+
+Fourth, how much memory a precomputed view costs. Five hundred million readers, five hundred entries each, sixteen bytes an entry from the primer: four terabytes. Three replicas: twelve. If each entry carried a one-kilobyte post body instead, two hundred and fifty terabytes, seven hundred and fifty replicated. A cache node has sixty-four to a hundred gigabytes of usable memory. Twelve terabytes is about a hundred and fifty nodes: a real cluster, but an ordinary one. Seven hundred and fifty terabytes is nine thousand. So the naive design, copying the post into every timeline, costs sixty times the memory. Worse, an edit or a delete must then chase every copy. This forces the shape of a timeline: sixteen-byte IDs only, capped at five hundred, only for readers active in the last thirty days. Post bodies live in exactly one place. You'll see it in challenge one's timeline cache, in challenge three's deletes, and in challenge six's memory bill.
+
+#### 4.5 million post reads a second, from a 100 GB hot set
+
+<sub>Estimates · 5 of 7 · hydration</sub>
+
+- **1 · Calculation.** 90,000 opens/s × 50 posts = **4.5 M post reads/s**. Hot set: 50 M posts/day × 2 days × 1 KB ≈ **100 GB**
+- **2 · Threshold.** One PostgreSQL shard: ~10–50 k point reads/s *(illustrative)*. 4.5 M/s is **90–450 shards** of read capacity
+- **3 · The naive design.** Hydrate from the database of record: hundreds of shards sized for reads of 100 GB of data
+- **4 · Forces.** An **isolated post cache** in memory: 100 GB serves 4.5 M reads/s; the database fills misses
+
+*Used in:* Challenge 3 · V3
+
+Fifth: once we have fifty winning IDs, we need fifty post bodies. Hydration. Ninety thousand opens a second times fifty posts is four and a half million post reads a second. But which posts? Mostly the last two days: fifty million a day, two days, a kilobyte each. About a hundred gigabytes. One PostgreSQL shard serves ten to fifty thousand point reads a second. Four and a half million is ninety to four hundred and fifty shards of read capacity. So the naive design, hydrate from the database of record, buys hundreds of shards to read a hundred gigabytes. This forces a separate post cache in memory: a hundred gigabytes serves four and a half million reads a second, and the database only fills misses. Isolated, so a hot post can't evict timelines. That's challenge three and version three.
+
+#### One lost shard: 340,000 rebuild reads a second
+
+<sub>Estimates · 6 of 7 · losing a cache shard</sub>
+
+- **1 · Calculation.** 500 M timelines ÷ 100 shards = **5 M per shard**; 20 % open in 10 min ≈ **1,700/s** × 200 followees = **340,000 reads/s**
+- **2 · Threshold.** Spare read capacity of the author index, beyond normal traffic: ~**100 k reads/s** *(illustrative)*
+- **3 · The naive design.** Rebuild every missing timeline on first open, unthrottled: 3 × the spare, and the slowdown hits **every** reader
+- **4 · Forces.** Rebuilds **coalesced and rate-limited** (500/s ≈ 100 k reads/s); readers over the limit get a **degraded** feed
+
+*Used in:* Challenge 5
+
+Sixth: failure. A timeline is derived, so losing it is never data loss. But what does rebuilding cost? Five hundred million timelines over a hundred shards: five million per shard. If one dies and a fifth of those readers open the app in the next ten minutes, that's seventeen hundred rebuilds a second, each pulling two hundred followees. Three hundred and forty thousand reads a second. Compare it with the author index's spare capacity beyond normal traffic: say a hundred thousand reads a second. The naive design rebuilds every missing timeline on first open. That's three times the spare, and the slowdown hits every reader of the store, not just the five million. So rebuilds must be coalesced per reader and rate-limited: five hundred a second is a hundred thousand reads. Readers over the limit get a degraded feed at once. That's challenge five.
+
+#### Why ranking gets 80 ms and not 150
+
+<sub>Estimates · 7 of 7 · the latency budget</sub>
+
+- **1 · Calculation.** 200 ms − 20 network − 10 timeline read − 10 visibility filter − 20 hydration = **140 ms** of room
+- **2 · Threshold.** `[L2-open-in-200ms]`: first page within **200 ms** at p99 (the clarifying answer)
+- **3 · The naive design.** Wait for ranking: 70 ms on a good day fits; on a bad model rollout, **300 ms** blows the whole feed
+- **4 · Forces.** Ranking gets a hard **80 ms deadline** and a local fallback; **60 ms** stays spare for tail jitter
+
+*Used in:* Challenge 5
+
+The last number is a budget, derived by subtraction. Start from two hundred milliseconds. Subtract what is fixed: twenty for network and serialisation, ten to read the timeline and celebrity lists, ten for the block and visibility check, twenty for the fifty-post multi-get. A hundred and forty milliseconds remain. The threshold is the requirement itself: `[L2-open-in-200ms]`. The naive design waits for ranking. Seventy milliseconds on a good day fits. On the day a heavier model rolls out at three hundred, the whole feed is late, and ranking belongs to another team. So ranking gets a hard eighty-millisecond deadline and a local fallback, and sixty milliseconds stay spare for tail jitter, a slow shard or a garbage-collection pause. That deadline is enforced in challenge five.
+
+#### 200 ms, stage by stage, with the spare named
+
+<sub>Estimates · the budget as one bar</sub>
+
+*initial target · p99 ≤ 200 ms*
+
+![The 200 ms read budget: 140 ms across the stages, ranking capped at 80 ms, 60 ms spare](video/svg/budget.svg)
+
+The same budget as one bar: twenty milliseconds to fetch and filter, eighty for ranking, twenty for the post cache, twenty for the network. A hundred and forty used, sixty spare.
+
+#### Seven numbers and the decision each one made
+
+<sub>Estimates · summary</sub>
+
+| Number | Arithmetic | Decision it forced |
+|---|---|---|
+| **90 k opens/s · 18 M reads/s** | 2.5 B/day × 3; × 200 followees | precompute a view per reader |
+| **120 k inserts/s** | 580 posts/s × 200; 50 % active | push is affordable for ordinary authors |
+| **900 s per celebrity post** | 110 M ÷ 120 k/s | pull authors above a line |
+| **4 TB vs 250 TB** | 500 M × 500 × 16 B | 16-byte IDs, 500 per active reader |
+| **4.5 M post reads/s** | 90 k × 50; 100 GB hot | an isolated post cache |
+| **340 k rebuild reads/s** | 1,700/s × 200 | coalesced, rate-limited rebuilds |
+| **80 ms for ranking** | 200 − 60 fixed, 60 spare | a hard deadline with a fallback |
+
+On one slide, as I'd leave it on the whiteboard. Ninety thousand opens and eighteen million reads: precompute. A hundred and twenty thousand inserts: push is affordable for most. Nine hundred seconds per celebrity post: pull above a line. Four terabytes against two hundred and fifty: IDs only. Four and a half million post reads: a post cache. Three hundred and forty thousand rebuild reads: coalesce and rate-limit. And eighty milliseconds for ranking, with a fallback.
+
+> [!IMPORTANT]
+> **Coach:** Notice every row ends in a decision, not a number. That is what is graded in this chapter.
 
 ## 3 · API and data model
 
-*What crosses the wire, and which stores are truth versus derived*
+*Journeys → contracts → entities → columns, one step at a time*
 
-Chapter three: the wire contracts and the physical data model. Every endpoint is tagged with the functional requirement it serves, and every store is marked as either durable truth or a rebuildable derived view.
+Chapter three. I won't write a finished API and five finished tables. I'll walk each requirement as a journey, let the endpoint fall out of it, and add each field only when something needs it. Then the entities, their names, and the columns, one group at a time.
 
-#### Time-ordered post IDs on write; a score-and-ID cursor on read
+### 3.1 · Journeys → API
 
-<sub>API · publish and read (FR1, FR2)</sub>
+> [!IMPORTANT]
+> **Coach:** Three point one: one journey per functional requirement. Watch what is known at each step; that is what decides the contract.
 
-*serves FR1 & FR2 · idempotent publish; cursor, never offset*
+#### The reader opens the app: what is known, and what must happen
+
+<sub>3.1 · journey for FR2</sub>
+
+![Journey FR2: from what the phone knows to fifty ranked posts and a place to continue](video/svg/j-read.svg)
+
+FR2 first, because reads are fifty times more frequent. The reader opens the app. What does the phone know? Who the reader is, from the auth token. And, when scrolling, where the last page ended. Nothing else. It asks for the first page: fifty posts. The feed service has to learn who this reader follows and blocks. That lives in the social graph, owned by another team. Then the recent post IDs of those authors. Then scores for about two hundred candidates, from the ranking service. Then the bodies of the fifty winners. And it answers: fifty posts, and where to continue.
+
+#### GET /v1/feed, one field at a time
+
+<sub>3.1 · API for FR2</sub>
 
 ```http
-POST /v1/posts          Idempotency-Key: 7c1e9f4a-2b
-{"text": "Launch day", "media_ids": ["m_88"]}
-201 {"post_id": "1860371549", "created_at": "18:00Z"}
-
-GET /v1/feed?limit=50&cursor=eyJzIjowLjgyfQ
-200 {"items": [{"post_id": "186037", "author": "u_42",
-                "text": "Launch day"}],
-     "next_cursor": "eyJzIjowLjc3fQ", "fallback": false}
+GET /v1/feed?limit=50
+            &cursor=eyJzIjowLjgyfQ
+Authorization: Bearer <reader token>
+HTTP/1.1 200 OK
+{"items": [{"post_id": "1860371549",
+   "author": {"id": "u-42", "name": "Ana"},
+   "text": "Launch day", "media": [...]}],
+ "next_cursor": "eyJzIjowLjc3fQ"}
 ```
 
-Publishing and reading on the wire, serving FR1 and FR2. On POST v1 posts, the client sends an idempotency key minted when the user taps post, the text, media IDs uploaded through the media pipeline, and the audience. The server commits the post and outbox row and returns two-oh-one with a sixty-four-bit time-ordered post ID. A retry with the same key returns two hundred with the same post ID. On GET v1 feed, the client passes a limit of fifty and an opaque cursor. The cursor encodes the ranking score and post ID of the last item on the previous page — never an integer offset, which shifts when new posts arrive. And the response carries a boolean fallback flag so both the client and our telemetry know when ranking or timeline rebuild degraded.
+| Field | Needed by |
+|---|---|
+| `GET /v1/feed?limit=50` | **FR2** |
+| `&cursor=eyJzIjowLjgyfQ` | **FR2** `[S3-no-duplicate-posts]` |
+| `Authorization: Bearer <reader token>` | **FR2** |
+| `HTTP/1.1 200 OK` | `[L2-open-in-200ms]` |
+| `{"items": [{"post_id": "1860371549",` | **FR2** |
+| `"author": {"id": "u-42", "name": "Ana"},` | **FR2** |
+| `"next_cursor": "eyJzIjowLjc3fQ"}` | **FR2** `[S3-no-duplicate-posts]` |
 
-#### Five contracts, each tied to a requirement
+The endpoint falls out of the journey. GET v1 feed, with a limit of fifty: the first page FR2 names. A cursor for every page after the first: an opaque value saying where the last page ended. Not an offset; challenge four shows why an offset repeats posts and breaks `[S3-no-duplicate-posts]`. The reader comes from the Authorization header, never from a parameter, so nobody reads someone else's feed. A synchronous two hundred. Reading must answer in two hundred milliseconds, `[L2-open-in-200ms]`, so there is nothing to defer. The items: each one carries its post ID, so the client can de-duplicate and act on it. The author's display data, the text and the media references: exactly what the screen draws. And the next cursor, to continue.
 
-<sub>API · all endpoints and internal RPCs</sub>
+#### What is not in v1, and why I say it out loud
 
-| Endpoint or RPC | Serves | What it does and returns |
+<sub>3.1 · the field audit</sub>
+
+- **like_count, comment_count.** Not in any FR here: a separate counter service, read beside hydration (a follow-up).
+- **rank score.** Internal. Shown to the client, it becomes a contract the ranking team can never change.
+- **offset, page number.** Repeats and skips posts when new ones arrive: the cursor replaces them.
+- **seen / read state.** No requirement here; it would turn every read into a write.
+
+The fields I'm leaving out, said aloud, because an interviewer will ask. Like and comment counts: no requirement in scope. They come from a separate counter service, read beside hydration. That's a follow-up. The ranking score: internal. Expose it once and it's a contract the ranking team can never change. An offset or page number: it repeats and skips posts whenever new ones arrive. The cursor replaces it. Seen or read state: no requirement needs it, and it would turn every read into a write.
+
+> [!IMPORTANT]
+> **Coach:** A field with no requirement behind it is a question the interviewer gets to ask you. Cut it first.
+
+#### The author taps Post: commit the truth, answer fast
+
+<sub>3.1 · journey for FR1</sub>
+
+![Journey FR1: commit the post and its author index, answer with the ID; followers are told later](video/svg/j-publish.svg)
+
+FR1: publishing. The phone knows who the author is, the text, and the IDs of media already uploaded through the media pipeline. It sends the post with its audience and a key that makes a retry safe. The post service commits the post. This row is the durable truth. It indexes the post under its author, newest first, because readers will ask for an author's recent posts. And it answers with the post's ID and time. Followers learn about it later. Not inside this request: the five-second freshness target gives us time, and a celebrity post could never finish inside a request.
+
+#### POST /v1/posts, one field at a time
+
+<sub>3.1 · API for FR1</sub>
+
+```http
+POST /v1/posts
+Authorization: Bearer <author token>
+Idempotency-Key: 7c1e-4b9a-…
+{"text": "Launch day",
+ "media_ids": ["m-88"],
+ "audience": "followers"}
+HTTP/1.1 201 Created
+{"post_id": "1860371549",
+ "created_at": "2026-12-02T18:04:11Z"}
+```
+
+| Field | Needed by |
+|---|---|
+| `POST /v1/posts` | **FR1** |
+| `Idempotency-Key: 7c1e-4b9a-…` | `[S2-never-lose-a-post]` `[S3-no-duplicate-posts]` |
+| `{"text": "Launch day",` | **FR1** |
+| `"audience": "followers"}` | **FR4** |
+| `HTTP/1.1 201 Created` | `[S2-never-lose-a-post]` |
+| `{"post_id": "1860371549",` | **FR1** **FR4** |
+
+The contract, field by field. POST v1 posts. The author is the token's owner, never a body field. An Idempotency-Key, minted when the author taps Post. A mobile retry after a lost answer is normal: the key makes the retry return the same post instead of a second one, and the client can keep retrying until it hears back. That's `[S2-never-lose-a-post]` and `[S3-no-duplicate-posts]`. The text and media IDs: what FR1 publishes. Media bytes never pass through here. The audience, because FR4 lets an author narrow it later. Two-oh-one Created, synchronously. The commit is one row on one shard, at seventeen hundred a second: no reason to defer it. Once the author sees two-oh-one, the post is durable. That is `[S2-never-lose-a-post]`. The post ID and its time. The ID is what deletes and timelines will refer to.
+
+#### Follow: an edge in someone else's system
+
+<sub>3.1 · journey for FR3</sub>
+
+![Journey FR3: one edge in the social graph; the next open reflects it](video/svg/j-follow.svg)
+
+FR3: following. The reader follows u-forty-two. The feed service adds the edge in the social graph. And the next open includes u-forty-two's posts. The edge itself is the partner team's. We call it; we don't store it. What we must not do is copy history into the reader's timeline on every follow. The read path will cover it.
+
+#### Follow, block and delete: three idempotent calls
+
+<sub>3.1 · API for FR3 and FR4</sub>
+
+```http
+PUT /v1/follows/u-42      → 204
+PUT /v1/blocks/u-9        → 204
+DELETE /v1/posts/1860371549
+                           → 204
+```
+
+| Field | Needed by |
+|---|---|
+| `PUT /v1/follows/u-42      → 204` | **FR3** |
+| `PUT /v1/blocks/u-9        → 204` | **FR4** `[S1-hidden-stays-hidden]` |
+| `DELETE /v1/posts/1860371549` | **FR4** `[S1-hidden-stays-hidden]` |
+
+These three are small, so one slide. PUT follows u-forty-two, answered two-oh-four. PUT, not POST, because following twice is the same as following once. PUT blocks u-nine. FR4: a blocked author disappears from my feed within five seconds. That's `[S1-hidden-stays-hidden]`. And DELETE a post, by the ID that publishing returned. Also FR4, also `[S1-hidden-stays-hidden]`.
+
+#### A delete is one row; the promise is about every reader
+
+<sub>3.1 · journey for FR4</sub>
+
+![Journey FR4: one row marked deleted; the promise is that no reader sees it after 5 s](video/svg/j-remove.svg)
+
+Walk the delete, because its promise is unusual. The author deletes post seventy-three eleven. The post service marks one row deleted. And answers. But the requirement isn't about that row. It's about every reader: within five seconds, no feed may return seventy-three eleven. Keep that in mind: whatever we precompute later, a delete must stay cheap.
+
+#### Five contracts, each tagged with what needs it
+
+<sub>3.1 · every interface</sub>
+
+| Interface | Serves | The deciding field or choice |
 |---|---|---|
-| `POST /v1/posts` + `Idempotency-Key` | FR1 | 201 `{post_id}` (retry → 200); writes `post`, `outbox`, `author_index` |
-| `GET /v1/feed?limit=50&cursor=` | FR2 | 200 `{items[50], next_cursor, fallback}`; cursor is `(score, post_id)` |
-| `POST` · `DELETE /v1/follows/{id}` | FR3 | 200; writes graph edge; no timeline backfill (merge or next post covers it) |
-| `DELETE /v1/posts/{id}` · `POST /v1/blocks/{id}` | FR4 | 200; sets `status=deleted` + outbox invalidation; hidden on read ≤ 5 s |
-| `Rank(viewer_id, candidate_ids[], deadline_ms=80)` | FR2 | internal gRPC: 200 candidate IDs in, scores out within 80 ms or local fallback |
+| `GET /v1/feed` | FR2 | a cursor, not an offset; synchronous within 200 ms |
+| `POST /v1/posts` | FR1 | `Idempotency-Key`; `201` once durable |
+| `PUT /v1/follows/{id}` | FR3 | idempotent; the edge lives in the social graph |
+| `PUT /v1/blocks/{id}` · `DELETE /v1/posts/{id}` | FR4 | one write each; hidden everywhere within 5 s |
+| `Rank(viewer, candidate_ids[])` (gRPC) | ranking | IDs in, scores out; the deadline comes in chapter 2's budget |
 
-All five contracts in one table. Publish writes the post row, the outbox row, and the author-index entry, keyed by the client's idempotency key. Read returns fifty hydrated posts, the next score-and-ID cursor, and the fallback flag. Follow and unfollow update the social graph edge with no timeline backfill: if you follow a celebrity, your very next read merges their recent list; if you unfollow or block someone, your next read filters them out immediately. Delete and block write the tombstone and emit a cache invalidation event so the post disappears on read within five seconds. And internally, Rank takes the viewer ID, up to two hundred candidate post IDs, and an eighty-millisecond deadline: IDs in, scores out, while heavy user and post features stay inside the ranking service.
+All the interfaces on one slide. Read, with a cursor, synchronous. Publish, idempotent, two-oh-one once durable. Follow, idempotent, in the graph. Block and delete: one write each, with a five-second promise. And internally, Rank: candidate IDs in, scores out. Heavy features stay inside the ranking service.
 
-#### Three durable stores of truth above; two in-memory caches below
+### 3.2 · Entities and names
 
-<sub>Data · physical model</sub>
+> [!IMPORTANT]
+> **Coach:** Three point two: which things the journeys talk about, how they relate, and why each is called what it is.
 
-![The physical model: sharded PostgreSQL and Cassandra hold truth; Redis and Memcached hold derived views](video/svg/erd-physical.svg)
+#### Three roles, two relationships, and one skewed cardinality
 
-The physical data model, built table by table. First, the post table in sharded PostgreSQL, the red header in the centre because the whole design hinges on it. Its primary key is a sixty-four-bit post ID packing a millisecond timestamp, the logical shard ID, and a sequence, plus a unique constraint on author and client idempotency key, the audience, and the status. Second, to its left, the outbox table on the exact same PostgreSQL shard, committed in the same local transaction as the post creation or deletion it announces. Third, to its right, the author index in Cassandra: partitioned by author ID and clustered by created-at descending and post ID. One single-partition slice scan returns any author's newest hundred post IDs for celebrity pulls, shard-loss rebuilds, or forty-eight-hour catch-up. Fourth, on the lower left in memory, the Redis Cluster timeline cache: a sorted set per active viewer capped at five hundred sixteen-byte IDs, a replicated sorted set per celebrity capped at a hundred IDs, and a five-minute ranked session snapshot for stable pagination. Derived and rebuildable. Fifth, on the lower right, the isolated Memcached post cache: hydrated post bodies and statuses with a five-minute TTL, plus a one-hour recently-removed tombstone set that backs up cache invalidation.
+<sub>3.2 · conceptual model</sub>
 
-#### From published and fanned out to restricted, deleted and purged
+![Conceptual model (Chen): READER follows AUTHOR (N:M, skewed); AUTHOR writes POST](video/svg/erd-concept.svg)
 
-<sub>Data · the lifecycle of one post</sub>
+The journeys talk about three things. Identity only. A reader, identified by user ID. An author, also identified by user ID. A reader follows authors: many to many. A post, with its ID and text. An author writes many posts, and every post has one author. Read the note: reader and author are one user in two roles. And the many-to-many is wildly skewed: two hundred followees on average, up to a hundred and ten million followers. That skew, not any table, is what the whole design is about.
 
-![The lifecycle of a post: visibility changes happen immediately on read; timeline cleanup is lazy](video/svg/state-post.svg)
+#### “Feed” is four things: only one of them is truth
 
-And the lifecycle of one post. It starts Published when the post row and outbox row commit in PostgreSQL. The fan-out worker either pushes its ID to active followers or appends it to the celebrity's recent list: state FannedOut. If the author narrows the audience, the row becomes Restricted, enforced immediately by the read-time filter. If the author deletes the post — from FannedOut or Restricted — the row becomes Deleted, the post cache is invalidated, and the ID enters the recently-removed set, hiding it everywhere within five seconds. Later, a background job lazily trims stale IDs from timelines until the post is Purged. And if a viewer's timeline shard is lost or expired after thirty inactive days, opening the app transitions their view through Rebuilt by pulling the author index.
+<sub>3.2 · naming and boundaries</sub>
+
+| Name | What it is | Store | Truth? |
+|---|---|---|---|
+| **post** | the post itself: text, audience, status | PostgreSQL row | **yes** |
+| **author_index** | an author's post IDs, newest first | Cassandra partition | derived, durable |
+| **timeline** | one reader's candidate post IDs | memory (challenge 1) | derived, rebuildable |
+| **feed** | the ranked, filtered, hydrated response | never stored | no |
+
+Nothing in a store is called `feed`: a feed is computed on every open, from one truth and its copies.
+
+A naming question before any table. Feed means four different things. The post: text, audience, status. The only truth. A PostgreSQL row. The author index: one author's post IDs, newest first. Derived from posts, but durable, in Cassandra, because readers ask for an author's recent posts by author. The timeline: one reader's candidate post IDs. Derived and rebuildable. It doesn't exist yet; it arrives in challenge one. And the feed: the ranked, filtered, hydrated response. Never stored. So nothing in a store is called feed. That one rule answers the delete question before it's asked: copies may be stale, because the truth is checked when the feed is computed.
+
+### 3.3 · The physical model
+
+> [!IMPORTANT]
+> **Coach:** Three point three: the same physical model, built a few columns at a time. Each column appears with the reason it exists, and not before.
+
+#### post: each column group tied to a step of a journey
+
+<sub>3.3 · physical · post</sub>
+
+![Physical model, step 1: post (identity, the FR1 fields, the idempotency key, the time)](video/svg/erd-3a.svg)
+
+The post table, from the FR1 journey. Its identity: the sixty-four-bit time-ordered post ID from the primer. Sharded by it. Who wrote it, and what: author ID, indexed, the text, and the media IDs. The client key, unique: the Idempotency-Key. A retried POST hits the unique key and returns the existing post. And when it was created.
+
+#### author_index for FR2; audience and status for FR4
+
+<sub>3.3 · physical · author index and visibility</sub>
+
+![Physical model, step 2: the author index (Cassandra) and the post's audience and status](video/svg/erd-3b.svg)
+
+Two additions, on the same picture. The author index, from the FR2 journey: partitioned by author ID, clustered by time descending, holding post IDs. One partition read returns an author's newest posts. It's how V1 pulls. And two columns on post, for FR4: the audience, and the status. A delete sets status deleted. That's the one write the delete journey promised.
+
+#### What the status column can hold, from the FRs alone
+
+<sub>3.3 · the post's lifecycle</sub>
+
+![A post's lifecycle as the requirements define it: published, restricted, deleted](video/svg/state-post.svg)
+
+The status column's lifecycle, from the requirements alone. A post starts published. Narrowing the audience makes it restricted. And a delete, from either state, makes it deleted: hidden within five seconds.
+
+> [!IMPORTANT]
+> **Coach:** Notice what is not here: no outbox, no timeline, no tier, no cache, no session. Each of those answers a problem we haven't met yet. They arrive in the challenge that needs them.
 
 ## 4 · Design, driven by challenges
 
 *V1 is the C4 container view; every challenge evolves it*
 
-Chapter four: the architecture, starting from version one as our C4 container view. Version one separates the write path from the read path and passes post IDs rather than bodies to ranking. Then the interviewer attacks it six times, and every fix either adds a C4 delta on the same canvas or zooms into a container's components.
+Chapter four: the architecture, starting from version one as our C4 container view. Version one is deliberately the pull design: correct, simple, and the shape chapter five will recommend at small scale. Chapter two already told us where it breaks. Then the interviewer attacks it six times, and every fix either adds a C4 delta on the same canvas or zooms into a container's components.
 
 #### V1Version 1: separate write and read paths, pulling by author
 
@@ -346,24 +609,17 @@ Each PostgreSQL shard holds post and outbox with a sync standby. Cassandra parti
 ### 4.1 · Challenge 1: Ninety thousand opens, and the 110 M-follower post
 
 > [!IMPORTANT]
-> **Coach:** Challenge one is the crux of the news feed: pure pull melts on normal opens, and pure push stalls on the first celebrity post.
+> **Coach:** Challenge one is the crux of the news feed: pure pull melts on ordinary opens, and pure push stalls on the first celebrity post.
 
-> **Interviewer:** Five hundred million daily users open the app five times a day — and on the other side, a celebrity with 110 million followers posts. Walk me through what breaks in V1, and why pure push breaks too.
+> **Interviewer:** Five hundred million daily users open the app five times a day, and on the other side a celebrity with 110 million followers posts. Walk me through what V1 does at peak, and what you'd build instead.
 
-#### Pure pull melts at 90,000 opens/s; pure push stalls on @star
+#### Seven p.m.: 90,000 opens a second, each a 200-way gather
 
 <sub>Challenge 1 of 6 · the trace</sub>
 
-| When | What happens |
-|---|---|
-| 19:00:00 | 90,000 opens/s × 200 followees = 18,000,000 author-index reads/s on V1 |
-| naive fix | pure push on write: precompute every follower's timeline (120,000 inserts/s avg) |
-| 20:00:00 | @star (110 M followers) posts: 110 M ÷ 120,000/s = 900 s (15 min) of the fleet |
-| 20:00:30 | @ana posts to 300 friends; queued behind @star → friends see it 14 min late |
+![Challenge 1 trace: V1 gathers 200 author slices per open, 18 M reads/s at peak](video/svg/seq-c1-melt.svg)
 
-- **Why neither works alone.** Pull pays O(followees) on every read; push pays O(followers) on every write.
-
-The trace shows why neither pure pull nor pure push survives. At seven p.m., ninety thousand feed opens a second times two hundred followees is eighteen million author-index reads a second on V1. Switching to pure push on write looks fine for ordinary authors. Then at eight p.m., @star with a hundred and ten million followers posts once—consuming fifteen minutes of the entire fan-out fleet. Thirty seconds later, @ana posts to three hundred friends and waits fourteen minutes behind @star. Pull pays on every read; push pays on every write.
+Trace one open on V1 at seven p.m. Ninety thousand readers a second call GET feed. The feed service asks the social graph who u-seven follows, And gets two hundred authors. It reads two hundred author-index slices, one per followee. Times ninety thousand opens: eighteen million reads a second. Estimate one. The store's p-ninety-nine climbs from five milliseconds to nine hundred as queues build. Ranking waits for the slowest slice, And the reader gets a page after more than a second, or a timeout. Pull pays on every read.
 
 #### V1 does a 200-way merge on every open across 90,000 opens/s
 
@@ -371,7 +627,88 @@ The trace shows why neither pure pull nor pure push survives. At seven p.m., nin
 
 ![V1 break: 18 M author-index reads/s at peak](video/svg/v1-break.svg)
 
-Here is version one with the break marked. The posts store takes eighteen million author-index reads a second, Because the feed service performs a two-hundred-way gather on every single open. That breaks `[L2-open-in-200ms]` under normal evening load, while pure push breaks `[L1-fresh-in-5s]` the moment a celebrity posts.
+Here is version one with the break marked. The posts store takes eighteen million author-index reads a second, Because the feed service gathers two hundred authors on every open. That breaks `[L2-open-in-200ms]` on an ordinary evening.
+
+#### Six ways to build the feed, before picking one
+
+<sub>Challenge 1 of 6 · the options</sub>
+
+| Approach | Read at 90 k/s | Fails when |
+|---|---|---|
+| A · pull from the database on open (V1) | 18 M reads/s | any real scale: estimate 1 |
+| B · push full post bodies | 1 read | 250 TB of RAM; every delete chases copies |
+| C · push post IDs to every follower | 1 read | runner-up R1: next |
+| D · pull from a cached list per author | 18 M cache reads/s | runner-up R2: correct, but the read cost |
+| E · a managed activity-feed service | vendor's | our 80 ms ranking and read-time privacy rules; the bill |
+| F · push IDs below a line, pull above it | 1 + ~20 reads | to be earned: after R1 and R2 |
+
+Six options. Fast on the ones that fail on one obvious axis, slow on the two an interviewer will argue for. A is V1. Estimate one already broke it. B, push the whole post body: two hundred and fifty terabytes of memory, and every delete chases copies. Estimate four. C, push sixteen-byte IDs to every follower. Fan-out on write, the textbook answer. Runner-up R1. D, keep pulling, but from a cached recent list per author instead of the database. Fan-out on read, done well. It's correct, and it's the closest rival: runner-up R2. E, buy a managed activity-feed service: it can't run our eighty-millisecond ranking call or our read-time privacy rules, and the bill at half a billion daily users is its own design review. And F, push below a line and pull above it. I won't assert it. Let me earn it against R1 and R2 first.
+
+#### R1 · Pure push: every post to every follower
+
+<sub>Challenge 1 · runner-up R1</sub>
+
+![Runner-up R1: Pure push: every post to every follower](video/svg/ru-push.svg)
+
+Runner-up R1, drawn on the same board. Here's V1, exactly where we left it. R1 draws in three boxes. Post events: a Kafka log the post service feeds through an outbox. Fan-out workers that consume it and page through each author's followers. And a timeline cache in Redis: one sorted set of post IDs per reader. Now the colours. The log is R1's, So are the workers, And so is the timeline cache. Everything in blue is V1, unchanged; the feed service now reads one key.
+
+#### One post, one ID into every follower's timeline
+
+<sub>Challenge 1 · runner-up R1 · how it works</sub>
+
+![Runner-up R1, how it works: Pure push: every post to every follower](video/svg/seq-ru1-how.svg)
+
+How it works, step by step. At-ana, with two hundred followers, posts p-one. The post service publishes PostCreated through the outbox. A fan-out worker consumes it, keyed by author. It Z-ADDs p-one into each of the two hundred followers' timelines, trimming each to five hundred. Two hundred inserts, under two milliseconds. When reader u-seven opens the app, the feed service reads one sorted set, One key, one read. Estimate one is solved: ninety thousand reads a second, not eighteen million.
+
+#### One celebrity post holds the whole fleet for 15 minutes
+
+<sub>Challenge 1 · runner-up R1 · where it breaks</sub>
+
+![Runner-up R1 breaks: 110 M followers ÷ 120,000 inserts/s ≈ 900 s of the whole fan-out fleet (chapter 2)](video/svg/seq-ru1-breaks.svg)
+
+Where it breaks. At eight p.m., at-star, with a hundred and ten million followers, posts p-two. The workers start paging a hundred and ten million followers, a thousand at a time, And writing a hundred and ten million Z-ADDs at a hundred and twenty thousand a second. Nine hundred seconds. The whole fleet, for one post. Thirty seconds later, at-ana posts p-three. Her partition is free, but there's no free worker. Her followers see it fourteen minutes late. `[L1-fresh-in-5s]` is broken for everyone, by one author. That's estimate three: pure push pays per follower, and the tail has a hundred and ten million.
+
+#### What the pick keeps from R1, and what it adds
+
+<sub>Challenge 1 · runner-up R1 · what the winner keeps</sub>
+
+- **Keeps.** Almost all of it: the outbox, the log keyed by author, the workers, and 16-byte IDs pushed into a 500-ID timeline per active follower. That is how 99 % of posts travel.
+- **Adds.** **A line**: authors above it are never pushed. Their post is one write to their own recent list, merged at read time.
+
+What does the pick keep from R1? Almost everything: the outbox, the log keyed by author, the workers, and sixteen-byte IDs pushed into a five-hundred-entry timeline per active follower. That's how ninety-nine percent of posts travel. What it adds: a line. Authors above it are never pushed. Their post is one write to their own recent list, merged when a reader opens.
+
+#### R2 · Pull from a cached recent list per author
+
+<sub>Challenge 1 · runner-up R2</sub>
+
+![Runner-up R2: Pull from a cached recent list per author](video/svg/ru-pull.svg)
+
+Runner-up R2, the strongest rival, on the same board. V1 again. I've erased R1's log, workers and timelines, and the arrow from the feed service to the author index. R2 draws in one box instead, next to the feed service: an author cache in Redis, holding each author's last hundred post IDs. The feed service is coloured: it now reads two hundred of those lists per open, And the author cache is coloured: the one box V1 doesn't have. The post service also appends each new ID to its author's list; the sequence shows that arrow.
+
+#### Each post appended once; every open reads 200 lists
+
+<sub>Challenge 1 · runner-up R2 · how it works</sub>
+
+![Runner-up R2, how it works: Pull from a cached recent list per author](video/svg/seq-ru2-how.svg)
+
+How it works. At-ana posts p-one. The post service pushes p-one onto her recent list and trims it to a hundred. One write per post, whatever the follower count. A celebrity costs the same as anyone. Reader u-seven opens the app. The feed service asks the graph for the followees, And gets two hundred. It reads those two hundred lists in one pipelined batch, And merges them by time. And a delete is trivial: the post is in one list. Nothing to chase.
+
+#### Correct, but 18 M reads a second and a 200-way tail
+
+<sub>Challenge 1 · runner-up R2 · where it breaks</sub>
+
+![Runner-up R2 breaks: 90,000 opens/s × 200 lists = 18 M key reads/s; each open waits for its slowest shard (chapter 2)](video/svg/seq-ru2-breaks.svg)
+
+Where does it break? Honestly, on safety it doesn't. One copy of every list, deletes trivial, `[S1-hidden-stays-hidden]` easy. It breaks on numbers. Ninety thousand opens a second, And each open reads two lists from shard one, A hundred and ninety-six more spread over almost every shard, And two from shard thirty-seven, which is pausing for forty milliseconds. That's eighteen million key reads a second, estimate one again, now in memory instead of on disk. Cheaper, but still about a hundred cache shards for reads alone. And every open waits for its slowest of about a hundred shards. One pause anywhere shows up in everyone's p-ninety-nine: `[L2-open-in-200ms]` is at the mercy of the worst shard. Worst of all, the cost grows with followees, on every open, forever. R2 is correct; it loses on estimate one.
+
+#### What the pick keeps from R2, and what it adds
+
+<sub>Challenge 1 · runner-up R2 · what the winner keeps</sub>
+
+- **Keeps.** The recent list per author, exactly: it becomes `celeb:{author_id}`, but only for the ~20 celebrities a reader follows.
+- **Adds.** **Push for everyone else**, so an open reads 1 timeline + ~20 lists, not 200, and the read cost no longer grows with followees.
+
+What does the pick keep from R2? The recent list per author, exactly. It becomes celeb colon author, but only for the twenty or so celebrities a reader follows. What it adds: push for everyone else, so an open reads one timeline plus about twenty lists, not two hundred. So the pick is R1 and R2, each used where its number is small.
 
 #### Hybrid fan-out into bounded ID lists
 
@@ -379,37 +716,10 @@ Here is version one with the break marked. The posts store takes eighteen millio
 
 - **Protects.** `[L1-fresh-in-5s]` and `[L2-open-in-200ms]`
 - **How it works.** Push 16-byte post IDs into sorted sets for active followers of ordinary authors; for celebrities above the line, append 1 ID to celeb:{author} and merge on read.
-- **Rules out.** 18 M reads/s on open, and a 110 M-write stall when a celebrity posts.
-- **Costs.** Kafka log, fan-out workers, 12 TB Redis RAM, and a small read-time celeb merge.
+- **Rules out.** R2's 18 M reads/s on open, and R1's 110 M-write stall when a celebrity posts.
+- **Costs.** A Kafka log, fan-out workers, 12 TB of Redis, and a ~10 ms read-time merge.
 
-Mechanism one: hybrid fan-out into bounded post-ID lists. It protects `[L1-fresh-in-5s]` and `[L2-open-in-200ms]`. Below the threshold, workers push sixteen-byte post IDs into active followers' Redis sorted sets; above it, one write goes to the celebrity's recent list and readers merge on open. It rules out both eighteen million database reads on open and a hundred and ten million writes on a celebrity post. It costs a Kafka log, fan-out workers, twelve terabytes of Redis RAM, and a small read-time merge.
-
-#### Five fan-out strategies, one picked
-
-<sub>Challenge 1 of 6 · the options</sub>
-
-| Approach | Read at 90 k/s | Write per post | Celebrity (110 M) | Fails when |
-|---|---|---|---|---|
-| A · Pure pull on read (V1) | 18 M reads/s | 1 write | 1 write | past ~1,000 opens/s (any real scale) |
-| B · Pure push of post bodies | 1 Redis read | followers × 1 KB | 110 GB / post | 250 TB RAM; every edit or delete |
-| C · Pure push of post IDs | 1 Redis read | followers × 16 B | 110 M inserts | first celebrity post stalls fleet 15 min |
-| D · Managed activity-feed SaaS | vendor's | vendor's | vendor's | custom 80 ms ranking & privacy rules; bill at 500 M DAU |
-| **E · Hybrid: push IDs to active followers; pull celebrities** | 1 read + small merge | ≤ 10 k–100 k | 1 write to celeb list | threshold unmeasured, or power reader with 300 stars |
-
-Gives up strict single-path simplicity for bounded writes per post and a ~10 ms read gather.
-
-Let's compare the five serious options. A, pure pull on read, our version one: eighteen million index reads a second at peak. B, pure push of full post bodies: two hundred and fifty terabytes of RAM, and a single celebrity post copies a hundred and ten gigabytes. C, pure push of post IDs: four terabytes of RAM, one read per open, and it dies on the first celebrity post. D, buying a managed activity-feed service: fails on our custom eighty-millisecond ranking call, our read-time block filter, and cost at half a billion daily users. E, which I pick: hybrid fan-out of sixteen-byte post IDs to active followers below the threshold, and read-time pull of celebrity lists above it.
-
-> [!TIP]
-> **If asked, I'd say:** We give up single-path simplicity so that every post is bounded on write and every feed open is one timeline read plus a handful of celebrity lists.
-
-#### V2Add the event log, fan-out workers, and the timeline cache
-
-<sub>Challenge 1 of 6 · the C4 delta (V2)</sub>
-
-![V2: hybrid fan-out adds post events, fan-out workers, and the Redis timeline cache](video/svg/v2.svg)
-
-Version two, on the exact same container grid. Every box from version one keeps its position. New: post events, a Kafka log keyed by author ID, fed from the post service's transactional outbox. New: fan-out workers in Go, consuming post events, paging followers from the social graph, and writing post IDs. And new: the timeline cache in Redis Cluster, holding each active viewer's five-hundred-ID sorted set plus each celebrity's hundred-ID recent list.
+Now the mechanism, earned. It protects `[L1-fresh-in-5s]` and `[L2-open-in-200ms]`. Below the line, workers push sixteen-byte post IDs into active followers' sorted sets: R1. Above it, one write goes to the celebrity's recent list, and readers merge those few lists on open: R2. It rules out R2's eighteen million reads a second and R1's hundred-and-ten-million-write stall. It costs a Kafka log, fan-out workers, twelve terabytes of Redis, and a ten-millisecond merge on read.
 
 #### Ordinary authors fan out on write; celebrities write once and merge on read
 
@@ -417,7 +727,55 @@ Version two, on the exact same container grid. Every box from version one keeps 
 
 ![Hybrid fan-out: 200 inserts for an ordinary post, 1 insert for a celebrity post](video/svg/seq-celebrity.svg)
 
-Let's trace both paths at protocol level. First, @ana with two hundred followers posts p1. The outbox relay publishes PostCreated with tier push. A fan-out worker consumes it. It pipelines ZADD into her active followers' Redis timelines and trims each to five hundred IDs. Second, @star with a hundred and ten million followers posts p2, marked tier pull. The worker consumes the celebrity event. It writes one ZADD to celeb:@star, trims to a hundred IDs, and commits. One write instead of a hundred and ten million. The log partition is free in a millisecond. When a reader opens their feed, the feed service reads their timeline plus the recent lists of the few celebrities they follow, And gets five hundred timeline IDs plus six celebrity lists merged in ten milliseconds.
+Both paths at protocol level. At-ana, two hundred followers, posts p-one. The outbox relay publishes PostCreated with tier push. A fan-out worker consumes it, And pipelines Z-ADDs into her active followers' timelines, trimmed to five hundred. At-star, a hundred and ten million followers, posts p-two, tier pull. The worker consumes it, And writes one Z-ADD to celeb colon at-star, trimmed to a hundred. One write instead of a hundred and ten million. The partition is free again in a millisecond. When a reader opens the feed, the feed service reads their timeline plus the lists of the few celebrities they follow, Five hundred IDs and about six lists, merged in ten milliseconds.
+
+#### V2Add the event log, fan-out workers, and the timeline cache
+
+<sub>Challenge 1 of 6 · the C4 delta (V2)</sub>
+
+![V2: hybrid fan-out adds post events, fan-out workers, and the Redis timeline cache](video/svg/v2.svg)
+
+Version two, on the same container grid. Every box from version one keeps its position. New: post events, a Kafka log keyed by author ID, fed from the post service's transactional outbox. New: fan-out workers in Go, consuming post events, paging followers from the social graph, and writing post IDs. And new: the timeline cache in Redis Cluster, holding each active reader's five-hundred-ID sorted set and each celebrity's hundred-ID recent list. The feed service still keeps its arrow to the author index: that's how a lost timeline is rebuilt, in challenge five.
+
+#### Why not push to everyone, in one line
+
+<sub>Challenge 1 of 6 · rejected</sub>
+
+- **Rejected:** **Push to every follower for every author**: a 110-million-follower post is 110 million inserts — 15 minutes of fleet capacity that blocks everyone else.
+
+Rejected, in one line: pushing every post to every follower. We just walked R1: one celebrity post is fifteen minutes of the fleet.
+
+#### The hybrid needs two things the model didn't have
+
+<sub>Challenge 1 of 6 · the data delta</sub>
+
+![Data delta, challenge 1: the outbox and the timeline cache (timelines and celebrity lists)](video/svg/erd-c1.svg)
+
+This needs two things chapter three didn't have. They arrive now, marked new. An outbox on the post's own shard, committed in the same transaction as the post. A relay publishes it to Kafka. Without it, a crash between the commit and the publish leaves a post no follower ever receives. And the timeline cache: t-l colon reader, a sorted set of at most five hundred IDs, and celeb colon author, at most a hundred. Sixteen bytes an entry, estimate four.
+
+#### PostCreated: what crosses the log
+
+<sub>Challenge 1 of 6 · a new contract</sub>
+
+```protobuf
+message PostCreated {
+  int64 post_id = 1;
+  int64 author_id = 2;
+  int64 created_ms = 3;
+}
+```
+
+| Field | Needed by |
+|---|---|
+| `message PostCreated {` | **fanout** |
+| `int64 post_id = 1;` | **fanout** |
+| `int64 author_id = 2;` | **fanout** |
+| `int64 created_ms = 3;` | **fanout** |
+
+And one new contract: the event on the log. Field by field. PostCreated. Its consumer is the fan-out workers. The post ID: the only thing a timeline stores. The author ID: the partition key, so one author's posts stay in order, and what the workers page followers for. And the time, the sorted set's score. No text, no media: bodies stay in one place, estimate four.
+
+> [!IMPORTANT]
+> **Coach:** There is no tier field yet. It arrives in challenge two, with the line it describes.
 
 #### A replayable log keyed by author ID, split into fast and general lanes
 
@@ -476,20 +834,13 @@ First, we split post events into a fast lane for close friends and celebrity upd
 
 > **Interviewer:** Where exactly is the threshold between push and pull, and what happens when a viral account jumps from nine thousand to two million followers overnight?
 
-#### Four ways an uncalibrated, fixed threshold fails
+#### A guessed line: slow posts, flapping accounts, a 150 ms reader
 
 <sub>Challenge 2 of 6 · the trace</sub>
 
-| When | What happens |
-|---|---|
-| at 1 M | naive line = 1 M followers: one post = 8 s of the whole fleet (> 5 s SLO) |
-| Mon → Tue | @newstar jumps 9k → 2 M: flapping at the line duplicates or drops posts |
-| power reader | reader follows 300 celebrities: 300 × 0.5 ms = 150 ms in Redis merges |
-| 48 h catch-up | returning user taps 48 h view: 500-ID timeline lacks 2,000 raw posts |
+![Challenge 2 trace: a guessed 1 M line breaks freshness, flaps, wastes inserts, and slows power readers](video/svg/seq-c2-line.svg)
 
-- **Both sides constrain the line.** Too high breaks write freshness; too low overloads the reader's merge.
-
-Four ways a naive fixed number breaks. A round one-million cutoff means one post takes eight seconds of the whole fleet—already past our five-second target. @newstar surges across the line overnight, or hovers near it and flaps between push and pull. A power reader following three hundred celebrities spends a hundred and fifty milliseconds just merging Redis keys. And a returning user asking for forty-eight hours of chronological posts won't find them in a five-hundred-ID ranked cache. Both write freshness and read latency bound the threshold.
+Trace what a guessed line does. Say we push everyone below a million followers. At-big, with nine hundred thousand followers, posts: below the line, so push. Nine hundred thousand Z-ADDs: seven and a half seconds of the fleet. Past five seconds already. At-newstar goes from nine thousand followers to two million overnight, then drifts back to nine hundred and ninety thousand. Near the line it flips between push and pull every hour. And half of every pushed insert lands in a timeline nobody has opened in months. On the read side, a power reader follows three hundred celebrities. Three hundred recent lists at half a millisecond each, A hundred and fifty milliseconds of a two-hundred budget, before ranking even starts. The line has two sides, and a guess satisfies neither.
 
 #### Inside the fan-out workers: six components
 
@@ -571,6 +922,31 @@ on PostCreated(evt):
 
 In nine lines: line two writes one celebrity entry if tier is pull; line five picks a twenty-four-hour or thirty-day active window and pipelines ZADDs trimmed to five hundred; line nine commits the Kafka offset last.
 
+#### The tier becomes state, with its own row
+
+<sub>Challenge 2 of 6 · the data delta</sub>
+
+![Data delta, challenge 2: author_tier (tier, followers, changed_at)](video/svg/erd-c2.svg)
+
+The tiers need state the model didn't have. An author tier table: author ID, the tier, the follower count it was decided on, and when it last changed. The router reads it on every event; the hysteresis compares against it. It's small: one row per author, cached in each worker.
+
+#### PostCreated carries the tier it was routed by
+
+<sub>Challenge 2 of 6 · the API delta</sub>
+
+```protobuf
+message PostCreated {
+  int64 post_id = 1; ...
+  Tier tier = 4;   // PUSH, MID, PULL
+}
+```
+
+| Field | Needed by |
+|---|---|
+| `Tier tier = 4;   // PUSH, MID, PULL` | **fanout** `[L1-fresh-in-5s]` **NEW** |
+
+And the event gains one field. The tier, decided once by the post service when the post is created, from the author tier row. Every worker that handles the event routes it the same way, even if the author crosses the line a second later. That keeps `[L1-fresh-in-5s]` predictable.
+
 #### Stateless Go workers that route by author tier and skip inactive followers
 
 <sub>Technology · fan-out workers</sub>
@@ -612,20 +988,13 @@ For a power reader following three hundred celebrities, we cap the live merge at
 
 > **Interviewer:** A creator with three million followers posts the wrong photo and deletes it forty seconds later — or a user blocks an author. That post ID is already in millions of timelines, and every feed open hydrates fifty posts. How does it disappear within five seconds without flattening your database?
 
-#### A delete fan-out loses the race against an in-flight post
+#### A delete chasing copies loses the race; hydration melts SQL
 
 <sub>Challenge 3 of 6 · the trace</sub>
 
-| When | What happens |
-|---|---|
-| 21:00:00 | @ana (3 M followers) publishes post 7311; fan-out workers start paging |
-| 21:00:40 | @ana deletes 7311; naive delete fan-out chases 3 M timelines |
-| 21:00:42 | race: worker W4 inserts 7311 after W9 ran ZREM → 7311 stays forever |
-| at 90 k/s | hydrating 50 posts/open from Postgres = 4,500,000 SQL point reads/s |
+![Challenge 3 trace: a delete job races in-flight fan-out; hydration from SQL is 4.5 M reads/s](video/svg/seq-c3-race.svg)
 
-- **The trap.** Chasing copies across timelines is racy; enforce visibility at hydration.
-
-Look at the trace. At nine p.m., @ana publishes post seventy-three eleven to three million followers and fan-out starts. Forty seconds later she deletes it, and a naive delete job chases three million timelines. Wherever an in-flight insert lands after ZREM, post seventy-three eleven stays forever. Meanwhile, hydrating fifty post bodies per open from PostgreSQL hits four and a half million SQL reads a second. Correctness must live at the single point of hydration, never in the copies.
+Trace the delete on V2. At nine p.m., at-ana, with three million followers, posts p-seventy-three eleven, And worker W-four starts Z-ADDing it into three million timelines, page by page. Forty seconds later she deletes it, And a naive delete job, W-nine, starts Z-REMing it from the same three million timelines. But W-four's last pages land after W-nine passed them. Seventy-three eleven stays in those timelines forever. Meanwhile every open hydrates fifty posts from SQL, Four and a half million point reads a second: estimate five. Correctness has to live at the single point of hydration, not in the copies.
 
 #### Chasing copies races fan-out; hydrating from SQL melts the store
 
@@ -661,6 +1030,14 @@ Version three adds our seventh and final in-scope container on the master layout
 ![Delete on the read path: one write hides the post everywhere within 5 seconds](video/svg/seq-delete.svg)
 
 Here is the delete flow at protocol level. The author calls DELETE on post seventy-three eleven. The post service sets status deleted and writes an outbox row in one PostgreSQL transaction. It returns two hundred OK. The relay deletes post seventy-three eleven from Memcached and adds the ID to the recently-removed set for one hour. Three million viewer timelines still hold the sixteen-byte ID seventy-three eleven. When any of those viewers opens their feed, the hydrator multi-gets fifty post IDs from the post cache, Sees that seventy-three eleven is in recently-removed or marked deleted, and drops it before returning the page. The viewer never sees the deleted post, and a background sweeper trims the stale ID from timelines lazily.
+
+#### The post cache, and a short list of what was just removed
+
+<sub>Challenge 3 of 6 · the data delta</sub>
+
+![Data delta, challenge 3: post_cache (post bodies with status) and removed:recent](video/svg/erd-c3.svg)
+
+What this mechanism needs in the store, marked new. The post cache, in Memcached: post colon ID holds the body and the status, with a five-minute TTL as the backstop. Next to it, removed colon recent: the set of post IDs deleted or restricted in the last hour, checked on every hydration. The timelines don't change at all; they were never trusted.
 
 #### Isolated Memcached pool for post bodies and status tombstones
 
@@ -703,20 +1080,13 @@ First, deletes write synchronously to a replicated one-hour recently-removed set
 
 > **Interviewer:** You said a duplicate on screen is a bug and a missed close-friend post is worse. Where do duplicates and skipped posts come from when fan-out workers crash and new posts arrive while a user scrolls?
 
-#### Crashed workers replay batches; offsets shift under new posts
+#### A replay appends twice; an offset repeats and skips
 
 <sub>Challenge 4 of 6 · the trace</sub>
 
-| When | What happens |
-|---|---|
-| worker W3 | inserts p9 into 1,000 timelines, then crashes before offset commit |
-| worker W7 | replays uncommitted event: in a list, 1,000 viewers get p9 twice |
-| page 1 | reader opens feed with ?offset=0&limit=50 → sees items 0..49 |
-| +12 posts | 12 new posts arrive; ?offset=50 → 12 items repeated, 12 skipped |
+![Challenge 4 trace: a replayed event appends twice; offset pagination repeats and skips](video/svg/seq-c4-dupes.svg)
 
-- **Two sources of duplicates.** At-least-once fan-out on write, and shifting offsets on read.
-
-Both ways a post repeats or gets skipped. Worker three inserts p9 into a thousand timelines and crashes before committing its offset. Worker seven replays the batch—duplicating p9 in any plain list. On read, a user fetches page one at offset zero. Twelve new posts arrive while they read, so offset fifty repeats twelve posts and skips twelve. We need idempotent timeline sets and a pinned session cursor.
+Both ways a post repeats or gets skipped. Worker W-three takes p-nine, Appends it to a thousand timelines, And crashes before committing its offset. Kafka delivers p-nine again: at-least-once. W-seven appends it again. In a plain list, a thousand readers now have it twice. On the read side, a reader asks for offset zero, And gets items zero to forty-nine, p-nine twice among them. Twelve new posts land on top while they read. They ask for offset fifty, And get twelve posts they've seen, while twelve others are never shown. We need idempotent writes and a cursor pinned to what the reader saw.
 
 #### Inside the feed service: seven components
 
@@ -799,6 +1169,14 @@ def page_feed(v, cur, limit=50):
 
 Here is the paginator in ten lines. Line two: when cursor is empty — page one or pull-to-refresh — we merge, filter, rank under our eighty-millisecond deadline, and store the ranked candidate list in Redis for three hundred seconds on line five. Line eight: on page two and beyond, we load that snapshot and keep only items whose score-and-ID tuple is strictly less than the cursor's tuple, then hydrate fifty.
 
+#### A session snapshot per scrolling reader
+
+<sub>Challenge 4 of 6 · the data delta</sub>
+
+![Data delta, challenge 4: the session snapshot sess:{viewer_id}](video/svg/erd-c4.svg)
+
+One thing is new in the store. Sess colon reader: the two hundred ranked IDs from page one, kept for five minutes. Three kilobytes per scrolling reader. The idempotency needs nothing new: the sorted set from the primer already refuses a second copy of a member.
+
 #### Stateless Go read tier: 80 ms ranking cap and 500/s rebuild limit
 
 <sub>Technology · feed service</sub>
@@ -840,20 +1218,13 @@ If the user leaves the app idle for ten minutes and then scrolls to page three a
 
 > **Interviewer:** Sunday at 8 p.m.: a timeline cache shard holding five million users is lost — and at the same time, a model rollout pushes the ranking service from 70 milliseconds to 300. What do users see, and how do you stop both from cascading into a full outage?
 
-#### A rebuild wave melts Cassandra; a 300 ms ranker breaks 200 ms
+#### A rebuild wave melts the store; a 300 ms ranker breaks 200 ms
 
 <sub>Challenge 5 of 6 · the trace</sub>
 
-| When | What happens |
-|---|---|
-| 20:00:00 | 1 of 100 Redis shards dies: 5 M users' timelines are gone |
-| 20:00 → 20:10 | 20 % open app: 1,700/s × 200 = 340,000 Cassandra reads/s |
-| 20:02:00 | Cassandra p99 jumps 5 ms → 400 ms: every reader's pull stalls |
-| 20:05:00 | ranker push spikes Rank p99 to 300 ms → feed p99 hits 420 ms |
+![Challenge 5 trace: an unthrottled rebuild wave and a slow ranker turn one lost shard into an outage](video/svg/seq-c5-cascade.svg)
 
-- **Cascading failure.** Recovery can kill the primary store, and an unguarded RPC makes its tail yours.
-
-How two localized faults become a global outage. At eight p.m., one of a hundred Redis shards dies, losing five million timelines. Seventeen hundred cold opens a second times two hundred followees fires three hundred and forty thousand Cassandra reads a second. Cassandra p-ninety-nine jumps to four hundred milliseconds, stalling recovery and catch-up everywhere. Five minutes later, a model push spikes Rank p-ninety-nine to three hundred milliseconds, blowing our two-hundred-millisecond budget. Both recovery and ranking need hard rate and latency bounds.
+How two local faults become a global outage. At eight p.m., shard thirty-seven dies: five million timelines gone. Seventeen hundred cold opens a second arrive, Each misses, And each rebuilds by pulling two hundred followees, Three hundred and forty thousand reads a second: estimate six. The store's p-ninety-nine goes from five to four hundred milliseconds, for every reader, not just the five million. And on the same evening a new ranking model answers in three hundred milliseconds. Feed p-ninety-nine reaches four hundred and twenty, then timeouts. Both recovery and ranking need hard bounds.
 
 #### Unthrottled rebuilds melt the store; slow ranking blows 200 ms
 
@@ -927,6 +1298,22 @@ def get_candidates(v):
 
 Here is the resilient gather in nine lines. Line three: on a timeline cache miss, we ask the global rebuild limiter on line four. If a token is available, singleflight coalesces concurrent requests for that viewer, pulls their two hundred followees, and backfills Redis asynchronously. Line eight: if the token bucket is empty during a shard-loss wave, we pull only their top twenty close ties immediately, then on line nine merge their followed celebrities and pass the set to the eighty-millisecond ranking call.
 
+#### The response says when it degraded
+
+<sub>Challenge 5 of 6 · the API delta</sub>
+
+```http
+{"items": [...],
+ "next_cursor": "eyJzIjowLjc3fQ",
+ "fallback": true}
+```
+
+| Field | Needed by |
+|---|---|
+| `"fallback": true}` | `[L2-open-in-200ms]` **NEW** |
+
+And the read contract gains one field. Fallback: true when ranking timed out or the timeline was served degraded. The client may offer a refresh; and it is what we count. `[L2-open-in-200ms]` is kept by degrading, so the degradation must be visible, or it becomes the silent failure of challenge six.
+
 > **Interviewer:** Two pushes: first, what if an entire regional Redis timeline cluster is lost, not just one shard? Second, the ranking team asks for 120 milliseconds for a heavier model that lifts engagement — and what if your fallback rate sits at 30 percent for a week and nobody notices?
 
 #### Cross-region replica or activity warm-up; pre-rank on prefetch; SLI owner on fallback
@@ -952,20 +1339,13 @@ If an entire regional Redis cluster fails, we read from an asynchronous cross-re
 
 > **Interviewer:** Every dashboard is green, p99 latency is 140 milliseconds, and the error rate is zero — yet user engagement dropped two percent this week. What broke, and how would you have caught it in five minutes instead of seven days?
 
-#### A tier-routing bug drops 30 % of mid-tier creators silently
+#### A tier-routing bug drops 30 % of mid-tier authors, silently
 
 <sub>Challenge 6 of 6 · the trace</sub>
 
-| When | What happens |
-|---|---|
-| Mon 10:00 | config push marks 30 % of mid-tier authors (10k–100k) as PULL |
-| Mon 10:01 | workers skip pushing them; 0 errors, lag flat, feed p99 140 ms |
-| Mon 10:05 | merger only pulls > 100k celebrities → those posts vanish |
-| Mon + 7 d | engagement drifts down 2 %; PM asks why |
+![Challenge 6 trace: mid-tier posts silently stop reaching followers; every server metric is green](video/svg/seq-c6-silent.svg)
 
-- **Why server dashboards missed it.** Every box returned 200 OK; fresh posts per tier were never probed.
-
-How easily a hybrid feed fails silently. Monday at ten, a config push marks thirty percent of mid-tier creators as pull. Workers stop pushing their posts—with zero errors, flat lag, and healthy latency. On read, the merger only pulls celebrities above a hundred thousand, so those mid-tier posts never appear. Dashboards stay green for a week until engagement drops two percent. Server uptime never measures whether posts actually reach followers.
+How a hybrid feed fails silently. Monday at ten, a config push marks thirty percent of mid-tier authors as pull. The tier router stops pushing their posts. Zero errors, flat lag. A follower opens the feed. The merge pulls only authors over a hundred thousand as celebrities, so those mid-tier posts are in neither place. Two hundred OK, in a hundred and forty milliseconds, without them. A week later engagement is down two percent, and every dashboard is green. Server health never measured whether posts reach followers.
 
 #### Synthetic tiers measure post-to-visible freshness
 
@@ -1066,6 +1446,14 @@ Chapter six, the recap: the final container view with every mechanism badged in 
 ![The final C4 container view with its seven mechanism badges](video/svg/recap.svg)
 
 Version three, our final container view — the exact same layout as version one, with four containers added and every mechanism badged. The post service: client idempotency keys and a transactional outbox. The posts store: sharded PostgreSQL by time-ordered post ID, plus Cassandra for per-author range scans. Post events in Kafka: keyed by author ID, split into fast and general priority lanes. Fan-out workers: three author tiers with hysteresis, pushing only to active followers. The timeline cache in Redis Cluster: five-hundred-ID sorted sets per viewer and hundred-ID recent lists per celebrity. The post cache in an isolated Memcached pool: fifty-key multi-gets, five-minute TTL, and a one-hour tombstone set. And the feed service: read-time visibility filtering, an eighty-millisecond ranking deadline, and rate-limited rebuilds.
+
+#### The physical model once, and which challenge added what
+
+<sub>Recap · the whole data model</sub>
+
+![The physical model: post is truth; the author index is durable and derived; the caches are rebuildable](video/svg/erd-physical.svg)
+
+The whole physical model, once. Chapter three built the post and the author index. Challenge one added the outbox and the timeline cache, challenge two the author tier, challenge three the post cache and the recently-removed set, and challenge four the session snapshot. Only the post table is truth; everything below it can be rebuilt.
 
 #### Every component touched in Challenge 2, badged
 

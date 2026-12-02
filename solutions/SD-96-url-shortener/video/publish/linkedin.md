@@ -1,13 +1,13 @@
-# LinkedIn kit: URL Shortener System Design: Staff-Level Reference Solution (Codes, Hot Keys, 301 vs 302)
+# LinkedIn kit: URL Shortener System Design: Staff-Level Reference (Hot Keys, 301 vs 302, Takedowns)
 
 Post from a computer, after the YouTube video is public. The link is still pending: rerun with --youtube-url.
 
-**Post** (1335/3000; hook 85 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
+**Post** (1295/3000; hook 85 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
 
 ```text
 Everyone has drawn the URL shortener. The grade is on what happens after the diagram.
 
-I've published a 106-minute reference solution for the URL shortener question, at the Staff bar: theory, a three-version design, every component one level down with the technology picked and the rivals rejected, eight challenges, and the build cost, on 643 numbered slides.
+I've published a 100-minute reference solution for the URL shortener question at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, with every number derived, on 169 numbered slides.
 
 The idea that unlocks it: the redirect is the product. It is one memory read, and counting, takedowns and the edge all live beside it, each with a number on how late it may be.
 
@@ -37,5 +37,4 @@ Written reference design, stage by stage: https://github.com/nirmata78/design-ro
 Run this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room
 ```
 
-**Media: attach the reference design.** In the post composer, More (+) → Add a document → `../../SD-96_URL_Shortener_Reference_Design.pdf` (36 pages, 1.9 MB; limit 300 pages, 100 MB).
-Document title, shown on the viewer: **A URL shortener: a Staff-level reference design**. A post carries one attachment, so the video stays a link in the text, and the document is what shows in the feed.
+**Media.** The full video is too long to upload natively (about 15 minutes at most, from a computer), so it goes by link, and its preview shows the thumbnail.
