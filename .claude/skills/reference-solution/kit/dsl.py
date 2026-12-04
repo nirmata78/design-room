@@ -48,6 +48,7 @@ def S(body, say, cls="", name="", steps=True):
 def chapter(n, title, stage, sub, say, aux=False):
     """A chapter card: a ribbon slide that also opens the script chapter."""
     _cur["n"] = (n, title)
+    anchor(f"ch{n}")
     ribbon = "".join(f'<span class="{"done" if i < stage else ("on" if i == stage else "")}">{s}</span>' for i, s in enumerate(STAGES))
     body = (f'<div class="lbl">Chapter {n} of {META.get("chapters", 9)}</div><div class="s">{title}</div><div class="sub">{sub}</div>'
             f'<div class="ribbon">{ribbon}</div>')
@@ -142,8 +143,18 @@ def key(lbl, text, say, cls="", heading=""):
     body = takeaways(heading, text) if many else f'<div class="s">{text}</div>'
     S(f'<div class="lbl">{lbl}</div>' + body, say, cls="th " + cls, steps=many)
 
-def trace(kicker, title, events, hedge=None, red=True):
-    """events: [(time, html)]; one timeline row per event, revealed one at a time."""
+
+def mech_mark():
+    """Record that the mechanism of the current challenge is now on screen (mech_slide calls it)."""
+    MECH.append(dict(chapter=_cur["n"], at=len(SL) - 1))
+
+TRACES = []      # (where, why_table): every trace() table; derivation-first requires a sequence diagram instead (lint)
+def trace(kicker, title, events, hedge=None, red=True, why_table=None):
+    """events: [(time, html)]; one timeline row per event, revealed one at a time.
+    A step-by-step exchange between participants (pods, stores, phones) is a SEQUENCE DIAGRAM, not this table (GUIDELINES
+    §7.2): draw it with seqsvg in diagrams.py and show it with stage(). Under META["format"] = "derivation-first" a trace
+    table fails the build unless why_table says why no sequence fits (e.g. "pure geometry: no messages are exchanged")."""
+    TRACES.append((_where(), why_table))
     rows = "".join(f'<tr><th>{t}</th><td>{x}</td></tr>' for t, x in events)
     return plain(kicker, title, f'<table class="tl">{rows}</table>' +
                  (f'<div class="hedge"><b class="t">{hedge[0]}</b>{hedge[1]}</div>' if hedge else ""), q=True, red=red)
@@ -203,6 +214,7 @@ def mech_slide(n, total, name, protects, how, rules, costs, say, diagram=None, l
     head = f'<div class="k">{part or "Mechanism"} · {n} of {total}</div><h1>{short or name} {dtag(kind)}</h1>'
     inner = f'<div class="info"><div class="infol">{blocks}</div><div class="infor">{fig(svg, cap)}</div></div>' if svg else blocks
     S(head + inner, say, cls="theory" + (" infocomp" if svg else ""), name=f"mech {n} {name}")
+    mech_mark()
 
 def option_slide(letter, name, verdict, pros, cons, pits, svg, say, pick=False, kind="c4", cap=None, part="Options"):
     """One option of the options matrix as its own infographic: pros, cons, the architecture drawn (C4 by default) and red pitfall boxes.
@@ -263,8 +275,8 @@ def kind(s):
     return "plain"
 
 # ── reveal units ──
-UNIT_DIV = re.compile(r'<div class="(?:tk|cd|tile|prop|case|fixb|whyb|rejb|hedge|line|grade|ans|techhow|pro|con|pit|mchip)\b')
-TOKENS = re.compile(r'<table[^>]*>|</table>|<tr\b|' + UNIT_DIV.pattern + r'|<!--SVG:([\w.-]+)-->')
+UNIT_DIV = re.compile(r'<div class="(?:tk|cd|tile|prop|case|fixb|whyb|rejb|hedge|line|grade|ans|techhow|pro|con|pit|mchip|eb|usedin|apil)\b')
+TOKENS = re.compile(r'<table[^>]*>|</table>|<tr\b|' + UNIT_DIV.pattern + r'|<span class="rv\b|<!--SVG:([\w.-]+)-->')
 
 def tag_units(h, svgdir):
     """Insert data-u="k" on every html unit; return (html, units). A unit is ("u", k) or ("svg", figure, [keys])."""
@@ -290,7 +302,9 @@ def tag_units(h, svgdir):
                 for keys in json.loads(p.read_text()):
                     units.append(("svg", name, keys))
         else:
-            units.append(("u", len(units))); out.append(tok.replace("<div ", f'<div data-u="{len(units)-1}" ', 1))
+            units.append(("u", len(units)))
+            tag = "<span " if tok.startswith("<span") else "<div "
+            out.append(tok.replace(tag, f'{tag}data-u="{len(units)-1}" ', 1))
     out.append(h[pos:])
     return "".join(out), units
 
@@ -485,6 +499,7 @@ def write(outdir):
     auto_title_slide(out)
     lint_props()
     lint_recap(svgdir)
+    lint_derivation(svgdir)
     sl = list(SL)                                    # sl[0] is the title screen, slide 0
     sl[0]["chapter"] = next((s["chapter"] for s in sl[1:] if s["chapter"]), None)  # spoken inside chapter 1: it starts at 0:00
     plan = []
@@ -616,10 +631,11 @@ def _split_lines(h):
             cur += tok
     return lines + [cur + "</span>" * len(stack)]
 
-def code(src, lang="pseudo", hl=(), cols=None):
+def code(src, lang="pseudo", hl=(), cols=None, reveal=False):
     """Code on a slide, highlighted with the Google-theme token colours (video.css), its language shown as the flag.
     lang: "pseudo" (default; the rule is pseudocode unless the idiom is the point) or go, python, sql, http, json, java …
     hl:   1-based line numbers of the key lines (tinted and barred): the lines the narration is about.
+    reveal: True makes every line its own reveal unit (one [+] per line), so a wire format can be built up line by line.
     Refuses a line longer than CODE_COLS (56) characters or more than CODE_LINES (12) lines: shorten it or split the slide."""
     src = src.strip("\n"); lines = src.split("\n"); cols = cols or CODE_COLS
     long = [l for l in lines if len(l) > cols]
@@ -631,7 +647,8 @@ def code(src, lang="pseudo", hl=(), cols=None):
     else:
         h = _node("hl.js", "hl.json", f"{_LANGS[lang]}|{src}", [src, _LANGS[lang]])
     keys = set(hl)
-    body = "".join(f'<span class="ln{" key" if i in keys else ""}">{l or " "}</span>' for i, l in enumerate(_split_lines(h), 1))
+    rv = "rv " if reveal else ""
+    body = "".join(f'<span class="{rv}ln{" key" if i in keys else ""}">{l or " "}</span>' for i, l in enumerate(_split_lines(h), 1))
     flag = "pseudocode" if lang == "pseudo" else lang
     return f'<pre class="code hl{" keys" if keys else ""}" data-lang="{flag}">{body}</pre>'
 
@@ -658,6 +675,7 @@ def stage(kicker, title, svg, say, cap=None, vtag=None, extra="", name="", steps
         raise SystemExit(f"{_where()}: stage header too long for one line ({_header_pt(kicker, title):.0f} > {HEADER_PT} pt): "
                          f"{kicker!r} + {title!r}. Shorten the title (move detail into the narration).")
     v = f'<span class="vtag">{vtag}</span>' if vtag else ""
+    if vtag: anchor(vtag)
     h1 = f'<h1 class="q">' if q else "<h1>"
     k = f'<div class="k{" r" if red else ""}">{kicker}</div>'
     S(f'{k}{h1}{v}{title}</h1>' + fig(svg, cap) + extra, say, cls="dia stage", name=name or title, steps=steps)
@@ -684,9 +702,13 @@ def zoom(kicker, title, svg, cards, say, cap=None, q=False, red=False, title2=No
     S(plain(kicker, title2 or title, cards, q=q, red=red), card_say, cls="zoomcards", name=f"zoom cards {svg}")
 
 
-def challenge(n, total, title, question, intro=None):
-    """Open challenge 4.n: a sub-chapter card (spoken by the coach) and the interviewer's question, verbatim."""
+def challenge(n, total, title, question, intro=None, crux=False, race=False):
+    """Open challenge 4.n: a sub-chapter card (spoken by the coach) and the interviewer's question, verbatim.
+    crux=True marks the challenge the question is about (derivation-first format: it needs a runner-up deep dive);
+    race=True says its crux is a race, which needs a contention estimate in chapter 2 (GUIDELINES §3.3)."""
     subchapter(f"4.{n}", f"Challenge {n}: {title}", intro or [f"N: Challenge {n} of {total}."])
+    anchor(f"C{n}")
+    if crux: CRUX.append(dict(n=n, race=race, at=len(SL)))
     qs(f"Interviewer · challenge {n} of {total}", f"“{question}”", [f"I: {question}", "[pause: 2.0]"])
 
 
@@ -804,6 +826,24 @@ def _body_md(n, figdir):
             out.append(f"- *{lab}:* {_clean(_text(x))}"); return
         if "rejb" in c:
             out.append(f"- **Rejected:** {_clean(_text(x)).replace('Rejected', '', 1).strip()}"); return
+        if "eb" in c:
+            l = _first(x, lambda y: "lbl" in y.cls); p_ = _first(x, lambda y: y.tag == "p")
+            out.append(f"- **{_clean(_plain(l)) if l else ''}.** {_clean(_text(p_)) if p_ else ''}"); return
+        if "usedin" in c:
+            out.extend(["", f"*Used in:* {_clean(_text(x)).replace('Used in', '', 1).strip()}", ""]); return
+        if "apib" in c:
+            lang = _LANG_MD.get(x.attrs.get("data-lang", ""), x.attrs.get("data-lang", ""))
+            code_lines, tagrows = [], []
+            for row in _find(x, lambda y: y.cls & {"apil", "apio"}):
+                lines = [_plain(k).rstrip() for k in _find(row, lambda y: "ln" in y.cls)]
+                code_lines += lines
+                tg = _first(row, lambda y: "apit" in y.cls)
+                tags = _clean(" ".join(_clean(_text(k)) for k in (tg.kids if tg else []) if not isinstance(k, str)))
+                if "apil" in row.cls:
+                    tagrows.append(f"| `{lines[0].strip()}` | {tags} |")
+            out.extend(["", f"```{lang}"] + code_lines + ["```", ""])
+            if tagrows: out.extend(["| Field | Needed by |", "|---|---|"] + tagrows + [""])
+            return
         if "grade" in c:
             t = _first(x, lambda y: "t" in y.cls); body = _clean("".join(_text(k) for k in x.kids if k is not t))
             out.extend(["", "> [!IMPORTANT]", f"> **{_clean(_plain(t)) if t else 'Graded here'}.** {body.strip()}", ""]); return
@@ -925,3 +965,237 @@ def write_reference_markdown(path, figdir="video/svg/", lab=None):
     text = re.sub(r"\n{3,}", "\n\n", text).rstrip() + "\n"
     p.write_text(text, encoding="utf-8")
     return p
+
+
+# ══ 2026-12-01 (issue #18): derivation first — estimates as forcing functions, contracts derived field by field,
+#    runner-ups deep-dived before the pick, and the gates that keep a derivation honest ═══════════════════════════════════
+# A solution opts in with META["format"] = "derivation-first" (and "Format: derivation-first" in OUTLINE.md); older solutions
+# keep rendering as they are. Registries below are filled while the chapter files run and checked by lint_derivation() in write().
+ANCHORS = {}      # id -> index of the slide that defines it: "ch3", "C1" (challenge 1), "V2" (a version), "R1" (a runner-up)
+ESTIMATES = {}    # ref -> dict(at=slide index, kind=…, title=…)
+USED_IN = []      # (estimate ref, slide index, [anchor ids])
+CRUX = []         # dict(n, race, at): challenges opened with crux=True
+MECH = []         # dict(chapter, at): every mech_slide
+RUNNERS = []      # dict(n, id, view, number_ref, at)
+FRS, CONSUMERS = {}, {}
+API_FIELDS = {}   # (endpoint, field) -> source line of the slide that introduced it
+APIS = []         # slide index of every api_build
+MAX_ESTIMATES, MAX_RUNNERS_PER_CHALLENGE, MAX_RUNNERS = 7, 2, 4
+
+
+def anchor(id_):
+    """Name the slide that comes next (or the one just made) so an estimate's used_in can point at it."""
+    ANCHORS.setdefault(id_, len(SL))
+
+
+def frs(**kw):
+    """frs(FR1="Report", FR2="Match", …): the functional requirements an API field may be tagged with."""
+    FRS.update(kw)
+
+
+def consumers(**kw):
+    """consumers(analytics="trip lifecycle and analytics", …): downstream consumers an API field may be tagged with."""
+    CONSUMERS.update(kw)
+
+
+def _anchor_label(a):
+    m = re.fullmatch(r"C(\d+)", a)
+    if m: return f"Challenge {m.group(1)}"
+    m = re.fullmatch(r"ch(\d+)", a)
+    if m: return f"Chapter {m.group(1)}"
+    return a
+
+
+def estimate(kicker, title, calc, threshold, naive, forces, used_in, say, ref=None, kind=None, chip=None):
+    """One major number told as a causal chain (GUIDELINES §3.3), four blocks revealed one per [+], then the line that says
+    where the number is used later: 1 calculation from the scale line · 2 the threshold it is compared with (named and
+    labelled) · 3 the naive design and exactly how it breaks at this number · 4 the constraint it forces.
+    A number that does not cross its threshold says so in block 3 and gives the consequence (that is a decision too).
+    used_in: anchor ids defined LATER in the deck ("V1", "C4", "ch5", "R2"); ref: the id a runner-up's number_ref cites;
+    kind: "contention" or "budget" for the two estimates the derivation-first format requires."""
+    beats = dict(calculation=calc, threshold=threshold, naive=naive, forces=forces)
+    empty = [k for k, v in beats.items() if not re.sub(r"<[^>]+>", "", v or "").strip()]
+    if empty or not used_in:
+        raise SystemExit(f"{_where()}: estimate {title!r}: empty beat(s) {empty + ([] if used_in else ['used_in'])}; "
+                         "every major number needs its calculation, threshold, naive break, what it forces and where it is used")
+    lab = [("calc", "1 · Calculation", calc), ("thr", "2 · Threshold", threshold), ("naive", "3 · The naive design", naive),
+           ("forces", "4 · Forces", forces)]
+    blocks = "".join(f'<div class="eb {c}"><div class="lbl">{t}</div><p>{x}</p></div>' for c, t, x in lab)
+    used = " · ".join(_anchor_label(a) for a in used_in)
+    S(plain(kicker, title, (chip or "") + f'<div class="est">{blocks}</div><div class="usedin"><b class="t">Used in</b>{used}</div>'),
+      say, cls="estim", name=f"estimate {ref or title}")
+    at = len(SL) - 1
+    if ref:
+        if ref in ESTIMATES: raise SystemExit(f"{_where()}: estimate ref {ref!r} declared twice")
+        ESTIMATES[ref] = dict(at=at, kind=kind, title=title)
+    elif kind:
+        ESTIMATES[f"_{at}"] = dict(at=at, kind=kind, title=title)
+    USED_IN.append((ref or title, at, list(used_in), SL[-1]["src"]))
+
+
+_API_COLS = 44
+def _tag_html(t):
+    if t in PROPS: return pid(t)
+    if t in FRS: return f'<b class="ftag">{t}</b>'
+    if t in CONSUMERS: return f'<b class="ftag cons">{t}</b>'
+    if t == "NEW": return '<b class="ftag new">NEW</b>'
+    return None
+
+
+def _field_names(text):
+    names = re.findall(r'"([A-Za-z_][\w]*)"\s*:', text) + re.findall(r"^\s*([A-Z][\w-]+):", text, flags=re.M)
+    names += re.findall(r"(?:^|\s)(\d{3}) [A-Z]", text) + re.findall(r"^\s*(?:GET|POST|PUT|PATCH|DELETE|rpc|message)\s+(\S+)", text, flags=re.M)
+    names += re.findall(r"^\s*(?:repeated\s+)?\w+\s+(\w+)\s*=\s*\d+", text, flags=re.M)        # protobuf: type name = n;
+    return names
+
+
+def api_build(kicker, title, endpoint, lines, say, lang="http", delta=False, extra="", label=None):
+    """A wire contract built up field by field (GUIDELINES §3.4). lines: [(text, tags)] — each a group of one or a few
+    lines revealed together, tagged with what needs it: an FR (frs()), a property ("S1"), or a consumer (consumers()).
+    (text, tags, "old") draws a line that is already known, shown at once (the base of a challenge's API delta).
+    delta=True marks every revealed group NEW (a field that a challenge's mechanism introduced).
+    An untagged revealed group, an unknown tag, and a field already introduced for this endpoint all fail gen.py:
+    a field nothing needs is cut aloud instead of drawn."""
+    rows, n_lines, here = [], 0, set()
+    for item in lines:
+        text, tags = item[0], tuple(item[1] or ())
+        old = len(item) > 2 and item[2] == "old"
+        src = text.strip("\n").split("\n"); n_lines += len(src)
+        long = [l for l in src if len(l) > _API_COLS]
+        if long:
+            raise SystemExit(f"{_where()}: api_build {endpoint!r}: line longer than {_API_COLS} characters (the tag column "
+                             f"needs the rest): {long[0]!r}")
+        if not old and not tags:
+            raise SystemExit(f"{_where()}: api_build {endpoint!r}: untagged field {src[0].strip()!r}. Tag it with the FR, "
+                             "property or consumer that needs it, or cut it and say so aloud")
+        bad = [t for t in tags if _tag_html(t) is None]
+        if bad:
+            raise SystemExit(f"{_where()}: api_build {endpoint!r}: unknown tag(s) {bad}: declare FRs with dsl.frs(), "
+                             "consumers with dsl.consumers(), properties with dsl.props()")
+        if not old:
+            for f in _field_names(text):
+                k = (endpoint, f)
+                if k in API_FIELDS:
+                    raise SystemExit(f"{_where()}: api_build {endpoint!r}: field {f!r} was already introduced at {API_FIELDS[k]}; "
+                                     "show it as an old line (third element \"old\") instead of narrating it as new")
+                here.add(k)
+        h = _pseudo_hl(text.strip("\n")) if lang == "pseudo" else _node("hl.js", "hl.json", f"{_LANGS[lang]}|{text.strip(chr(10))}",
+                                                                         [text.strip("\n"), _LANGS[lang]])
+        code_html = "".join(f'<span class="ln">{l or " "}</span>' for l in _split_lines(h))
+        chips_ = "".join(_tag_html(t) for t in (tags + (("NEW",) if delta and not old else ())))
+        cls = "apio" if old else "apil" + (" new" if delta else "")
+        rows.append(f'<div class="{cls}"><div class="apic">{code_html}</div><div class="apit">{chips_}</div></div>')
+    API_FIELDS.update({k: _where() for k in here})
+    if n_lines > CODE_LINES:
+        raise SystemExit(f"{_where()}: api_build {endpoint!r}: {n_lines} lines (max {CODE_LINES}): split the contract over two slides")
+    S(plain(kicker, title, f'<div class="apib" data-lang="{label or lang}" data-ep="{e(endpoint)}">' + "".join(rows) + "</div>" + extra),
+      say, cls="apibuild", name=f"api {endpoint}")
+    APIS.append(len(SL) - 1)
+
+
+def runner_up(n, ru, say):
+    """Deep-dive one of the 1–2 closest runner-ups of challenge n BEFORE the pick's mechanism (GUIDELINES §4.2), in four
+    slides: its C4 view marked RUNNER-UP (views.json "runner_up"), how it works step by step, where and why it breaks
+    (tied to a chapter-2 number, ru["number_ref"]), and what the winner keeps from it and adds.
+    ru: stack.Stack.runner(n, id) — id, name, view, how [(step, text)], breaks [(when, text)], breaks_at, number_ref,
+    winner_keeps, winner_adds. say: dict(view=[…], how=[…], breaks=[…], keeps=[…]), narration with reveal markers."""
+    rid = ru["id"]
+    if ru.get("number_ref") not in ESTIMATES:
+        raise SystemExit(f"{_where()}: runner-up {rid} cites number_ref {ru.get('number_ref')!r}, which no chapter-2 estimate "
+                         f"declares (estimate(..., ref=…)); known: {sorted(k for k in ESTIMATES if not k.startswith('_'))}")
+    svg = pathlib.Path(META["svg"] or ".") / f"{ru['view']}.steps.json"
+    if not svg.exists():
+        raise SystemExit(f"{_where()}: runner-up {rid}: view {ru['view']!r} is not rendered (add it to views.json with "
+                         "\"runner_up\": [...] and run the diagrams stage)")
+    mine = [r for r in RUNNERS if r["n"] == n]
+    if len(mine) >= MAX_RUNNERS_PER_CHALLENGE or len(RUNNERS) >= MAX_RUNNERS:
+        raise SystemExit(f"{_where()}: runner-up {rid}: at most {MAX_RUNNERS_PER_CHALLENGE} per challenge and {MAX_RUNNERS} per "
+                         "solution; a rival that fails on one obvious axis stays one row of the options matrix")
+    if META.get("format") == "derivation-first" and not (ru.get("how_seq") and ru.get("breaks_seq")):
+        raise SystemExit(f"{_where()}: runner-up {rid}: 'how it works' and 'where it breaks' are exchanges between participants, "
+                         "so they are sequence diagrams: draw them with seqsvg in diagrams.py and name them in stack.json as "
+                         "how_seq and breaks_seq (GUIDELINES §4.2, §7.2)")
+    anchor(rid)
+    head = f"Challenge {n} · runner-up {rid}"
+    stage(head, f"{rid} · {ru['name']}", ru["view"], say["view"], name=f"runner-up {rid} view",
+          cap=f"Runner-up {rid}: {ru['name']}")
+    RUNNERS.append(dict(n=n, id=rid, view=ru["view"], number_ref=ru["number_ref"], at=len(SL) - 1))
+    num = ESTIMATES[ru["number_ref"]]["title"]
+    if ru.get("how_seq"):
+        stage(f"{head} · how it works", ru.get("how_title", "How it works, step by step"), ru["how_seq"], say["how"],
+              name=f"runner-up {rid} how", cap=f"Runner-up {rid}, how it works: {ru['name']}")
+    else:
+        S(trace(f"{head} · how it works", ru.get("how_title", "How it works, step by step"), ru["how"], red=False,
+                why_table="older shape"), say["how"], name=f"runner-up {rid} how")
+    if ru.get("breaks_seq"):
+        stage(f"{head} · where it breaks", ru["breaks_at"], ru["breaks_seq"], say["breaks"], q=True, red=True,
+              name=f"runner-up {rid} breaks", cap=f"Runner-up {rid} breaks: {ru.get('number_text') or num} (chapter 2)")
+    else:
+        S(trace(f"{head} · where it breaks", ru["breaks_at"], ru["breaks"], why_table="older shape",
+                hedge=("The number", f"{ru.get('number_text') or num} (chapter 2)")), say["breaks"], name=f"runner-up {rid} breaks")
+    S(plain(f"{head} · what the winner keeps", ru.get("keeps_title", "What the pick keeps from it, and what it adds"),
+            cards(("grn", "Keeps", ru["winner_keeps"]), ("amb", "Adds", ru["winner_adds"]))), say["keeps"],
+      name=f"runner-up {rid} keeps")
+
+
+def _major(ch):
+    if not ch: return None, None
+    a, _, b = str(ch[0]).partition(".")
+    return int(a), (int(b) if b else None)
+
+
+def lint_derivation(svgdir):
+    """The derivation-first gates (issue #18). Always: an estimate's used_in must name an anchor defined later; a staged
+    ERD figure may not appear before its stage, and no column may be introduced twice. With META["format"] =
+    "derivation-first": ≥ 5 major estimates (≤ 7), a latency-budget estimate, a contention estimate when the crux is a race,
+    ≥ 1 api_build, a crux challenge with ≥ 1 runner-up shown before its mechanism."""
+    bad = []
+    for ref, at, ids, src in USED_IN:
+        for a in ids:
+            if a not in ANCHORS: bad.append(f"{src}: estimate {ref!r} is used in {a!r}, which no slide defines")
+            elif ANCHORS[a] <= at: bad.append(f"{src}: estimate {ref!r} is used in {a!r}, which comes before it")
+    intro = {}
+    for i, s_ in enumerate(SL):
+        for f in _FIG.findall(s_["html"]):
+            m = svgdir / f"{f}.meta.json"
+            if not m.exists(): continue
+            meta = json.loads(m.read_text())
+            st = meta.get("stage")
+            if st:
+                maj, mnr = _major(s_["chapter"])
+                c = re.fullmatch(r"C(\d+)", st)
+                d = re.match(r"(\d+)", st)
+                early = (c and maj is not None and maj < 5 and not (maj == 4 and (mnr or 0) >= int(c.group(1)))) or \
+                        (d and maj is not None and maj < int(d.group(1)))
+                if early:
+                    bad.append(f"{s_['src']}: figure {f!r} draws stage {st!r} in chapter {s_['chapter'][0]}: a column appears "
+                               "before the problem that needs it (move the slide, or give the column a later since=)")
+            for k in meta.get("introduces", []):
+                if k in intro and intro[k] != f:
+                    bad.append(f"{s_['src']}: figure {f!r} introduces {k} again (first in {intro[k]!r}): show it as already drawn")
+                intro.setdefault(k, f)
+    if META.get("format") == "derivation-first":
+        n_est = len(USED_IN)
+        if n_est < 5: bad.append(f"derivation-first: {n_est} major estimates; chapter 2 needs at least 5 (GUIDELINES §3.3)")
+        if n_est > MAX_ESTIMATES: bad.append(f"derivation-first: {n_est} major estimates; at most {MAX_ESTIMATES}, the rest go in the summary table")
+        kinds = {v["kind"] for v in ESTIMATES.values()}
+        if "budget" not in kinds: bad.append("derivation-first: no derived latency budget (estimate(..., kind=\"budget\"))")
+        if any(c["race"] for c in CRUX) and "contention" not in kinds:
+            bad.append("derivation-first: the crux is a race but no contention estimate (estimate(..., kind=\"contention\"))")
+        if not APIS: bad.append("derivation-first: no contract is derived field by field (api_build)")
+        for where, why in TRACES:
+            if not why:
+                bad.append(f"{where}: a trace table; a step-by-step exchange between participants is a sequence diagram "
+                           "(seqsvg in diagrams.py, shown with stage()). Keep the table only with trace(..., why_table=\"…\") "
+                           "when nothing is exchanged (pure geometry, a wall-clock of one actor) (GUIDELINES §7.2)")
+        if not CRUX: bad.append("derivation-first: no challenge is marked crux=True")
+        for c in CRUX:
+            rs = [r for r in RUNNERS if r["n"] == c["n"]]
+            if not rs:
+                bad.append(f"derivation-first: crux challenge {c['n']} has no runner-up deep dive (runner_up())"); continue
+            mech = [m["at"] for m in MECH if _major(m["chapter"]) == (4, c["n"])]
+            if mech and min(r["at"] for r in rs) > min(mech):
+                bad.append(f"derivation-first: in challenge {c['n']} the mechanism is shown before the runner-ups; the order is "
+                           "options → runner-ups → the pick's mechanism, so the pick is earned")
+    if bad:
+        raise SystemExit("derivation gates failed:\n  " + "\n  ".join(bad[:20]))

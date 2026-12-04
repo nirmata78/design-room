@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3a", "introduces": ["c:fl.kind", "c:fl.owner", "c:fl.default", "c:fv.rules", "c:fv.rollout_bp", "c:fv.salt", "c:fv.state", "c:fl.flag_key", "c:fv.flag_key", "c:fv.env", "c:fv.version"]}

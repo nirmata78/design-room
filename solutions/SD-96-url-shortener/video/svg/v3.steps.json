@@ -1,0 +1,14 @@
+[
+  [
+    "e:events",
+    "p:new:events",
+    "l:redirect-events",
+    "l:create-events"
+  ],
+  [
+    "e:stats",
+    "p:new:stats",
+    "l:stats-events",
+    "l:create-stats"
+  ]
+]

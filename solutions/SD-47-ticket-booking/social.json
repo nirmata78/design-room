@@ -1,0 +1,135 @@
+{
+  "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+  "grid": [
+    "fan wait cdn map noti",
+    ". inv db bus .",
+    ". probe ord . psp"
+  ],
+  "thesis": "A rejection system: turn the stampede into a stream, and give every seat one atomic way to change.",
+  "kpis": [
+    [
+      "50,000",
+      "seats on sale"
+    ],
+    [
+      "1 M",
+      "fans in 60 s"
+    ],
+    [
+      "≤ 300 ms",
+      "hold claim, p99"
+    ],
+    [
+      "0",
+      "seats oversold"
+    ],
+    [
+      "33 k/s",
+      "clicks at T0"
+    ]
+  ],
+  "api": [
+    [
+      "POST",
+      "/v1/events/{id}/queue",
+      "signed queue_token; exchanged for a 10-min JWT"
+    ],
+    [
+      "POST",
+      "/v1/events/{id}/holds",
+      "Idempotency-Key · 201 hold_id, ttl_s · or 409"
+    ],
+    [
+      "POST",
+      "/v1/orders",
+      "202 order_id, AUTHORIZING · HMAC webhook"
+    ]
+  ],
+  "math": [
+    [
+      "33,300/s",
+      "1 M × 2 clicks ÷ 60 s",
+      "row locks empty the pool: a waiting room"
+    ],
+    [
+      "2,000/min",
+      "10,000 shoppers ÷ 5 min",
+      "Little's law sets admission (~33/s)"
+    ],
+    [
+      "6.25 KB",
+      "50,000 bits ÷ 8",
+      "a versioned bitmap off the database"
+    ]
+  ],
+  "data": [
+    [
+      "seats",
+      "PostgreSQL",
+      "one row per seat; FOR UPDATE NOWAIT claim",
+      true
+    ],
+    [
+      "queue",
+      "Redis",
+      "ZADD NX lottery; admitted_up_to",
+      false
+    ],
+    [
+      "availability:v{n}",
+      "Redis",
+      "6.25 KB seat bitmap per event, 1 Hz, versioned",
+      false
+    ]
+  ],
+  "tradeoffs": [
+    [
+      "Waiting room at the edge",
+      "let everyone hit checkout",
+      "33,300/s on 200 connections"
+    ],
+    [
+      "Fenced freeze to PAYMENT_PENDING",
+      "a hold that expires mid-payment",
+      "a sold seat sold twice"
+    ]
+  ],
+  "guardrail": [
+    "Silent-failure SLI",
+    "sale prober: conservation check and a frozen-seat SLI every 10 s"
+  ],
+  "paths": {
+    "write": {
+      "label": "Hold: queue → admit → claim → event",
+      "legs": [
+        "fan->cdn",
+        "cdn->wait",
+        "cdn->inv",
+        "inv->db",
+        "inv->bus",
+        "bus->map"
+      ]
+    },
+    "read": {
+      "label": "Seat map: bitmap via the CDN; pay",
+      "legs": [
+        "fan->cdn",
+        "cdn->map",
+        "cdn->ord",
+        "ord->db",
+        "ord->psp"
+      ]
+    }
+  },
+  "crux": {
+    "label": "Crux: one atomic claim per seat",
+    "elements": [
+      "inv",
+      "db"
+    ],
+    "edges": [
+      "inv-db"
+    ],
+    "math": 1
+  }
+}

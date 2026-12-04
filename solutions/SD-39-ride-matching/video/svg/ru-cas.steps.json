@@ -1,0 +1,26 @@
+[
+  [
+    "e:rider",
+    "e:api",
+    "e:trips",
+    "e:driver",
+    "e:gw",
+    "e:geo",
+    "e:log",
+    "e:life",
+    "l:rider-api",
+    "l:driver-gw",
+    "l:gw-geo",
+    "l:gw-log",
+    "l:life-log",
+    "l:api-geo",
+    "l:api-gw",
+    "l:api-trips"
+  ],
+  [
+    "p:alternate:api"
+  ],
+  [
+    "p:alternate:trips"
+  ]
+]

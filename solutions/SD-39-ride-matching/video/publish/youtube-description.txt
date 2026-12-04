@@ -1,29 +1,34 @@
-Nearby drivers sounds like a geometry question. The geometry is the easy half: the hard half is that two riders can be handed the same driver in the same second. A Staff-bar (L6/L7) reference solution run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. 64 minutes, 126 numbered slides.
+Nearby drivers sounds like a geometry question. The geometry is the easy half: the hard half is that two riders can be handed the same driver in the same second. A Staff-bar (L6/L7) reference solution run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. 95 minutes, 167 numbered slides.
 
 The thesis: keep where drivers are as fast, overwrite-only, lossy memory, and keep who gets which driver as one exact, fenced conditional write, owned by one matcher per city.
 
 IN THIS VIDEO
-• Estimates from one scale line: 1.25 million location writes a second, about 1 GB in memory, 2,100 ride requests a second, 42,000 ETA pairs a second
+• Seven estimates as causal chains (number → threshold → the naive design and how it breaks → what it forces): 1.25 million location writes a second, the contention rate behind the crux (~15 colliding pairs per hot cell per tick), and the latency budget that sets a 2-second batch window
+• The API derived from one journey per requirement, field by field, with the fields nobody needs cut out loud
+• The data model from entities and names to columns, one group at a time; every later column arrives in the challenge that needs it
 • V1 → V2 → V3 → V4 on one C4 container view, with component zooms into the matcher and the location index
+• Two runner-ups deep-dived before the pick: a Redis lock per driver, and stateless pods with a SQL compare-and-set
 • Six challenges: two riders one driver, the driver who vanishes, cell boundaries and hot cells, a lost index shard, nearest is not closest, and "no drivers" next to idle drivers
-• Mechanisms where they are needed: fenced conditional claims, offer and heartbeat leases, H3 k-rings, soft state with sequence numbers, a 2-second min-cost batch on road ETA, probe trips
 
 HOW TO USE IT
 Run the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first.
 
 CHAPTERS
 0:00 1 Prompt, questions and context
-9:00 2 Estimates
-12:30 3 API and data model
-16:46 4 Design, driven by challenges
-20:08 4.1 Challenge 1: Two riders, one driver
-27:24 4.2 Challenge 2: The driver who vanishes
-33:58 4.3 Challenge 3: Boundaries and hot cells
-39:56 4.4 Challenge 4: A location shard dies
-45:34 4.5 Challenge 5: Nearest is not closest
-51:25 4.6 Challenge 6: “No drivers” next to idle drivers
-55:46 5 When you don't need all this
-57:28 6 Recap
+12:54 2 Estimates
+23:11 3 API and data model
+23:34 3.1 Journeys → API
+31:58 3.2 Entities and names
+33:43 3.3 The physical model
+35:57 4 Design, driven by challenges
+39:19 4.1 Challenge 1: Two riders, one driver
+54:01 4.2 Challenge 2: The driver who vanishes
+1:02:39 4.3 Challenge 3: Boundaries and hot cells
+1:09:00 4.4 Challenge 4: A location shard dies
+1:15:25 4.5 Challenge 5: Nearest is not closest
+1:21:21 4.6 Challenge 6: “No drivers” next to idle drivers
+1:25:52 5 When you don't need all this
+1:27:34 6 Recap
 
 LINKS
 Written reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-39-ride-matching/SD-39_Ride_Matching_Reference_Design.md

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 680" width="1600" height="680">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-k="n:ow"><path d="M150.0,248.6 L150.0,166.4" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:lk"><path d="M595.2,248.6 L545.1,165.1" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:lk"><path d="M647.6,248.6 L702.8,165.8" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:ck"><path d="M1320.0,248.6 L1320.0,166.4" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:td"><path d="M720.0,593.8 L818.2,597.6" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:cr"><path d="M250.0,290.0 L290.0,290.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:cr"><path d="M480.0,290.0 L520.0,290.0" fill="none" stroke="#3c4043" stroke-width="7"/><path d="M480.0,290.0 L520.0,290.0" fill="none" stroke="#ffffff" stroke-width="3"/></g>
+<g data-k="n:rc"><path d="M720.0,290.0 L873.0,290.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:rc"><path d="M1067.0,290.0 L1220.0,290.0" fill="none" stroke="#3c4043" stroke-width="7"/><path d="M1067.0,290.0 L1220.0,290.0" fill="none" stroke="#ffffff" stroke-width="3"/></g>
+<g data-k="n:wd"><path d="M620.0,331.4 L620.0,389.4" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:wd"><path d="M620.0,490.6 L620.0,548.6" fill="none" stroke="#3c4043" stroke-width="7"/><path d="M620.0,490.6 L620.0,548.6" fill="none" stroke="#ffffff" stroke-width="3"/></g>
+<g data-k="n:ow"><rect x="50.0" y="248.6" width="200.0" height="82.8" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="150.0" y="298.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.2" font-weight="700" fill="#202124">OWNER</text></g>
+<g data-k="n:lk"><rect x="520.0" y="248.6" width="200.0" height="82.8" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="620.0" y="298.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.2" font-weight="700" fill="#202124">LINK</text></g>
+<g data-k="n:ck"><rect x="1220.0" y="248.6" width="200.0" height="82.8" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<rect x="1226.0" y="254.6" width="188.0" height="70.8" fill="none" stroke="#4285f4" stroke-width="1.8"/>
+<text x="1320.0" y="298.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.2" font-weight="700" fill="#202124">CLICK</text></g>
+<g data-k="n:td"><rect x="520.0" y="548.6" width="200.0" height="82.8" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<rect x="526.0" y="554.6" width="188.0" height="70.8" fill="none" stroke="#4285f4" stroke-width="1.8"/>
+<text x="620.0" y="598.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.2" font-weight="700" fill="#202124">TAKEDOWN</text></g>
+<g data-k="n:cr"><path d="M385.0,239.4 L480.0,290.0 L385.0,340.6 L290.0,290.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="385.0" y="297.6" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#202124">CREATES</text></g>
+<g data-k="n:rc"><path d="M970.0,239.4 L1067.0,290.0 L970.0,340.6 L873.0,290.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<path d="M970.0,244.1 L1058.0,290.0 L970.0,335.9 L882.0,290.0 Z" fill="none" stroke="#b06000" stroke-width="1.8"/>
+<text x="970.0" y="297.6" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#202124">RECEIVES</text></g>
+<g data-k="n:wd"><path d="M620.0,389.4 L745.6,440.0 L620.0,490.6 L494.4,440.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<path d="M620.0,393.0 L736.6,440.0 L620.0,487.0 L503.4,440.0 Z" fill="none" stroke="#b06000" stroke-width="1.8"/>
+<text x="620.0" y="447.6" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#202124">WITHDRAWN BY</text></g>
+<g data-k="n:ow"><ellipse cx="150.0" cy="140.0" rx="75.4" ry="26.4" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="150.0" y="146.6" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="18.4" fill="#202124" font-weight="700">owner_id</text>
+<line x1="105.8" y1="151.4" x2="194.2" y2="151.4" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:lk"><ellipse cx="530.0" cy="140.0" rx="48.7" ry="26.4" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="530.0" y="146.6" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="18.4" fill="#202124" font-weight="700">code</text>
+<line x1="507.9" y1="151.4" x2="552.1" y2="151.4" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:lk"><ellipse cx="720.0" cy="140.0" rx="75.4" ry="26.4" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="720.0" y="146.6" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="18.4" fill="#202124">long_url</text></g>
+<g data-k="n:ck"><ellipse cx="1320.0" cy="140.0" rx="108.7" ry="26.4" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="1320.0" y="146.6" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="18.4" fill="#202124" font-weight="700">country, time</text>
+<line x1="1248.2" y1="151.4" x2="1391.8" y2="151.4" stroke="#202124" stroke-width="1.6" stroke-dasharray="5 4"/></g>
+<g data-k="n:td"><ellipse cx="880.0" cy="600.0" rx="62.0" ry="26.4" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="880.0" y="606.6" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="18.4" fill="#202124">reason</text></g>
+<g data-k="n:cr"><text x="270.0" y="318.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="23.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="n:cr"><text x="500.0" y="318.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="23.0" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="n:rc"><text x="796.5" y="318.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="23.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="n:rc"><text x="1143.5" y="318.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="23.0" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="n:wd"><text x="600.0" y="369.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="23.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="n:wd"><text x="600.0" y="528.3" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="23.0" font-weight="700" fill="#ea4335">0..1</text></g>
+<g data-k="note:0"><rect x="1000" y="410" width="540" height="108.2" rx="6" fill="#fef7e0" stroke="#b06000" stroke-width="1.2"/>
+<text x="1014" y="437.3" font-family="Inter, Roboto, sans-serif" font-size="21.8" fill="#202124">A code names exactly one LINK. The long URL is</text>
+<text x="1014" y="466.8" font-family="Inter, Roboto, sans-serif" font-size="21.8" fill="#202124">only an attribute: one URL may be shortened</text>
+<text x="1014" y="496.3" font-family="Inter, Roboto, sans-serif" font-size="21.8" fill="#202124">many times, by many owners</text></g>
+<g data-k="legend"><rect x="44" y="462" width="36" height="16" fill="#e8f0fe" stroke="#4285f4" stroke-width="1.6"/>
+<text x="94" y="476.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">entity</text>
+<path d="M62,492 L82,502 L62,512 L42,502 Z" fill="#fef7e0" stroke="#b06000" stroke-width="1.6"/>
+<text x="94" y="508.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">relationship</text>
+<ellipse cx="62" cy="534" rx="20" ry="9" fill="#fff" stroke="#5f6368" stroke-width="1.4"/>
+<line x1="53" y1="537" x2="71" y2="537" stroke="#202124" stroke-width="1.4"/>
+<text x="94" y="540.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">key attribute</text>
+<line x1="42" y1="566" x2="82" y2="566" stroke="#3c4043" stroke-width="6"/><line x1="42" y1="566" x2="82" y2="566" stroke="#fff" stroke-width="2.4"/>
+<text x="94" y="572.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">total participation</text></g>
+</svg>

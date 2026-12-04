@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 700" width="1600" height="700">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-k="t:po"><rect x="400" y="24" width="400" height="280" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M400,32 a8,8 0 0 1 8,-8 h384 a8,8 0 0 1 8,8 v38 h-400 z" fill="#ea4335"/>
+<text x="414" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">post (PostgreSQL)</text>
+<g data-k="c:po.post_id"><rect x="414" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="434.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="464.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">post_id</text><text x="786" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">bigint</text></g>
+<g data-k="c:po.author_id"><rect x="401" y="108" width="398" height="38" fill="#f8f9fa"/><rect x="414" y="115.6" width="41.8" height="22.8" rx="3" fill="#fef7e0" stroke="#b06000" stroke-width="0.8"/><text x="434.9" y="133.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#b06000">IX</text><text x="464.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">author_id</text><text x="786" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">bigint</text></g>
+<g data-k="c:po.text"><text x="464.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">text</text><text x="786" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">text</text></g>
+<g data-k="c:po.media_ids"><rect x="401" y="184" width="398" height="38" fill="#f8f9fa"/><text x="464.8" y="209.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">media_ids</text><text x="786" y="209.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">text[]</text></g>
+<g data-k="c:po.client_key"><rect x="414" y="229.6" width="41.8" height="22.8" rx="3" fill="#e6f4ea" stroke="#34a853" stroke-width="0.8"/><text x="434.9" y="247.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#188038">UK</text><text x="464.8" y="247.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">client_key</text><text x="786" y="247.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:po.created_at"><rect x="401" y="260" width="398" height="38" fill="#f8f9fa"/><text x="464.8" y="285.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">created_at</text><text x="786" y="285.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">ts</text></g></g>
+<g data-k="legend"><rect x="30" y="604.2" width="30.3" height="18.9" rx="3" fill="#4285f4"/>
+<text x="69.7" y="620.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">durable table</text>
+<rect x="225.6328" y="604.2" width="30.3" height="18.9" rx="3" fill="#ea4335"/>
+<text x="265.4" y="620.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">the table the design hinges on</text>
+<rect x="575.6528" y="604.2" width="30.3" height="18.9" rx="3" fill="#202124"/>
+<text x="615.4" y="620.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">in memory or key-value</text></g>
+</svg>

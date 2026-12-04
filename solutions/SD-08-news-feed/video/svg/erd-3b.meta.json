@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3b", "introduces": ["c:po.audience", "c:po.status", "c:ai.author_id", "c:ai.created_at", "c:ai.post_id"]}

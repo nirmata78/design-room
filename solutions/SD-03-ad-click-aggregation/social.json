@@ -1,0 +1,127 @@
+{
+  "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+  "thesis": "Count once, from one log, with one piece of code run twice; replace, never increment.",
+  "kpis": [
+    [
+      "30 M/s",
+      "events at peak"
+    ],
+    [
+      "2 M/s",
+      "clicks on one ad"
+    ],
+    [
+      "10 s",
+      "live freshness, p99"
+    ],
+    [
+      "99.99 %",
+      "ingest availability"
+    ],
+    [
+      "H + 48 h",
+      "bill final, reproducible"
+    ]
+  ],
+  "api": [
+    [
+      "POST",
+      "/v1/events",
+      "batch with event_id per event · 202 accepted"
+    ],
+    [
+      "GET",
+      "/v1/campaigns/{id}/live?step=1m",
+      "live minutes · asOf · provisional: true"
+    ],
+    [
+      "GET",
+      "/v1/billing/hours?advertiser=",
+      "billing hours · version · final: true"
+    ]
+  ],
+  "math": [
+    [
+      "30 M/s",
+      "2.5 × 10¹³ ÷ 2.6 × 10⁶ s, × 3 at peak",
+      "a partitioned log; no DB write per event"
+    ],
+    [
+      "$375 M/month",
+      "0.3 % retried × 2.5 × 10¹¹ clicks × $0.50",
+      "dedup by event ID is the crux"
+    ],
+    [
+      "2 M/s one key",
+      "hot ad vs ~300 k updates/s per task",
+      "combine before the shuffle"
+    ]
+  ],
+  "data": [
+    [
+      "event log",
+      "Kafka",
+      "the one copy: 1,024 partitions by event ID",
+      true
+    ],
+    [
+      "live minutes",
+      "ClickHouse",
+      "versioned minute rows, upserted",
+      false
+    ],
+    [
+      "billing hours",
+      "Iceberg",
+      "hour × version; v+1 never edits v",
+      false
+    ]
+  ],
+  "tradeoffs": [
+    [
+      "One aggregation, run twice",
+      "a separate batch and stream codebase",
+      "live in 10 s, bill exact"
+    ],
+    [
+      "Version n + 1 + adjustment line",
+      "edit the billed hour",
+      "an invoice already sent"
+    ]
+  ],
+  "guardrail": [
+    "Silent-failure SLI",
+    "an hourly reconciler checks live against final numbers, not machines"
+  ],
+  "paths": {
+    "write": {
+      "label": "Click: collector → log → live minutes",
+      "legs": [
+        "cli->col",
+        "col->log",
+        "log->stream",
+        "stream->live"
+      ]
+    },
+    "read": {
+      "label": "Report: open hours live, closed hours billed",
+      "legs": [
+        "adv->api",
+        "api->live",
+        "api->bill"
+      ]
+    }
+  },
+  "crux": {
+    "label": "Crux: count each click exactly once",
+    "elements": [
+      "log",
+      "batch"
+    ],
+    "edges": [
+      "col-log",
+      "batch-bill"
+    ],
+    "math": 2
+  }
+}

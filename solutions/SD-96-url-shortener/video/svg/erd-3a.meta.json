@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3a", "introduces": ["c:lk.url", "c:lk.owner_id", "c:lk.created_at", "c:lk.expires_at", "c:lk.code", "c:ik.key", "c:ik.owner_id", "c:ik.code"]}

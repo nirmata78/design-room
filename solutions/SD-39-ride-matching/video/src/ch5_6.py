@@ -63,6 +63,10 @@ stage("Recap · inside the Location index", "Every component inside the in-memor
  "C: And the k-ring reader expands rings one, two and three to twenty candidates."],
  cap="C4 component recap: inside the Location index")
 
+stage("Recap · the data model", "The whole physical model, once, as the challenges left it", "erd-physical", [
+ "C: And the whole physical model, once. Chapter three built trip, driver state and the in-memory position entry. Challenge one added the version and the city lease. Challenge two the offer table and the lease. Challenges three and four the finer cell and the sequence number. Every column on this picture arrived with the problem that needed it."],
+ cap="The final physical model: trip, driver_state, offer, city_lease in PostgreSQL; driver_pos in memory per city")
+
 S(plain("Recap · the stack against its rivals", "Every technology choice, what we rejected, and the deciding property",
         table(["Container", "Choice", "Rejected", "The deciding reason"], ST.summary(), "bt xs mx")),
   ST.summary_say() + [

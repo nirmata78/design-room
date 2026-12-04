@@ -1,2408 +1,2523 @@
 # SD-96 URL shortener: reference solution (Staff L6/L7)
 
-<!-- Video script for slide-video-kit/scripts/build_video.py. [slide: v-NNN] = frames/v-NNN.png; [reveal: v-NNN] = the next
+<!-- Video script for the reference-solution kit's build_video.py. [slide: v-NNN] = frames/v-NNN.png; [reveal: v-NNN] = the next
      reveal step of the same slide. Generated from src/*.py: edit the sources, not this file. -->
 <!-- voices: N=af_heart@0.92 I=bf_emma@0.95 C=am_michael@0.9 V=am_michael@0.84 -->
 <!-- names: C=Candidate V=Candidate N=Coach I=Interviewer -->
-<!-- say: URL=U-R-L URLs=U-R-Ls CDN=C-D-N CDNs=C-D-Ns TTL=T-T-L TTLs=T-T-Ls SLO=S-L-O SLOs=S-L-Os SLI=S-L-I SLIs=S-L-Is API=A-P-I APIs=A-P-Is RAM=ram TB=terabytes MB=megabytes GB=gigabytes KB=kilobytes HTTP=H-T-T-P HTTPS=H-T-T-P-S SQL=S-Q-L DNS=D-N-S ID=I-D IDs=I-Ds EM=E-M AUX=aux SRE=S-R-E RFC=R-F-C QR=Q-R UUID=U-U-I-D Redis=Reddis p99=P-ninety-nine p50=P-fifty base62=base-sixty-two 301=three-oh-one 302=three-oh-two 404=four-oh-four 410=four-ten 409=four-oh-nine 201=two-oh-one 422=four-twenty-two LRU=L-R-U etcd=et-see-dee PostgreSQL=postgres-Q-L ClickHouse=click-house ristretto=ris-tretto Feistel=Fy-stel Kubernetes=koo-ber-net-eez -->
+<!-- say: API=A-P-I HTTPS=H-T-T-P-S HTTP=H-T-T-P SQL=S-Q-L ID=I-D URL=U-R-L URLs=U-R-Ls CDN=C-D-N DNS=D-N-S PK=P-K LRU=L-R-U QR=Q-R PostgreSQL=Postgres-Q-L etcd=et-see-dee ClickHouse=Click-House Feistel=Fy-stel ristretto=ris-tretto p99=P-ninety-nine 302=three-oh-two 301=three-oh-one V1=version_one  -->
 
 
-## 0 Cold open
+## 1 Prompt, questions and context
 
 [slide: v-001]
-[pause: 1.2]
-C: A U-R-L shortener is the question everyone has drawn. A hash, a table, a cache. Interviewers still ask it at every level, because the grade is not on the table. It is on three places where the simple answer quietly fails.
-[pause: 1.8]
-
-[slide: v-002]
-[pause: 0.6]
-I: Design a U-R-L shortener. A long U-R-L goes in, a short link comes out, and anyone who opens the short link is redirected.
-[pause: 1.5]
-
-[slide: v-003]
-[pause: 1.3]
-C: Here is the hook. First, two servers must never hand out the same code, and they must not ask each other on every create. Second, one link can go viral: forty thousand clicks a second on one key, and a read-heavy system becomes a single hot spot.
-C: Third, the things beside the redirect. Click counts and phishing takedowns both fight the caching that makes the redirect fast. This picture is the whole tension: every layer that answers closer to the user is faster and cheaper, and harder to count or to take back.
-[pause: 1.1]
-
-[slide: v-004]
-[pause: 1.0]
-N: Five axes. I'll fill them in one at a time.
-[reveal: v-005]
-[pause: 0.45]
-N: Requirements. The weak answer is shorten and redirect, with no numbers. The strong one asks the read to write ratio, the lifetime, aliases, analytics and the takedown time first.
-[reveal: v-006]
-[pause: 0.45]
-N: Correctness. Hashing and truncating, or checking and then inserting, is weak. The strong answer derives the code length and lets a key constraint decide a collision.
-[reveal: v-007]
-[pause: 0.45]
-N: Trade-offs. Use a cache and a NoSQL store is a slogan. The strong answer names a technology, names what it rejected, and says why.
-[reveal: v-008]
-[pause: 0.45]
-N: Depth: what one viral key does to one cache shard. And operations: probes and pairs of metrics, not C-P-U.
-[reveal: v-009]
-[pause: 0.45]
-C: And one rule I'll keep for the whole round: the redirect is the product. Everything else stands beside it, never in front of it.
-[pause: 1.0]
-
-[slide: v-010]
 [pause: 0.7]
-V: A U-R-L shortener is a read path with a write path attached. Make codes unique without a lock per create, and unguessable without a lookup. Keep the redirect to one memory read. And let nothing, not counting, not abuse, not analytics, stand between the click and the answer.
+N: S-D ninety-six. Design a URL shortener, at Staff level.
 [pause: 1.6]
 
-[slide: v-011]
-[pause: 0.6]
-C: The order.
-[reveal: v-012]
-[pause: 0.45]
-C: First, requirements and scope, with the system in its context. Numbers. And a theory chapter where each mechanism is shown at work.
-[reveal: v-013]
-[pause: 0.45]
-C: Then the A-P-I and the data, a design in three versions, the container view, every flow as a sequence, and every component one level deep, with the technology I would use and the ones I would not.
-[reveal: v-014]
-[pause: 0.45]
-C: Then most of the time goes to eight challenges that break it, where each fix creates the next question. A build cost, and a recap.
-[pause: 0.8]
-
 [pause: 1.4]
-
-## 1 Requirements and scope
-
-[slide: v-015]
+[slide: v-002]
 [pause: 1.2]
-C: Six questions before I draw anything. Each answer moves the design.
+C: Everyone has drawn this one: a hash, a table, a cache. It's still asked at every level, because the grade is on the three places where it is not simple.
 [pause: 1.8]
 
-[slide: v-016]
+[slide: v-003]
 [pause: 0.6]
-C: How many links, and how many clicks?
+C: Before we start, what this video assumes.
+[reveal: v-004]
+[pause: 0.45]
+C: You should know C4 diagrams, SQL primary keys and transactions, a cache-aside read, the basics of Kafka, what a CDN does, and back-of-the-envelope arithmetic. Those aren't explained here.
+[reveal: v-005]
+[pause: 0.45]
+C: Two things are explained, because the numbers and the first design lean on them: how short codes are built from sixty-two characters, and how full that space gets; and what an HTTP redirect says on the wire, and who is allowed to keep it. Three slides at the end of this chapter. The theory chapter on short codes and redirects goes deeper.
+[pause: 0.8]
+
+[slide: v-006]
+[pause: 0.6]
+I: Design a URL shortener. A long URL goes in, a short link comes out, and anyone who opens the short link is redirected.
+[pause: 1.5]
+
+[slide: v-007]
+[pause: 1.3]
+C: Here is the hook, in one picture. Three places where this is not simple.
+C: Codes: two servers must never hand out the same code, and nobody should be able to walk the codes in order. The redirect: one memory read, even when one link takes forty thousand clicks a second. And beside it: counts and takedowns, which must never slow the redirect, and yet a phishing link must die everywhere in five minutes.
+C: Caches make the redirect fast. Every cached copy is one more a takedown has to reach. The round is that tension.
+[pause: 1.1]
+
+[slide: v-008]
+[pause: 1.0]
+N: What this question grades.
+[reveal: v-009]
+[pause: 0.45]
+N: Requirements: does the candidate ask for the read to write ratio, the lifetime, aliases, analytics and the takedown time before drawing?
+[reveal: v-010]
+[pause: 0.45]
+N: Codes: is the length computed, does the store decide uniqueness, and can anyone walk the codes in order?
+[reveal: v-011]
+[pause: 0.45]
+N: The hot path: what happens when one link goes viral. Adding a cache is not an answer.
+[reveal: v-012]
+[pause: 0.45]
+N: Trade-offs: three-oh-one or three-oh-two, argued as a product decision.
+[reveal: v-013]
+[pause: 0.45]
+N: Operations: a takedown that reaches every copy, and probes that measure what users get.
+[reveal: v-014]
+[pause: 0.45]
+C: And the rule I keep all round: the redirect is the product, and everything else stays out of its way.
+[pause: 1.0]
+
+[slide: v-015]
+[pause: 0.6]
+C: The interviewer gives me the scale, and I write it down first.
+[reveal: v-016]
+[pause: 0.45]
+C: A hundred million new links a month. The bulk API can push creates to four hundred a second at peak.
 [reveal: v-017]
 [pause: 0.45]
-I: A hundred million new links a month. Ten billion redirects a month. And a viral link can take forty thousand clicks a second.
-C: A hundred to one, reads to writes. And the peak is not many keys, it is one key. That last number will get its own challenge.
-[pause: 0.6]
-
-[slide: v-018]
-[pause: 0.6]
-C: How long does a link live?
+C: Ten billion redirects a month, from three regions.
+[reveal: v-018]
+[pause: 0.45]
+C: Links are kept for ever, so I plan for ten years: twelve billion links.
 [reveal: v-019]
 [pause: 0.45]
-I: Forever by default. The creator can set an optional expiry date.
-C: Forever means the code space has to last for years, so I'll size it over ten. And printed links never go away, which makes the code format a one-way door.
+C: And the peak that matters: one link goes viral, and forty thousand clicks a second arrive for one code.
+[reveal: v-020]
+[pause: 0.45]
+C: So I size the redirect for one key, not for the average.
+[pause: 0.8]
+
+[slide: v-021]
+[pause: 0.6]
+C: How many new links, and how many clicks?
+[reveal: v-022]
+[pause: 0.45]
+I: A hundred million new links a month. Ten billion redirects.
+C: A hundred reads for every write. This is a read path with a write path attached.
 [pause: 0.6]
 
-[slide: v-020]
+[slide: v-023]
 [pause: 0.6]
-C: Can users choose their own alias?
-[reveal: v-021]
+C: How long does a link live?
+[reveal: v-024]
 [pause: 0.45]
-I: Yes, paying users can. First come, first served.
-C: First come, first served is a uniqueness race between two customers. Somebody has to decide who was first, and it should not be my application code.
+I: For ever, by default. The creator can set an expiry date.
+C: Then nothing is ever freed: ten years is twelve billion codes, and that sets the length.
 [pause: 0.6]
 
-[slide: v-022]
+[slide: v-025]
 [pause: 0.6]
-C: What do owners see about their clicks?
-[reveal: v-023]
+C: Can people choose their own alias?
+[reveal: v-026]
 [pause: 0.45]
-I: Clicks per link, by day and by country, in a dashboard. Not billed today. Product may want to bill per click later.
-C: Not billed means I may lose a tiny fraction and say so. Billed later means that decision is not permanent. Challenge six.
+I: Yes, paying users, first come first served.
+C: Two customers can ask for the same alias in the same millisecond, so something must decide, exactly once.
 [pause: 0.6]
 
-[slide: v-024]
+[slide: v-027]
 [pause: 0.6]
-C: What about abuse?
-[reveal: v-025]
+C: What analytics do owners see?
+[reveal: v-028]
 [pause: 0.45]
-I: Phishing and malware links exist. Legal wants a reported link dead everywhere within five minutes.
-C: Everywhere is the hard word. Every cache that holds the answer is a copy I have to reach. Challenge five.
+I: Clicks per link, by day and by country, within minutes. Not billed today. Product may bill per click later.
+C: Not billed means a small, stated loss is allowed. I'll say when that changes.
 [pause: 0.6]
 
-[slide: v-026]
+[slide: v-029]
 [pause: 0.6]
-C: Who calls the service?
-[reveal: v-027]
-[pause: 0.45]
-I: Browsers following links. And integrators who create links in bulk through an A-P-I.
-C: Bulk creators retry, so create must be idempotent, and they need a rate limit per key. Two lines on the A-P-I slide.
-[pause: 0.6]
-
-[slide: v-028]
-[pause: 0.6]
-C: Four functional requirements.
-[reveal: v-029]
-[pause: 0.45]
-C: One, create: a long U-R-L in, a short link out, with an optional alias and expiry, and a retried request gets the same answer.
+C: What about phishing and malware?
 [reveal: v-030]
 [pause: 0.45]
-C: Two, redirect: a code gets the long U-R-L, or a not-found or gone page.
-[reveal: v-031]
-[pause: 0.45]
-C: Three, count: clicks per link per day per country, within minutes.
+I: Legal wants a reported link dead everywhere within five minutes.
+C: Everywhere includes every cache I'm about to add. Every copy of an answer becomes a liability.
+[pause: 0.6]
+
+[slide: v-031]
+[pause: 0.6]
+C: Who calls us, and from where?
 [reveal: v-032]
 [pause: 0.45]
-C: Four, withdraw: the owner deletes, or trust and safety blocks, and it stops working everywhere within five minutes. Each of these gets a numbered flow and a sequence later.
-[pause: 0.8]
+I: Browsers all over the world, and integrators creating links in bulk through an API. Three regions.
+C: So redirects must be answered in the user's region, and creates must not depend on one region being up.
+[pause: 0.6]
 
 [slide: v-033]
 [pause: 0.6]
-C: The numbers, and they are initial targets, not measurements.
+C: Four functional requirements.
 [reveal: v-034]
 [pause: 0.45]
-C: A redirect under twenty milliseconds at the ninety-ninth percentile, measured at the server.
+C: One, create: a long URL in, a short link out, with an optional alias and expiry. A retried request gets the same code back, not a second link.
 [reveal: v-035]
 [pause: 0.45]
-C: Four nines of redirect availability.
+C: Two, redirect: a request for a code gets a redirect to its URL, or not found, or gone.
 [reveal: v-036]
 [pause: 0.45]
-C: Create under two hundred milliseconds, three nines, because creating is less urgent than following.
+C: Three, count: clicks per link, per day and per country, shown to the owner within minutes.
 [reveal: v-037]
 [pause: 0.45]
-C: A takedown effective everywhere within five minutes.
-[reveal: v-038]
-[pause: 0.45]
-C: And counts may lag by minutes and may lose a tiny, measured fraction, until clicks are billed.
+C: Four, withdraw: an owner deletes a link, or trust and safety blocks it, and it stops everywhere within five minutes.
 [pause: 0.8]
 
-[slide: v-039]
+[slide: v-038]
 [pause: 0.6]
-C: In scope: create, redirect, aliases, expiry, counts, takedowns, and a bulk A-P-I with a rate limit per key.
+C: The numbers, as initial targets.
+[reveal: v-039]
+[pause: 0.45]
+C: A redirect under twenty milliseconds at the ninety-ninth percentile, measured at the server, with four nines.
 [reveal: v-040]
 [pause: 0.45]
-C: Out, on purpose. The malware classifier itself: I call it, I don't build it. Accounts and billing. Q-R codes, which are just a picture of the same link. Link-in-bio pages.
+C: A create under two hundred milliseconds, three nines. The owner can wait; the clicker can't.
 [reveal: v-041]
 [pause: 0.45]
-C: And editing a link's target, which I'd say aloud: for every cache, an edit is a takedown plus a create, so it rides on challenge five.
-[pause: 0.8]
-
-[slide: v-042]
-[pause: 1.3]
-C: Before any boxes inside it, the system in its context. This is C-four level one: people and other systems, nothing internal.
+C: A takedown everywhere within five minutes.
+[reveal: v-042]
+[pause: 0.45]
+C: Counts may lag by minutes, and may lose a small, stated fraction of clicks, until clicks are billed.
 [reveal: v-043]
 [pause: 0.45]
-C: First, visitors. They follow a short link from anywhere, an email, a printed flyer, a chat, and they get a three-oh-two. This is ninety-nine percent of the traffic.
-[reveal: v-044]
-[pause: 0.45]
-C: In the middle, the shortener, one box for now: codes, redirects, counts and takedowns.
+C: And codes as short as the arithmetic allows.
+[pause: 0.8]
+
+[slide: v-044]
+[pause: 0.6]
+C: As properties, so every fix can say which one it protects. Safety first.
 [reveal: v-045]
 [pause: 0.45]
-C: Link owners create links through the A-P-I, alone or in bulk, and read their click statistics.
+V: S-one, one code one url: two different links never get the same code.
 [reveal: v-046]
 [pause: 0.45]
-C: Trust and safety block phishing and malware links, through a console or an A-P-I. Their five-minute bar is a requirement on everything inside the box.
+V: S-two, not enumerable: nobody can list our links by walking the codes in order.
 [reveal: v-047]
 [pause: 0.45]
-C: And one external system: a U-R-L classifier we call on create, to ask whether a U-R-L is known-bad. Notice what is not on this picture: nothing external sits on the redirect path. That is a decision, and I'll defend it.
+V: S-three, dead in 5 min: no layer answers a withdrawn code after five minutes.
+[reveal: v-048]
+[pause: 0.45]
+C: Liveness. L-one, create never waits: a create never waits for another create.
+[reveal: v-049]
+[pause: 0.45]
+C: L-two, redirect in 20ms: a live code redirects within twenty milliseconds, even when it's viral.
+[reveal: v-050]
+[pause: 0.45]
+C: L-three, every click counted: every click is eventually counted, with a loss we state and measure.
+[pause: 0.8]
+
+[slide: v-051]
+[pause: 0.6]
+C: In scope: create, redirect, aliases, expiry, counts by day and country, takedowns, and a bulk API with a rate limit per key.
+[reveal: v-052]
+[pause: 0.45]
+C: Out, on purpose: the malware classifier, which is a service we call; accounts and billing; QR codes, which are a picture of the same link; and editing a link's target.
+[reveal: v-053]
+[pause: 0.45]
+C: One I'd say aloud: editing a target. It has the same problem as a takedown, every cached copy must change, plus a create. I keep it out and say so.
+[pause: 0.8]
+
+[slide: v-054]
+[pause: 1.3]
+C: Before any boxes inside it, the system in its context. I draw this first, in every round.
+[reveal: v-055]
+[pause: 0.45]
+C: People clicking short links, from browsers anywhere, over HTTPS.
+[reveal: v-056]
+[pause: 0.45]
+C: In the middle, the URL shortener, one box for now.
+[reveal: v-057]
+[pause: 0.45]
+C: The browser then follows the Location header to the destination site on its own. We never proxy the page.
+[reveal: v-058]
+[pause: 0.45]
+C: Owners create and withdraw links, and trust and safety blocks them, over HTTPS.
+[reveal: v-059]
+[pause: 0.45]
+C: We call a URL classifier to check known-bad URLs.
+[reveal: v-060]
+[pause: 0.45]
+C: And a data warehouse takes a daily click export, as a batch. That's the one asynchronous boundary in the picture; everything else is a request.
 [pause: 1.1]
 
-[slide: v-048]
+[slide: v-061]
+[pause: 1.3]
+C: Before the numbers, the background this design leans on. First, the codes.
+[reveal: v-062]
+[pause: 0.45]
+C: A short code uses lower case, upper case and digits: sixty-two characters per position, in a space that grows by sixty-two times per character. The axis is logarithmic.
+[reveal: v-063]
+[pause: 0.45]
+C: Twelve billion links over the ten-year plan. That's the number to place.
+[reveal: v-064]
+[pause: 0.45]
+C: Six characters give fifty-seven billion codes. Twelve billion links would fill twenty-one percent of it.
+[reveal: v-065]
+[pause: 0.45]
+C: Seven characters give three and a half trillion. The same links fill a third of one percent.
+[reveal: v-066]
+[pause: 0.45]
+C: And here's why how full matters: a code drawn at random collides with an existing one with exactly that probability. One draw in five at six characters; one in three hundred at seven.
+[pause: 1.1]
+
+[slide: v-067]
+[pause: 1.3]
+C: Second, the redirect itself, as HTTP defines it in its semantics and caching standards.
+[reveal: v-068]
+[pause: 0.45]
+C: The browser sends an ordinary GET with the code. That's all it knows.
+[reveal: v-069]
+[pause: 0.45]
+C: We answer three-oh-two, Found. A three-oh-two means: ask me again next time. A three-oh-one means: this moved for ever, and the browser may never ask again.
+[reveal: v-070]
+[pause: 0.45]
+C: The Location header carries the long URL, and the browser goes there on its own.
+[reveal: v-071]
+[pause: 0.45]
+C: Cache-Control says who may keep this answer, and for how long. Private, max-age zero: nobody but the browser, and not even it.
+[reveal: v-072]
+[pause: 0.45]
+C: So four places can hold an answer: the browser, an edge cache, our servers, and the store. Each copy closer to the user is faster, and one more copy to take back.
+[pause: 1.1]
+
+[slide: v-073]
+[pause: 1.0]
+C: Six words, so nothing later is new vocabulary.
+[reveal: v-074]
+[pause: 0.45]
+C: A code: the seven characters after the slash, and the key of everything.
+[reveal: v-075]
+[pause: 0.45]
+C: An alias: a code the owner chose.
+[reveal: v-076]
+[pause: 0.45]
+C: A hot key: one key with more traffic than any single node can carry.
+[reveal: v-077]
+[pause: 0.45]
+C: Single flight: when many requests miss the same key at once, they share one lookup.
+[reveal: v-078]
+[pause: 0.45]
+C: A surrogate key: a tag on the edge's copies, so one purge call finds them all.
+[reveal: v-079]
+[pause: 0.45]
+C: And a range lease: a server reserves a thousand I-Ds at once, so it doesn't ask for each one.
+N: These are background. Which of them the design needs, and when, is the round. That is derived, not assumed.
+[pause: 1.0]
+
+[slide: v-080]
 [pause: 0.7]
-V: The core is three things. A code generator that never collides. A redirect path that is one memory read. And a side path for counting and withdrawal that never sits in front of the redirect.
+V: The core is three things.
+[reveal: v-081]
+[pause: 0.45]
+V: A code generator that never collides and never counts out loud.
+[reveal: v-082]
+[pause: 0.45]
+V: A redirect that is one memory read, even for one viral link.
+[reveal: v-083]
+[pause: 0.45]
+V: And a side path for counting and withdrawal that never stands in front of the redirect.
 [pause: 0.8]
-N: Notice the candidate named the core and drew the context before any internals. That is the scoping signal.
+N: Notice the candidate fixed the scale, the lifetime, the takedown time and the properties before drawing a box inside the system. That is the scoping signal.
 [pause: 1.6]
 
 [pause: 1.4]
 
 ## 2 Estimates
 
-[slide: v-049]
+[slide: v-084]
 [pause: 1.2]
-C: Numbers next, each as arithmetic, each with the decision it drives. I'll label them: given, derived or illustrative.
+C: Numbers next. For each one I say which capacity it's compared with, what the obvious design is, how that design breaks at this number, and what it forces. Seven numbers. Every figure is illustrative, and every one starts from the scale line.
 [pause: 1.8]
 
-[slide: v-050]
-[pause: 1.0]
-C: Traffic, three rows.
-[reveal: v-051]
-[pause: 0.45]
-C: A hundred million creates a month, divided by about two point six million seconds, is about forty a second, and say ten times that at peak: four hundred. That is nothing. One database could take it. So the hard part of create is uniqueness, not throughput.
-[reveal: v-052]
-[pause: 0.45]
-C: Ten billion redirects a month is about four thousand a second. Reads to writes, a hundred to one.
-[reveal: v-053]
-[pause: 0.45]
-C: And the peak the interviewer gave me is forty thousand a second on one code. The peak is one key, which is a very different problem from a big fleet.
-[pause: 1.0]
-
-[slide: v-054]
-[pause: 1.3]
-C: How long must a code be? A hundred million a month, times twelve, times ten years, is one point two times ten to the ten links. The alphabet is sixty-two symbols: lower case, upper case and digits.
-C: Six characters give sixty-two to the sixth, about five point seven times ten to the ten. Only four point seven times the links I need, and random codes would collide long before that. Seven characters give three point five times ten to the twelve, about two hundred and ninety times. Seven it is.
-C: And with random codes, at the end of year ten, a new code hits an existing one with probability links over space: about a third of a percent. Small enough that a retry on conflict is fine.
-[pause: 1.1]
-
-[slide: v-055]
-[pause: 1.0]
-C: Storage and memory.
-[reveal: v-056]
-[pause: 0.45]
-C: One point two times ten to the ten links at about five hundred bytes each, with the U-R-L, the owner, dates and index overhead, is six terabytes, eighteen with three replicas. Not the hard part.
-[reveal: v-057]
-[pause: 0.45]
-C: The hot set. If two percent of links take ninety percent of clicks, that's two hundred million links, about a hundred gigabytes. A few cache nodes. This number is illustrative, and the first thing I'd measure.
-[reveal: v-058]
-[pause: 0.45]
-C: So the store sees misses only: four thousand a second times a one percent miss rate is forty a second. Except when the cache is cold, after a restart, when it can see all four thousand. Keep that for challenge three.
-[pause: 1.0]
-
-[slide: v-059]
-[pause: 1.0]
-C: Three small numbers that shape the design.
-[reveal: v-060]
-[pause: 0.45]
-C: If each create server leases a thousand I-Ds at a time, four hundred creates a second is less than one lease every two seconds. So the allocator can be a small, strongly consistent store.
-[reveal: v-061]
-[pause: 0.45]
-C: Click events: four thousand a second, two hundred bytes each, under a megabyte a second, seventy gigabytes a day. A log and an aggregator, not a counter on the link row.
-[reveal: v-062]
-[pause: 0.45]
-C: And one viral key at forty thousand a second lands on one cache shard. The shard can take it, but its queue and its tail become every viral click's tail.
-[pause: 1.0]
-
-[slide: v-063]
-[pause: 1.3]
-C: The latency budget at the server. A cache lookup, about a millisecond. On a miss, the link store, about five. Parsing, writing the response and emitting the click event, about one more. Seven milliseconds in the worst case with a miss, against twenty.
-C: That spare is room for one miss. It is not room for a synchronous write of a click counter, or a call to a classifier on the redirect path. The budget says what may never be added.
-[pause: 1.1]
-
-[slide: v-064]
+[slide: v-085]
 [pause: 0.6]
-C: The takedown budget. Five minutes is not a hope, it is a sum.
-[reveal: v-065]
-[pause: 0.45]
-C: The status write and the shared cache delete are done directly by the takedown, in seconds.
-[reveal: v-066]
-[pause: 0.45]
-C: Each redirect server's in-process cache is dropped by an event, and if that event is lost, a sixty-second lifetime ends it.
-[reveal: v-067]
-[pause: 0.45]
-C: The edge is purged by its A-P-I, and if that fails, a sixty-second cache time ends it.
-[reveal: v-068]
-[pause: 0.45]
-C: The rule: every layer's lifetime fits inside five minutes, summed along the worst path. I'll come back to it with numbers in challenge five.
-[pause: 0.8]
-
-[pause: 1.4]
-
-## 3 Theory
-
-[slide: v-069]
-[pause: 1.2]
-C: A theory chapter before the design, so the design can lean on it. What a shortener is and is not, the properties, the central tension, six mechanisms, then three pictures of those mechanisms at work, an options matrix, and the failure catalogue.
-[pause: 1.8]
-
-[slide: v-070]
-[pause: 0.7]
-V: A U-R-L shortener maps a short, unique, hard-to-guess code to a long U-R-L, answers a redirect for that code in milliseconds from anywhere, and can withdraw a code everywhere within a stated time.
-[pause: 1.0]
-C: Every clause is load-bearing. Unique: and the store, not the application, decides. Hard to guess: a code is not a secret, but it must not be walkable. In milliseconds from anywhere: the redirect is the product. Withdrawn everywhere within a stated time: every cached copy is a liability.
-[pause: 1.6]
-
-[slide: v-071]
-[pause: 0.6]
-C: Four neighbours it is confused with.
-[reveal: v-072]
-[pause: 0.45]
-C: It is not a hash function: hashing the U-R-L is one way to get a key, and once you truncate it, it is not unique.
-[reveal: v-073]
-[pause: 0.45]
-C: It is not a cache: the map is the truth, and a cache is a copy allowed to be wrong for a bounded time.
-[reveal: v-074]
-[pause: 0.45]
-C: It is not a secret: seven characters can be sampled, so private content needs authentication, not a short code.
-[reveal: v-075]
-[pause: 0.45]
-C: And it is not a C-D-N: the edge is a layer that answers for us, and one we must be able to take back.
-[pause: 0.8]
-
-[slide: v-076]
-[pause: 0.6]
-V: Safety: two different long U-R-Ls never get the same code, and a withdrawn code is never answered by any layer after the takedown bound.
-[pause: 0.6]
-[reveal: v-077]
-[pause: 0.45]
-V: Liveness: a create never waits for another create, a live code always redirects within the target, and every click is eventually counted, with a stated loss.
-[pause: 0.8]
-C: S-one is the collision. S-two is the phishing link that will not die. L-two is the viral peak. Every fix from here names which one it serves.
-[pause: 0.8]
-
-[slide: v-078]
-[pause: 1.3]
-C: The central tension. On the left, the browser: with a permanent redirect it answers in zero milliseconds, forever, and we never see that click again. Then the edge: fast and cheap, counted from logs, purgeable. Then our servers and caches: a millisecond, every click seen, recallable. Then the store: the truth, for misses only.
-C: Every layer closer to the user makes the redirect faster and cheaper, and counting and takedown harder or impossible. Three-oh-one against three-oh-two is the choice of where on this line the answer lives. That is a product decision, and challenge four.
-[pause: 1.1]
-
-[slide: v-079]
-[pause: 0.6]
-C: Mechanism one, counter ranges. It protects S-one and L-one.
-[reveal: v-080]
-[pause: 0.45]
-C: Each create server leases a block of a thousand I-Ds from an allocator in one conditional write, then hands them out from memory and encodes each in base sixty-two.
-[reveal: v-081]
-[pause: 0.45]
-C: It rules out two servers handing out the same code, and a round trip on every create.
-[reveal: v-082]
-[pause: 0.45]
-C: It costs gaps when a server dies holding a range, which is harmless with two hundred and ninety times headroom. And on its own it makes codes sequential.
-[pause: 0.8]
-
-[slide: v-083]
-[pause: 0.6]
-C: Mechanism two, a keyed permutation. It protects against enumeration.
-[reveal: v-084]
-[pause: 0.45]
-C: A small Feistel network over the code space with a secret key, plus cycle walking to stay below sixty-two to the seventh. It is a bijection: different inputs always give different outputs, so uniqueness is untouched.
-[reveal: v-085]
-[pause: 0.45]
-C: It rules out scrapers walking codes in order, and codes that leak our volume.
+C: First, how many codes we need, because that sets the length.
 [reveal: v-086]
 [pause: 0.45]
-C: It costs a key to keep and rotate, and it is not secrecy.
-[pause: 0.8]
-
-[slide: v-087]
-[pause: 0.6]
-C: Mechanism three, the unique constraint as the final authority. It protects S-one where codes can collide: custom aliases, or random codes.
+C: A hundred million links a month, twelve months, ten years: twelve billion links. Six characters of base sixty-two are fifty-seven billion codes, so we'd be twenty-one percent full. Seven characters are three and a half trillion: a third of one percent.
+[reveal: v-087]
+[pause: 0.45]
+C: The threshold is the primer's rule: a random code collides with probability equal to how full the space is.
 [reveal: v-088]
 [pause: 0.45]
-C: Insert with a unique key; the one shard that owns that code accepts one insert and rejects the other.
+C: So the naive design, six characters, or a hash of the URL cut to six, collides on one create in five by year ten, and the space is gone in about fifty years.
 [reveal: v-089]
 [pause: 0.45]
-C: It rules out the check-then-insert race.
+C: This forces seven characters: two hundred and ninety times headroom. And notice the create rate: a hundred million a month is forty a second on average. Writes are tiny; uniqueness is the problem, not throughput.
 [reveal: v-090]
 [pause: 0.45]
-C: It costs a conflict answer, four-oh-nine, and a retry loop for random codes.
+C: Chapter three uses it to choose how codes are made, and challenge five comes back to it.
 [pause: 0.8]
 
 [slide: v-091]
 [pause: 0.6]
-C: Mechanism four, layered caching with single flight. It protects L-two, the redirect under load.
+C: Second, contention: how often two creates want the same code.
 [reveal: v-092]
 [pause: 0.45]
-C: A shared cache in front of the store, a small in-process cache on every redirect server, and concurrent misses for one code waiting on a single lookup.
+C: At the peak of four hundred creates a second, with the space a third of a percent full, about one and a half creates a second draw a code that's taken. A second collision in a row is one in a hundred thousand. And aliases collide on purpose: two owners asking for spring sale three milliseconds apart.
 [reveal: v-093]
 [pause: 0.45]
-C: It rules out a miss storm on one key, and every viral click paying a network hop.
+C: A retry costs one more insert, about five milliseconds, against a two-hundred-millisecond create budget. Not crossed.
 [reveal: v-094]
 [pause: 0.45]
-C: It costs bounded staleness at each layer, which the takedown budget has to absorb, and memory on every server.
-[pause: 0.8]
-
-[slide: v-095]
-[pause: 0.6]
-C: Mechanism five, the asynchronous click log. It protects L-two and L-three.
+C: So the naive risk isn't the rate; it's the pattern. Check whether the code exists, then insert it. Both requests read free in the same millisecond, both insert, and one owner's printed flyer now opens somebody else's page.
+[reveal: v-095]
+[pause: 0.45]
+C: This forces the store to decide: the code is the primary key, and an insert that conflicts does nothing and says so. A random code just draws again; an alias gets a four-oh-nine. No lock, and no read before the write. That's S-one, one code one url and L-one, create never waits together.
 [reveal: v-096]
 [pause: 0.45]
-C: The redirect answers first, then appends a click event to a local buffer, which flushes batches to a log partitioned by code, and an aggregator counts per minute.
-[reveal: v-097]
-[pause: 0.45]
-C: It rules out a counter update on the hot path and a hot row per viral link.
-[reveal: v-098]
-[pause: 0.45]
-C: It costs minutes of lag and a small stated loss, or a durable buffer if clicks are ever billed.
+C: Chapter three writes that insert, and challenge five revisits it across regions.
 [pause: 0.8]
 
-[slide: v-099]
+[slide: v-097]
 [pause: 0.6]
-C: Mechanism six, status, invalidation and bounded lifetimes. It protects S-two.
+C: Third, the read rate.
+[reveal: v-098]
+[pause: 0.45]
+C: Ten billion redirects over the two and a half million seconds of a month is about thirty-nine hundred a second. Call it four thousand: a hundred reads for every create.
+[reveal: v-099]
+[pause: 0.45]
+C: One PostgreSQL primary serves tens of thousands of primary-key reads a second, if the rows are in memory. From disk, each read costs milliseconds.
 [reveal: v-100]
 [pause: 0.45]
-C: A status in the store, an invalidation event to every cache, a purge at the edge, and a maximum lifetime at every layer, chosen so that even when a message is lost, the sum fits the bound.
+C: So the naive design, every redirect reading the store, fits on average and fails anyway. The table is six terabytes, as the next number shows, so reads hit disk and the tail misses twenty milliseconds. And four nines for the redirect would mean four nines for the database.
 [reveal: v-101]
 [pause: 0.45]
-C: It rules out a blocked phishing link still being answered somewhere.
+C: This forces a cache in version one: read the cache, and only on a miss, the store. At a ninety-nine percent hit rate, the store sees about forty reads a second.
 [reveal: v-102]
 [pause: 0.45]
-C: It costs hit rate, a purge path, and the three-oh-two.
+C: V1 is built on it, and challenge one tests what happens when one key is all of that traffic.
 [pause: 0.8]
 
 [slide: v-103]
-[pause: 1.3]
-C: Before any design decision, where these six mechanisms will live. This is the container view I'll build in chapter five, labelled by mechanism instead of by technology.
+[pause: 0.6]
+C: Fourth, memory: what fits where.
 [reveal: v-104]
 [pause: 0.45]
-C: Visitors come in through the edge, which carries mechanism six as a bounded lifetime: sixty seconds, purgeable. The classifier stays outside.
+C: Twelve billion links at about five hundred bytes each, the code, a two-hundred-byte URL on average, the owner, the dates and the index, is six terabytes; eighteen with replicas. But only the links people actually click need to be fast. Say two hundred million are clicked in a month: a hundred gigabytes. That's an assumption to measure, not a fact.
 [reveal: v-105]
 [pause: 0.45]
-C: The create service carries mechanisms one and two: it hands out I-Ds from leased ranges and permutes them.
+C: A cache node holds a few tens of gigabytes usefully. A database primary is comfortable up to a terabyte or two.
 [reveal: v-106]
 [pause: 0.45]
-C: The range allocator is the consensus part of mechanism one: one conditional write per thousand I-Ds.
+C: So both naive designs fail. Caching the whole table needs six terabytes of RAM. And one primary with six terabytes and twelve billion rows is one failure domain with maintenance that never finishes.
 [reveal: v-107]
 [pause: 0.45]
-C: The link store carries mechanism three. Its unique key on the code is the final authority.
+C: This forces a shared cache of about a hundred gigabytes, six shards with least-frequently-used eviction, and the store sharded by code: sixteen shards of a few hundred gigabytes. The code is the only key the redirect uses, so it's the shard key.
 [reveal: v-108]
 [pause: 0.45]
-C: The redirect service carries mechanism four, the layered cache, and the start of mechanism five: the click is recorded after the answer.
-[reveal: v-109]
-[pause: 0.45]
-C: The shared cache is mechanism four, and mechanism six touches it too: a takedown deletes its key directly.
+C: V1 uses both; chapter five turns the hundred gigabytes into the crossover.
+[pause: 0.8]
+
+[slide: v-109]
+[pause: 0.6]
+C: Fifth: the peak that isn't spread out.
 [reveal: v-110]
 [pause: 0.45]
-C: The click pipeline is mechanism five.
+C: A viral link is forty thousand clicks a second on one code. A key lives on one cache shard, so that's forty percent of a shard that does about a hundred thousand simple operations a second. And if that shard restarts and doesn't answer for two hundred milliseconds, forty thousand times nought point two is eight thousand misses, all for the same key.
 [reveal: v-111]
 [pause: 0.45]
-C: And the takedown service is mechanism six: status, events, purge. Two of the six mechanisms sit on the redirect path; four sit beside it. That ratio is the thesis.
-[pause: 1.1]
-
-[slide: v-112]
-[pause: 1.3]
-C: Mechanism one at work, at the level of the consensus protocol. The allocator is a three-node store that replicates a log with Raft. One node leads.
+C: The threshold is one shard for the key, and one row in the store behind it.
+[reveal: v-112]
+[pause: 0.45]
+C: So the naive answer, it's cached, means one copy on one node. That node's tail grows for every other code it holds, and one cold moment sends eight thousand identical queries to one row.
 [reveal: v-113]
 [pause: 0.45]
-C: Server A sends one transaction: if the key next was last modified at revision seventeen, set it to forty-one thousand. A compare-and-set, keyed on the revision.
+C: This forces copies of the hot answer on every redirect server. Forty servers at a thousand a second each, from their own memory, and when they miss, one lookup per server, not one per click.
 [reveal: v-114]
 [pause: 0.45]
-[reveal: v-115]
-[pause: 0.45]
-C: The leader appends the change as entry eighteen and sends it to both followers.
+C: That's challenge one, and the number runner-up R1 is measured against.
+[pause: 0.8]
+
+[slide: v-115]
+[pause: 0.6]
+C: Sixth, counting.
 [reveal: v-116]
 [pause: 0.45]
-C: Follower one acknowledges.
+C: Four thousand clicks a second at about two hundred bytes an event is under a megabyte a second: seventy gigabytes a day. Not much. But on the viral link it's forty thousand increments a second, on one row.
 [reveal: v-117]
 [pause: 0.45]
-C: Two of three now hold the entry: that is a majority, so it is committed. It will survive the loss of any one node, including the leader.
+C: One row can take about a thousand serial updates a second, because each one waits for the previous commit.
 [reveal: v-118]
 [pause: 0.45]
-C: Only now does A hear: you own forty thousand to forty thousand nine hundred and ninety-nine.
+C: So the naive count, an update per click, is forty times over on the viral row. Workers queue on the row lock, and the redirect, which waits for its worker, slows with them.
 [reveal: v-119]
 [pause: 0.45]
-C: Server B raced A with the same transaction, conditioned on revision seventeen.
+C: This forces the click to be recorded after the answer, into a log, and counted per minute somewhere else, with the counts saying how fresh they are.
 [reveal: v-120]
 [pause: 0.45]
-C: It fails, because the revision is now eighteen. No lock was held; the condition did the work.
-[reveal: v-121]
-[pause: 0.45]
-C: B reads again and its next transaction wins the following thousand. The guarantee needs only that the log is linearizable. It needs no clock and no timeout, unlike a lease that expires.
-[pause: 1.1]
+C: Challenge three builds it.
+[pause: 0.8]
 
-[slide: v-122]
-[pause: 1.3]
-C: Mechanisms four and six together, on one redirect server.
+[slide: v-121]
+[pause: 0.6]
+C: The last number is a budget, derived by subtraction.
+[reveal: v-122]
+[pause: 0.45]
+C: Half a millisecond to parse the request. Two for the shared cache. Five if we also miss to the store. Half to write the response. Eight milliseconds on the worst normal path, twelve spare.
 [reveal: v-123]
 [pause: 0.45]
-C: Three requests for the same code arrive at once.
+C: The threshold is the requirement itself: L-two, redirect in 20ms.
 [reveal: v-124]
 [pause: 0.45]
-C: The in-process cache misses. Single flight: the first request becomes the leader, the other two wait on its result instead of each doing the lookup.
+C: The naive additions can't fit. A synchronous click write is a millisecond on a quiet row and nine hundred on a hot one. A read from another region is seventy to a hundred and fifty. A safety check on every click is about fifty. Any one of them alone blows the budget.
 [reveal: v-125]
 [pause: 0.45]
-C: The leader asks the shared cache.
+C: So the spare is for a garbage-collection pause and a slow shard, never for a write: one miss allowed, nothing synchronous after the lookup, and every read served in the user's region.
 [reveal: v-126]
 [pause: 0.45]
-C: Miss.
-[reveal: v-127]
-[pause: 0.45]
-C: It reads the link store by primary key.
-[reveal: v-128]
-[pause: 0.45]
-C: The U-R-L, and the status: live.
+C: Challenges one, three and five each spend from this budget.
+[pause: 0.8]
+
+[slide: v-127]
+[pause: 1.3]
+C: The same budget as one bar: three milliseconds to parse, ask the shared cache and respond, five for a miss to the store. Eight milliseconds used, twelve spare, and the spare is not for sale.
+[pause: 1.1]
+
+[slide: v-128]
+[pause: 1.0]
+C: On one slide, as I'd leave it on the whiteboard.
 [reveal: v-129]
 [pause: 0.45]
-C: It fills the shared cache with an hour's lifetime and ten percent random jitter, so keys loaded together do not expire together.
+C: Twelve billion links: seven characters.
 [reveal: v-130]
 [pause: 0.45]
-C: All three requests get their three-oh-two from one lookup.
+C: One and a half retries a second, and an alias asked for twice: the primary key decides.
 [reveal: v-131]
 [pause: 0.45]
-C: Later, a takedown sends an invalidation for this code, asynchronously.
+C: Four thousand redirects a second: the store sees only misses.
 [reveal: v-132]
 [pause: 0.45]
-C: The server drops it at once. If that message is lost, the sixty-second in-process lifetime ends the copy anyway. Mechanism six never trusts a message alone: every copy also has a maximum age.
-[pause: 1.1]
-
-[slide: v-133]
-[pause: 1.0]
-C: Six ways to make a code.
+C: Six terabytes, a hundred gigabytes hot: sixteen shards and a hundred-gigabyte cache.
+[reveal: v-133]
+[pause: 0.45]
+C: Forty thousand on one key: copies in every server's memory, and one miss per server.
 [reveal: v-134]
 [pause: 0.45]
-C: A, hash the U-R-L and keep seven characters: truncation collides, and the same U-R-L shortened by two owners wants two links, so you need a probe loop anyway.
+C: Forty thousand updates on one row: a click log, counted per minute.
 [reveal: v-135]
 [pause: 0.45]
-C: B, random codes with a retry on conflict. Simple, and honest.
+C: And eight of twenty milliseconds: nothing synchronous after the lookup.
 [reveal: v-136]
 [pause: 0.45]
-C: C, one global counter: a round trip per create, a single point of failure, and the codes are a counter anyone can read.
-[reveal: v-137]
-[pause: 0.45]
-C: D, ranges plus a keyed permutation plus the constraint.
-[reveal: v-138]
-[pause: 0.45]
-C: E, time-based I-Ds: unique without coordination, but ten or eleven characters, which is not short.
-[reveal: v-139]
-[pause: 0.45]
-C: F, a pre-generated pool: works, but it's a second system to fill and monitor.
-V: I pick D, and I say plainly that B is an honest equal.
+C: Two smaller numbers I'll need later: creates are forty a second on average, and a block of a thousand I-Ds lasts two and a half seconds at the peak. The click log is seventy gigabytes a day.
 [pause: 1.0]
 
-[slide: v-140]
-[pause: 0.6]
-C: Why D. Generated codes never meet the constraint as a conflict, so there is no retry loop; the store's slowness never multiplies; and coordination happens once per thousand links.
+[pause: 1.4]
+
+## 3 API and data model
+
+[slide: v-137]
+[pause: 1.2]
+C: Chapter three. I won't write a finished API and five finished tables. I'll walk each requirement as a journey, let the contract fall out of it, and add each field only when something needs it. Then the entities, their names, and the columns, one group at a time.
+[pause: 1.8]
+
+[pause: 1.4]
+
+## 3.1 Journeys → API
+
+[slide: v-138]
+[pause: 1.2]
+N: Three point one: one journey per functional requirement. Watch what is known at each step; that is what decides the contract.
+[pause: 1.8]
+
+[slide: v-139]
+[pause: 1.3]
+C: FR1 first, because the code is born here. An integrator's bulk job creates a link.
+[reveal: v-140]
+[pause: 0.45]
+C: It sends the long URL, maybe an alias, and an idempotency key, so a retried call doesn't make a second link.
 [reveal: v-141]
 [pause: 0.45]
-C: What it gives up: an allocator to run and a key to manage. B needs neither.
+C: What does the create service know at this point? The URL, maybe an alias, and who's asking. What it doesn't know is the code.
 [reveal: v-142]
 [pause: 0.45]
-C: So I'd say this in the room: if creates stay under a few thousand a second and seven characters are always fine, B is simpler and I'd pick it. At this scale, either is defensible. The reasoning is what is graded.
-[pause: 0.8]
-
-[slide: v-143]
-[pause: 1.0]
-C: The failure catalogue, which becomes the challenge list.
+C: So it has to pick one. Seven characters, from chapter two. How it picks is a decision I'll make in two slides.
+[reveal: v-143]
+[pause: 0.45]
+C: It inserts the code and the URL, with the code as the primary key.
 [reveal: v-144]
 [pause: 0.45]
-C: Two servers handing out one code.
+C: The insert succeeds, because nobody else holds that code.
 [reveal: v-145]
 [pause: 0.45]
-C: Codes walked in order.
-[reveal: v-146]
-[pause: 0.45]
-C: One viral code, and a cold cache.
+C: And it answers two-oh-one, with the short URL.
+[pause: 1.1]
+
+[slide: v-146]
+[pause: 0.6]
+C: The contract falls out of the journey.
 [reveal: v-147]
 [pause: 0.45]
-C: A layer we cannot see or recall.
+C: A POST, answered synchronously with two-oh-one: four hundred creates a second at peak is nothing, and the owner is waiting for the code.
 [reveal: v-148]
 [pause: 0.45]
-C: A phishing link still live.
+C: The idempotency key: FR1 says a retried request gets the same code, and a bulk job will retry.
 [reveal: v-149]
 [pause: 0.45]
-C: Counting on the hot path.
+C: The long URL: what FR1 shortens.
 [reveal: v-150]
 [pause: 0.45]
-C: A region lost.
+C: An optional alias. It's where two owners can collide, so it's tied to S-one, one code one url.
 [reveal: v-151]
 [pause: 0.45]
-C: And nobody noticing.
+C: An optional expiry: FR2 must answer gone after it.
 [reveal: v-152]
 [pause: 0.45]
-C: The ninth, a creator flooding the bulk A-P-I, is a rate limit per key. I'll put it on the A-P-I slide rather than spend a challenge on it.
-[pause: 1.0]
-
-[slide: v-153]
-[pause: 1.0]
-C: The vocabulary in one table.
-[reveal: v-154]
+C: The response: the code and the full short URL, so the client never builds it.
+[reveal: v-153]
 [pause: 0.45]
-C: Ranges: S-one and L-one, back in challenges one and seven.
-[reveal: v-155]
-[pause: 0.45]
-C: The permutation: enumeration, challenge two.
-[reveal: v-156]
-[pause: 0.45]
-C: The constraint: S-one, challenge one.
-[reveal: v-157]
-[pause: 0.45]
-C: The layered cache: L-two, challenges three and four.
-[reveal: v-158]
-[pause: 0.45]
-C: The click log: L-two and L-three, challenge six.
-[reveal: v-159]
-[pause: 0.45]
-C: And status, invalidation and lifetimes: S-two, challenges four and five.
-[reveal: v-160]
-[pause: 0.45]
-N: Good theory has a consequence for the design. Every mechanism here names the property it serves and where it comes back.
-[pause: 1.0]
-
-[pause: 1.4]
-
-## 4 API and entities
-
-[slide: v-161]
-[pause: 1.2]
-C: Four public calls, one internal. Each tagged with the requirement it serves and the data it reads or writes.
-[pause: 1.8]
-
-[slide: v-162]
-[pause: 1.0]
-C: The calls, one row at a time.
-[reveal: v-163]
-[pause: 0.45]
-C: Create is a post with the long U-R-L, an optional alias and expiry, and an idempotency key, so a bulk integrator's retry gets the same code back. It answers two-oh-one, or four-oh-nine if the alias is taken, or four-twenty-two if the U-R-L is known-bad. Aliases must be eight characters or more, so they never collide with a generated seven-character code. Each key has a rate limit: that's failure nine.
-[reveal: v-164]
-[pause: 0.45]
-C: The redirect is a get on the code: three-oh-two, four-oh-four, or four-ten Gone for a withdrawn code, so search crawlers stop asking.
-[reveal: v-165]
-[pause: 0.45]
-C: Stats return counts by day and country with an as-of time, so the owner knows how fresh they are.
-[reveal: v-166]
-[pause: 0.45]
-C: Delete and takedown write the status and emit an invalidation, with an audit row.
-[reveal: v-167]
-[pause: 0.45]
-C: And internally, lease range hands a create server a thousand I-Ds.
-[pause: 1.0]
-
-[slide: v-168]
-[pause: 1.0]
-C: The redirect on the wire. A get on the code. The answer is a three-oh-two Found with a Location header. The cache headers are the design decision: private, max age zero for the browser, so it asks us again every time, which means we count the click and can withdraw the link. And sixty seconds for the edge, so a viral link is cheap.
-[reveal: v-169]
-[pause: 0.45]
-C: The surrogate key tags every edge copy of this code, so one purge call finds them all. Both lifetimes are in the takedown budget. That is why the headers are on a slide.
-[pause: 1.0]
-
-[slide: v-170]
-[pause: 1.3]
-C: The conceptual model. An owner creates links. A link has one code and one long U-R-L, a status and an optional expiry. Clicks are weak entities: they only exist as clicks of a link, and they roll up into daily counts. A takedown withdraws a link. And range leases record which server holds which block of I-Ds.
-C: One sentence on the bottom matters most: a code has exactly one live long U-R-L, but the same U-R-L may have many codes. So a hash of the U-R-L is not a key.
-[pause: 1.1]
-
-[slide: v-171]
-[pause: 1.0]
-C: The physical model.
-[reveal: v-172]
-[pause: 0.45]
-C: The link table's primary key is the code, and it is sharded by code, because the code is the only key the redirect ever uses.
-[reveal: v-173]
-[pause: 0.45]
-C: The owner's dashboard gets its own table, keyed by owner and time, never on the hot path.
-[reveal: v-174]
-[pause: 0.45]
-C: The allocator holds one key per region: the next I-D, with its revision.
-[reveal: v-175]
-[pause: 0.45]
-C: Daily counts are written by the aggregator.
-[reveal: v-176]
-[pause: 0.45]
-C: And in each redirect server's memory: a map from code to U-R-L and status, a lifetime of thirty to sixty seconds, and an in-flight map for single flight.
-[reveal: v-177]
-[pause: 0.45]
-C: A hash of the U-R-L is not a key, and a click never updates the link row.
-[pause: 1.0]
-
-[slide: v-178]
-[pause: 0.6]
-C: Two rules I'd defend in a review.
-[reveal: v-179]
-[pause: 0.45]
-C: The code is the only hot key: shard by code, every redirect is one key lookup, and owner queries go to a second table written on create.
-[reveal: v-180]
-[pause: 0.45]
-C: And no counter on the link row: a click never writes to it, because a viral link would make that row the hottest lock in the system.
+C: And four-oh-nine when the alias is taken: the store's answer, passed straight through.
 [pause: 0.8]
 
-[pause: 1.4]
+[slide: v-154]
+[pause: 0.6]
+C: The fields I'm leaving out, said aloud, because an interviewer will ask.
+[reveal: v-155]
+[pause: 0.45]
+C: The owner, in the body. The authentication token already says who's asking, and a body field would let one owner create links for another.
+[reveal: v-156]
+[pause: 0.45]
+C: A code length. The length is a property of the space, decided in chapter two, not something a caller chooses.
+[reveal: v-157]
+[pause: 0.45]
+C: Title, tags and notes. No requirement here reads them.
+[reveal: v-158]
+[pause: 0.45]
+C: And a QR code: out of scope, and just a picture of the same short URL.
+N: A field with no requirement behind it is a question the interviewer gets to ask you. Cut it first. And the rate limit per key is a header on the response, not a field.
+[pause: 0.8]
 
-## 5 High-level design
+[slide: v-159]
+[pause: 1.0]
+C: Now the question from the journey: how is the code made? It's S-one, one code one url and S-two, not enumerable, and it decides the primary key, so I settle it before version one.
+[reveal: v-160]
+[pause: 0.45]
+C: A, hash the long URL and keep seven characters. A cut hash collides like a random code, so it needs the same retry anyway, and worse: two owners shortening the same URL get the same code, with one owner's expiry and one owner's counts.
+[reveal: v-161]
+[pause: 0.45]
+C: B, which I pick for version one: draw seven random characters and insert. The primary key rejects a code that's taken, and we draw again: one and a half times a second at the peak, from estimate two. Nothing to coordinate, nothing to walk.
+[reveal: v-162]
+[pause: 0.45]
+C: C, one global counter in base sixty-two. Short and never collides, but every create asks one counter, and the codes come out in order: anyone can walk them, and they tell the world how many links we create.
+[reveal: v-163]
+[pause: 0.45]
+C: D, counter ranges with a keyed shuffle: no retries, not walkable, and a second system to run. Nothing in our numbers forces it yet. Challenge five will.
+[reveal: v-164]
+[pause: 0.45]
+V: Version one takes the simplest correct choice, and the store, not the application, has the last word.
+[pause: 1.0]
 
-[slide: v-181]
-[pause: 1.2]
-C: The design in three versions, drawn on one baseline, each answering the objection to the one before. Then the container view, and every flow as a numbered picture and a sequence.
-[pause: 1.8]
+[slide: v-165]
+[pause: 1.0]
+C: As pseudocode, the key lines marked.
+C: Line two: a retried request with the same idempotency key gets the code it got the first time.
+C: Line six: insert if absent. That one statement is the whole uniqueness story; there is no read before it. Line ten: an alias that's taken is the owner's problem, a four-oh-nine; a random code that's taken just draws again.
+C: Three random collisions in a row is about one in ten million at year ten. Worth a page, not a design.
+N: The obvious algorithm is decided here, before version one, because the requirements already demand it. A Bloom filter to test whether a code exists is the trap answer: the insert already tells you, and a filter is a second truth to keep in sync.
+[pause: 1.0]
 
-[slide: v-182]
+[slide: v-166]
 [pause: 1.3]
-C: Version one, drawn from the left, the way a request travels.
-[reveal: v-183]
+C: FR2: the redirect, the product itself.
+[reveal: v-167]
 [pause: 0.45]
-C: A browser, or an A-P-I client.
-[reveal: v-184]
+C: A browser asks for slash a-Z-3-k-Q-9-x. The code is all it knows.
+[reveal: v-168]
 [pause: 0.45]
-C: One service that does everything: it creates, and it redirects.
-[reveal: v-185]
+C: The redirect service asks the shared cache, about a millisecond.
+[reveal: v-169]
 [pause: 0.45]
-C: And one relational table from code to U-R-L. Create picks a random seven-character code and inserts it, retrying on a conflict. Redirect reads the table and answers three-oh-two.
-C: It works, and at a thousand clicks a second it would be fine. Here is the objection: four thousand reads a second on one table, with a forty-thousand peak on one row. Analytics would be an update per click. And nothing scales out, because creating and redirecting are one process with one failure mode.
+C: A miss: nobody has clicked this link today.
+[reveal: v-170]
+[pause: 0.45]
+C: So it reads the store by primary key: the URL, the status and the expiry.
+[reveal: v-171]
+[pause: 0.45]
+C: Active, with its URL.
+[reveal: v-172]
+[pause: 0.45]
+C: It fills the cache for an hour, without waiting for that write,
+[reveal: v-173]
+[pause: 0.45]
+C: and answers three-oh-two with the Location. Every later click for the next hour stops at the cache.
 [pause: 1.1]
 
-[slide: v-186]
+[slide: v-174]
+[pause: 0.6]
+C: The contract is HTTP itself, because a browser is the client.
+[reveal: v-175]
+[pause: 0.45]
+C: A GET on the code, at the short host.
+[reveal: v-176]
+[pause: 0.45]
+C: Three-oh-two, Found: the browser asks us again next time, which FR3 needs to count and FR4 needs to withdraw. Challenge two argues this choice in full.
+[reveal: v-177]
+[pause: 0.45]
+C: The Location: the one thing the browser needs.
+[reveal: v-178]
+[pause: 0.45]
+C: And the two ways to say no: four-oh-four for a code that never existed or was deleted, four-ten Gone for one that expired or was blocked, so search engines drop it.
+[pause: 0.8]
+
+[slide: v-179]
+[pause: 0.6]
+C: What the redirect response leaves out.
+[reveal: v-180]
+[pause: 0.45]
+C: An HTML page in between. It costs the user a round trip and a render. The Location header alone is the product.
+[reveal: v-181]
+[pause: 0.45]
+C: A click I-D in the destination URL. The destination would see it, and counting happens on our side anyway.
+[reveal: v-182]
+[pause: 0.45]
+C: And a cookie. No requirement needs to know who clicked, and a cookie would make every answer private, which matters when the edge arrives in challenge two.
+[pause: 0.8]
+
+[slide: v-183]
 [pause: 1.3]
-C: Version two answers that objection. The two paths have different loads and different tolerances, so they become two services. What stays from version one is now the redirect service, stateless, many copies, in front of a link store that is now sharded by code.
+C: FR3: counting.
+[reveal: v-184]
+[pause: 0.45]
+C: The click has already been answered.
+[reveal: v-185]
+[pause: 0.45]
+C: In version one, the redirect service then adds one to a row: this link, this day, this country.
+[reveal: v-186]
+[pause: 0.45]
+C: One row per link, per day, per country, in the link store. That's the simplest thing that works, and chapter two already said where it breaks.
 [reveal: v-187]
 [pause: 0.45]
-C: New, in blue: a shared cache between them. Cache-aside: a miss reads the store and fills the cache.
+C: Later the owner asks for November, by day and by country.
 [reveal: v-188]
 [pause: 0.45]
-C: New on top: the create service, a separate deployment with its own scaling and its own failure mode. It inserts with a unique constraint.
+C: The create service, which serves the owner's API, reads the rows,
 [reveal: v-189]
 [pause: 0.45]
-C: And the allocator it leases I-D ranges from.
-C: The objection it leaves: one viral code is one hot cache key. Clicks still have nowhere to go. And a takedown sits behind every cache.
+C: and returns them.
 [pause: 1.1]
 
 [slide: v-190]
-[pause: 1.3]
-C: Version three. Version two is carried as it is; I add seven boxes, in the order a request meets them.
+[pause: 0.6]
+C: The contract.
 [reveal: v-191]
 [pause: 0.45]
-C: First, an edge in front of the redirect, which may keep a three-oh-two for sixty seconds. Each redirect server also gets an in-process cache with single flight, inside its box.
+C: A GET on the link's stats, synchronous, because the numbers already exist.
 [reveal: v-192]
 [pause: 0.45]
-C: On the create path, a safety check on the U-R-L before any code is issued.
+C: A date range, because FR3 counts by day.
 [reveal: v-193]
 [pause: 0.45]
-C: Below the redirect, the click path. After the answer, the redirect server sends a click event into a click log.
+C: And the grouping, by day and by country: what the owner's dashboard draws.
 [reveal: v-194]
 [pause: 0.45]
-C: An aggregator reads it in batches and counts per minute.
+C: Two hundred.
 [reveal: v-195]
 [pause: 0.45]
-C: And writes counts into a stats store, by day and country.
+C: Rows, one per day,
 [reveal: v-196]
 [pause: 0.45]
-C: Bottom left, the takedown service, which writes status blocked straight to the link store.
-[reveal: v-197]
-[pause: 0.45]
-C: And publishes on an invalidation channel that reaches the edge, every redirect server and the shared cache.
-C: The objection it leaves is the details. Those are the challenges.
-[pause: 1.1]
+C: and country, with a count. Nothing per click: no requirement needs individual clicks, and they'd be the largest thing we store.
+[pause: 0.8]
 
-[slide: v-198]
+[slide: v-197]
 [pause: 1.3]
-C: Now the same design in C-four, level two: containers. A container here means a separately deployed and separately scaled thing, a service or a data store. This is the picture the rest of the video hangs on, so I'll take it slowly, in the order a click travels.
+C: FR4: a takedown. Trust and safety has a report: k-7-P-q-2-m-Z is phishing.
+[reveal: v-198]
+[pause: 0.45]
+C: They post a takedown with the code and a reason.
 [reveal: v-199]
 [pause: 0.45]
-C: The visitor, outside the boundary, opens a short link over H-T-T-P-S. The request does not come to us first.
+C: The create service, which owns writes to links, sets the status to blocked.
 [reveal: v-200]
 [pause: 0.45]
-C: It reaches the edge, a content delivery network that we buy. The edge may answer a hot code itself for up to sixty seconds. On a miss, it forwards the request. The edge is ours to configure and to purge, but not ours to run.
+C: And deletes the shared cache's copy.
 [reveal: v-201]
 [pause: 0.45]
-C: Next, the redirect service: stateless, many copies in every region, each with a small in-process cache and single flight. It owns the twenty-millisecond objective. Everything it needs to answer is in memory, one network hop away at most.
+C: It answers two hundred.
 [reveal: v-202]
 [pause: 0.45]
-C: Behind it, the shared cache: an in-memory, sharded cache, read cache-aside. It holds the hot set, about a hundred gigabytes, so that a cold redirect server does not mean a cold store.
+C: The next browser to click
 [reveal: v-203]
 [pause: 0.45]
-C: Then the link store: the truth. A sharded store keyed by code, with a unique constraint on the code. On the redirect path it sees only misses, about forty reads a second.
-[reveal: v-204]
-[pause: 0.45]
-C: Above, the create service. It is not on the redirect path at all. It leases I-D ranges, permutes I-Ds into codes, and inserts under the constraint, writing straight to the link store.
+C: gets four-ten Gone, with a warning page. In version one that's true at once, because there's only one copy outside the store. Challenge four adds the copies.
+[pause: 1.1]
+
+[slide: v-204]
+[pause: 0.6]
+C: Two calls, because two kinds of people withdraw.
 [reveal: v-205]
 [pause: 0.45]
-C: The range allocator: a small consensus-backed store. Point four leases a second. It is the only place where create servers coordinate, and they do it once per thousand links.
+C: An owner deletes their own link.
 [reveal: v-206]
 [pause: 0.45]
-C: To the right, outside the boundary, the U-R-L classifier we call on create. Bought, or another team's service.
+C: Trust and safety posts a takedown, for anyone's link.
 [reveal: v-207]
 [pause: 0.45]
-C: Below the redirect service, the click pipeline: a log and an aggregator. Note the arrow: click events go asynchronously, after the answer.
+C: With the code and a reason: the reason is what an appeal reads.
 [reveal: v-208]
 [pause: 0.45]
-C: And the takedown service, which writes status to the store and drives the invalidation of every copy.
-C: Read it as a layout: the redirect path is four boxes in a row, left to right. Create is above it, counting and takedown are below it. Nothing crosses the row. That layout is the thesis, drawn.
-[pause: 1.1]
+C: And a two hundred. In version one the takedown is complete when it returns. Hold on to that; challenge four changes it.
+[pause: 0.8]
 
 [slide: v-209]
 [pause: 1.0]
-C: The three versions in one table.
+C: Every interface on one slide.
 [reveal: v-210]
 [pause: 0.45]
-C: Version one: one service, one table.
+C: Create, idempotent, where the store says two-oh-one or four-oh-nine.
 [reveal: v-211]
 [pause: 0.45]
-C: Version two: split the paths, cache the read, lease ranges.
+C: The redirect: three-oh-two and a Location, or four-oh-four, or four-ten.
 [reveal: v-212]
 [pause: 0.45]
-C: Version three: protect the redirect and make every copy withdrawable. Each answers the objection to the one before.
-[pause: 1.0]
-
-[slide: v-213]
-[pause: 1.3]
-C: Flow one, create, on the baseline, with numbered arrows.
+C: Stats, by day and country.
+[reveal: v-213]
+[pause: 0.45]
+C: An owner's delete.
 [reveal: v-214]
 [pause: 0.45]
-C: One: the client posts the long U-R-L with an idempotency key.
-[reveal: v-215]
-[pause: 0.45]
-C: Two: the create service asks the safety check whether the U-R-L is known-bad.
-[reveal: v-216]
-[pause: 0.45]
-C: Three: it takes the next I-D from its leased range, leasing a new one at half-used.
+C: And a takedown, for any link, with a reason. Five contracts, and every field on them has a requirement behind it.
+[pause: 1.0]
+
+[pause: 1.4]
+
+## 3.2 Entities and names
+
+[slide: v-215]
+[pause: 1.2]
+N: Three point two: which things the journeys talk about, how they relate, and why each is called what it is.
+[pause: 1.8]
+
+[slide: v-216]
+[pause: 1.3]
+C: The things the journeys talked about, identity only.
 [reveal: v-217]
 [pause: 0.45]
-C: Four: it permutes the I-D, encodes it in base sixty-two, and inserts it with the unique constraint on the code. For a custom alias, the alias is the code, and the constraint decides who gets it. Then two-oh-one with the short U-R-L.
-[pause: 1.1]
-
-[slide: v-218]
-[pause: 1.3]
-C: The same flow as a sequence, message by message.
+C: An owner, identified by an owner I-D.
+[reveal: v-218]
+[pause: 0.45]
+C: A link, identified by its code. The long URL is just an attribute.
 [reveal: v-219]
 [pause: 0.45]
-C: Post with an idempotency key.
+C: An owner creates many links; every link has exactly one owner.
 [reveal: v-220]
 [pause: 0.45]
-C: Is this U-R-L known-bad?
+C: A click, which only exists as a click on a link.
 [reveal: v-221]
 [pause: 0.45]
-C: No.
+C: A link receives many clicks.
 [reveal: v-222]
 [pause: 0.45]
-C: Locally, no network: next I-D from the range, keyed permutation, base sixty-two: a-Z-three-k-Q-nine-x.
+C: A takedown, which only exists for a link.
 [reveal: v-223]
 [pause: 0.45]
-C: Insert with the unique constraint.
+C: And a link is withdrawn by at most one takedown.
 [reveal: v-224]
 [pause: 0.45]
-C: Okay.
-[reveal: v-225]
-[pause: 0.45]
-C: Two-oh-one with the short link. One write on the store, no lock across servers.
+C: The cardinality that is the protected property is the one in the note: a code names exactly one link. One URL can have many links, and that's exactly why a hash of the URL can't be the key.
 [pause: 1.1]
 
-[slide: v-226]
-[pause: 1.3]
-C: Flow two, the redirect, the product.
+[slide: v-225]
+[pause: 1.0]
+C: The names, and why each is its own thing.
+[reveal: v-226]
+[pause: 0.45]
+C: Link is the truth: code to URL, with the owner, the dates and the status. Sharded by code, because the code is the only key the redirect ever uses.
 [reveal: v-227]
 [pause: 0.45]
-C: One: the browser asks the edge for the code.
+C: Link by owner: the owner's dashboard lists their links newest first. In a store sharded by code, that question would touch all sixteen shards, so it gets its own table, keyed by owner. It's an index we maintain, not a second truth.
 [reveal: v-228]
 [pause: 0.45]
-C: Two: on an edge miss, the request reaches a redirect server, which checks its in-process cache.
+C: Daily count: derived from clicks, so it can be rebuilt. In version one it lives in the same store. Challenge three moves it.
 [reveal: v-229]
 [pause: 0.45]
-C: Three: on a miss, the shared cache.
+C: And the cached link: a copy with a lifetime. Copies are what make the redirect fast, and what a takedown has to chase.
 [reveal: v-230]
 [pause: 0.45]
-C: Four: on a miss there too, the link store.
-[reveal: v-231]
-[pause: 0.45]
-C: Five: the store's answer fills the shared cache.
-[reveal: v-232]
-[pause: 0.45]
-C: Six: the U-R-L comes back to the redirect server, which checks the status and the expiry.
+V: The redirect only ever asks by code. Every other way in is a second table, owned by someone else.
+[pause: 1.0]
+
+[pause: 1.4]
+
+## 3.3 The physical model
+
+[slide: v-231]
+[pause: 1.2]
+N: Three point three: the same physical model, built a few columns at a time. Each column appears with the reason it exists, and not before.
+[pause: 1.8]
+
+[slide: v-232]
+[pause: 1.3]
+C: The first step.
 [reveal: v-233]
 [pause: 0.45]
-C: Seven: the three-oh-two goes back to the edge.
+C: The link table, with the code as primary key: char seven. The key is the uniqueness authority.
 [reveal: v-234]
 [pause: 0.45]
-C: Eight: the edge returns it, and may keep it for sixty seconds. For a hot code, steps three to six never happen: the answer is in memory.
-[pause: 1.1]
-
-[slide: v-235]
-[pause: 1.3]
-C: As a sequence.
+C: The URL: what the redirect returns.
+[reveal: v-235]
+[pause: 0.45]
+C: The owner and the creation time: FR1's who and when, and what the owner's list will sort by.
 [reveal: v-236]
 [pause: 0.45]
-C: Get the code.
+C: The expiry: FR2 answers four-ten after it.
 [reveal: v-237]
 [pause: 0.45]
-C: In-process miss.
-[reveal: v-238]
-[pause: 0.45]
-C: Shared cache, about a millisecond.
+C: And an idempotency table: the key the client sent, the owner, and the code it got. Written in the same transaction as the link, so a retry after a timeout finds the code instead of making a second link.
+[pause: 1.1]
+
+[slide: v-238]
+[pause: 1.3]
+C: The second step, for FR3 and FR4.
 [reveal: v-239]
 [pause: 0.45]
-C: Miss.
+C: A status on the link: active, deleted or blocked. FR4 is a status change, never a delete of the row, so the audit and an appeal still have it.
 [reveal: v-240]
 [pause: 0.45]
-C: Select from the link store by primary key.
+C: Link by owner, keyed by owner and time: the dashboard's list.
 [reveal: v-241]
 [pause: 0.45]
-C: Live. Fill both caches.
+C: Daily count, keyed by code, day and country: FR3 in version one.
 [reveal: v-242]
 [pause: 0.45]
-C: Three-oh-two with the Location.
-[reveal: v-243]
-[pause: 0.45]
-C: And only then, the click event to the log, fire and forget. Nothing after the answer can delay the answer.
+C: And the cached copy in Redis: key link colon code, the URL and status, for an hour, plus or minus ten percent so a batch of links doesn't expire in the same second.
 [pause: 1.1]
+
+[slide: v-243]
+[pause: 1.0]
+C: The create, as SQL, the key lines marked.
+C: Line six: on conflict on the code, do nothing. Line seven: returning the code. If no row comes back, someone else holds it: draw again, or four-oh-nine for an alias. Two concurrent inserts of spring sale can't both succeed; the index decides, inside the database, at commit.
+C: Line eight: the idempotency row, in the same transaction. Either both exist or neither does, so a retry either finds its code or creates it once.
+[pause: 1.0]
 
 [slide: v-244]
 [pause: 1.3]
-C: Flow three, counting.
+C: The lifecycle, with only what the requirements need.
 [reveal: v-245]
 [pause: 0.45]
-C: One: the click arrives at the edge.
+C: A link is active, and redirects.
 [reveal: v-246]
 [pause: 0.45]
-C: Two: the edge forwards it, as before.
+C: It can expire:
 [reveal: v-247]
 [pause: 0.45]
-C: Three: after answering, the redirect server appends a click event to a local buffer, which flushes a batch every second into the click log, partitioned by code.
+C: when its expiry passes, it answers four-ten.
 [reveal: v-248]
 [pause: 0.45]
-C: Four: the aggregator reads batches and counts per code per minute, then per day per country.
+C: It can be deleted:
 [reveal: v-249]
 [pause: 0.45]
-C: Five: the counts land in the stats store. If the buffer is full, events are dropped and the drops are counted.
-[pause: 1.1]
-
-[slide: v-250]
-[pause: 1.3]
-C: Counting as a sequence, end to end.
+C: by its owner, and then it's a four-oh-four.
+[reveal: v-250]
+[pause: 0.45]
+C: Or it can be blocked:
 [reveal: v-251]
 [pause: 0.45]
-C: The three-oh-two is already sent.
-[reveal: v-252]
-[pause: 0.45]
-C: The server appends the code, the country and the minute to a local buffer.
-[reveal: v-253]
-[pause: 0.45]
-C: The buffer pre-aggregates: per code and country, each second. A viral link becomes forty small counters a second, one per server, not forty thousand events.
+C: by trust and safety, a four-ten with a warning page.
+N: Notice what is not here: no in-process cache, no edge, no click log, no allocator. Each of those answers a problem we haven't met yet. They arrive in the challenge that needs them.
+[pause: 1.1]
+
+[pause: 1.4]
+
+## 4 Design, driven by challenges
+
+[slide: v-252]
+[pause: 1.2]
+C: The design. I start directly with the container view, version one: the simplest thing that works. Then the interviewer breaks it, six times, and each fix is a change to this one picture, or a zoom into one of its boxes.
+[pause: 1.8]
+
+[slide: v-253]
+[pause: 1.3]
+C: Version one, in the order a click travels.
 [reveal: v-254]
 [pause: 0.45]
-C: Once a second, a batch goes to the click log, keyed by code.
+C: People clicking short links.
 [reveal: v-255]
 [pause: 0.45]
-C: The stream job consumes it.
+C: The redirect service, in Go: stateless, and nothing but the redirect.
 [reveal: v-256]
 [pause: 0.45]
-C: It counts in one-minute windows of event time, and accepts data up to thirty seconds late.
+C: A shared cache, Redis, read cache-aside: estimate three.
 [reveal: v-257]
 [pause: 0.45]
-C: It inserts counts by code, minute and country into the stats store.
+C: The link store, PostgreSQL, sharded by code: estimate four.
 [reveal: v-258]
 [pause: 0.45]
-C: The owner's dashboard asks for this code's counts by day.
+C: Owners and trust and safety,
 [reveal: v-259]
 [pause: 0.45]
-C: And gets them with an as-of time: fourteen-oh-five. Fresh within minutes, and it says so.
+C: who talk to a separate create service. Two services from day one, because their requirements differ by ten times: twenty milliseconds and four nines against two hundred and three. The redirect is correct already: the store's primary key decides every code.
 [pause: 1.1]
 
 [slide: v-260]
 [pause: 1.3]
-C: Flow four, withdrawal.
+C: The happy path, numbered, once.
 [reveal: v-261]
 [pause: 0.45]
-C: One: the takedown service writes status blocked in the link store.
+C: One: an owner creates a link.
 [reveal: v-262]
 [pause: 0.45]
-C: Two: it publishes on the invalidation channel.
+C: Two: the create service inserts it; the primary key decides.
 [reveal: v-263]
 [pause: 0.45]
-C: Three: the shared cache deletes the key; the takedown also deletes it directly and retries until confirmed.
+C: Three: someone clicks it.
 [reveal: v-264]
 [pause: 0.45]
-C: Four: every redirect server drops the code from its in-process cache.
+C: Four: the redirect service looks the code up in the shared cache.
 [reveal: v-265]
 [pause: 0.45]
-C: Five: the edge is purged. The next request reads blocked from the store and answers four-ten Gone, with a warning page.
+C: Five: on a miss, it reads the store, fills the cache, and answers three-oh-two. In version one it also adds one to the day's count, in the same store. FR one, two and three, end to end.
 [pause: 1.1]
 
 [slide: v-266]
-[pause: 1.3]
-C: As a sequence.
+[pause: 1.0]
+C: link(code char(7) PRIMARY KEY, …), hashed to one of 16 shards. A create is INSERT … ON CONFLICT (code) DO NOTHING RETURNING code: no row back means the code was taken.
 [reveal: v-267]
 [pause: 0.45]
-C: Trust and safety posts the takedown with a reason.
+C: Why: Primary key on the code is the unique constraint.
 [reveal: v-268]
 [pause: 0.45]
-C: The status is set and audited.
+C: Rejected: Cassandra or ScyllaDB. Uniqueness needs a lightweight transaction, a Paxos round per insert.
 [reveal: v-269]
 [pause: 0.45]
-C: The shared cache key is deleted directly, retried until confirmed.
+C: DynamoDB global tables. Last writer wins across regions.
 [reveal: v-270]
 [pause: 0.45]
-C: The invalidation is published.
-[reveal: v-271]
-[pause: 0.45]
-C: It reaches every server and the edge.
+C: One big PostgreSQL. 18 TB on one primary.
+[pause: 1.0]
+
+[slide: v-271]
+[pause: 1.0]
+C: 16,384 hash slots over 6 shards, ~17 GB of the hot set each. SET link:code … EX 3600±10% on a miss; allkeys-lfu.
 [reveal: v-272]
 [pause: 0.45]
-C: If that event is lost, the in-process and edge lifetimes are sixty seconds each, so the worst case is about two minutes.
+C: Why: A replica per shard, so a shard's loss is a promotion, not a cold slice.
 [reveal: v-273]
 [pause: 0.45]
-C: The next request reads blocked: four-ten.
-[pause: 1.1]
+C: Rejected: Memcached. An honest equal.
+[reveal: v-274]
+[pause: 0.45]
+C: No shared cache, store replicas only. Fine at 4,000 a second until a region's servers restart together.
+[pause: 1.0]
 
 [pause: 1.4]
 
-## 5.1 Components and technologies
-
-[slide: v-274]
-[pause: 1.2]
-C: Now one level down. Every container, with the technology I would run it on, the components inside the two services, and for each choice, the alternatives I rejected and why.
-[pause: 1.8]
+## 4.1 Challenge 1: One link, 40,000 clicks a second
 
 [slide: v-275]
+[pause: 1.2]
+N: Challenge one is the crux. A read-heavy system is easy until all the reads are for one key.
+[pause: 1.8]
+
+[slide: v-276]
+[pause: 0.6]
+I: A link goes viral: forty thousand clicks a second, all on one code. What happens, and what happens when the cache shard that holds it restarts?
+[pause: 2.0]
+
+[slide: v-277]
 [pause: 1.3]
-C: The container view again, with one change: the type line now names the technology. I'll walk it once quickly, then defend each choice on its own slide.
-[reveal: v-276]
-[pause: 0.45]
-C: The visitor.
-[reveal: v-277]
-[pause: 0.45]
-C: The edge is a bought C-D-N with purge by surrogate key.
+C: The trace, on version one.
 [reveal: v-278]
 [pause: 0.45]
-C: The redirect service is Go on Kubernetes, with an in-process cache and single flight.
+C: At two minutes past two, k-7-P-q-2-m-Z goes from three clicks a second to forty thousand.
 [reveal: v-279]
 [pause: 0.45]
-C: The shared cache is Redis Cluster, with a replica per shard.
+C: The forty redirect servers share the load fine: a thousand a second each.
 [reveal: v-280]
 [pause: 0.45]
-C: The link store is PostgreSQL, sharded by code, with a primary per shard in the region that creates its links.
+C: But every one of them asks the shared cache for the same key, and a key lives on one shard.
 [reveal: v-281]
 [pause: 0.45]
-C: The create service is Go as well.
+C: Shard four's tail goes from under a millisecond to nine, and its other three thousand codes slow down with it.
 [reveal: v-282]
 [pause: 0.45]
-C: The range allocator is etcd: three nodes, Raft, one compare-and-set transaction per lease.
+C: At five past, a routine deploy restarts shard four. For two hundred milliseconds, nobody answers.
 [reveal: v-283]
 [pause: 0.45]
-C: The classifier is a bought web-risk A-P-I.
+C: Every one of those clicks misses, and goes to the store: eight thousand identical queries for one row.
 [reveal: v-284]
 [pause: 0.45]
-C: The click pipeline is Kafka into a Flink job into ClickHouse.
-[reveal: v-285]
-[pause: 0.45]
-C: And the takedown service is a small Go service that publishes to a Kafka topic. Six technologies in total, and three of them we would buy managed.
+C: The store queues them, and the redirect's tail goes to six hundred milliseconds. Estimate five, exactly.
 [pause: 1.1]
 
-[slide: v-286]
+[slide: v-285]
 [pause: 1.3]
-C: C-four level three, components, for the container that matters most. Inside the redirect service, in the order a request meets them.
-[reveal: v-287]
+C: Version one, with the problem marked.
+[reveal: v-286]
 [pause: 0.45]
-C: The edge forwards a miss.
+C: The shared cache holds the hot key once, on one node, and the store is right behind it. Both are single points for one key, which breaks L-two, redirect in 20ms.
+[pause: 1.1]
+
+[slide: v-287]
+[pause: 1.0]
+C: Six options. Fast on the ones that fail on one obvious axis, slow on the two an interviewer will argue for.
 [reveal: v-288]
 [pause: 0.45]
-C: The H-T-T-P handler parses the code, rejects anything that is not seven to thirty characters of the alphabet before it touches a cache, and writes the three-oh-two, four-oh-four or four-ten with the cache headers.
+C: A, every click to the store. Estimate three ruled it out before we started.
 [reveal: v-289]
 [pause: 0.45]
-C: The resolver owns single flight: one in-flight lookup per code per process, everyone else waits on it. In Go that is the singleflight package.
+C: B, read replicas of the store. More rows, but the store was never the fast path.
 [reveal: v-290]
 [pause: 0.45]
-C: It asks the in-process cache first. That's ristretto: a bounded cache with TinyLFU admission, so a scan of random codes cannot evict the hot set. Three hundred thousand codes, sixty seconds, about a hundred megabytes.
+C: C, more copies of the hot key in the shared cache: replicas, or the key written eight times. It's the answer most people give. Runner-up R1.
 [reveal: v-291]
 [pause: 0.45]
-C: On a miss, the cache client: a cluster-aware Redis client that keeps the slot map and has a two-millisecond timeout.
+C: D, put a CDN in front and let it keep the answer for an hour. Zero load on us. Runner-up R2.
 [reveal: v-292]
 [pause: 0.45]
-C: It talks to Redis Cluster.
+C: E, rate-limit the hot code. The clicks are real users; the product is the redirect. No.
 [reveal: v-293]
 [pause: 0.45]
-C: On a second miss, the store client: a connection pool that maps the code to its shard, with a twenty-millisecond timeout.
-[reveal: v-294]
-[pause: 0.45]
-C: And PostgreSQL, read by primary key.
+C: And F, a copy in every redirect server's own memory. I won't assert it. Let me earn it against R1 and R2 first.
+[pause: 1.0]
+
+[slide: v-294]
+[pause: 1.3]
+C: Runner-up R1, drawn on the same board. Nothing new to draw in: version one's boxes, exactly where they were.
 [reveal: v-295]
 [pause: 0.45]
-C: After the answer, the handler hands the click to the click emitter: an in-memory ring buffer that pre-aggregates and flushes every second.
-[reveal: v-296]
-[pause: 0.45]
-C: Into the Kafka click topic, asynchronously.
+C: Two of them change behaviour, so they're coloured. The shared cache now holds several copies of a hot key, and the redirect service picks one at random. Everything else is version one.
+[pause: 1.1]
+
+[slide: v-296]
+[pause: 1.3]
+C: How it works, step by step.
 [reveal: v-297]
 [pause: 0.45]
-C: And on the left: an invalidation listener reads the invalidation topic with its own consumer group, and drops codes from the in-process cache. On restart it rewinds five minutes, so it cannot miss a recent takedown.
-[pause: 1.1]
-
-[slide: v-298]
-[pause: 1.3]
-C: And the create service, components.
+C: A detector counts reads per key. k-7-P-q-2-m-Z crosses five thousand a second.
+[reveal: v-298]
+[pause: 0.45]
+C: It writes eight copies, with suffixes one to eight, which hash to eight different shards.
 [reveal: v-299]
 [pause: 0.45]
-C: An integrator posts a batch of links.
+C: It tells the redirect servers that this key is hot.
 [reveal: v-300]
 [pause: 0.45]
-C: The A-P-I handler looks up the idempotency key first: a repeat returns the stored response. It answers two-oh-one, four-oh-nine or four-twenty-two.
+C: A server now reads a random copy: suffix five.
 [reveal: v-301]
 [pause: 0.45]
-C: The rate limiter takes a token from a bucket per A-P-I key, kept in Redis.
+C: Each shard sees five thousand a second instead of forty thousand.
 [reveal: v-302]
 [pause: 0.45]
-C: The safety client asks the web-risk A-P-I, with a hundred-and-fifty-millisecond timeout and a circuit breaker. If the classifier is down: anonymous creates are refused with a retry, trusted keys are accepted and rescanned later.
-[reveal: v-303]
-[pause: 0.45]
-C: The encoder runs the Feistel permutation and base sixty-two. Its round key comes from a key-management service at start-up.
+C: Replica reads multiply that by two or three more. The load is spread. On load, R1 works.
+[pause: 1.1]
+
+[slide: v-303]
+[pause: 1.3]
+C: So where does it break?
 [reveal: v-304]
 [pause: 0.45]
-C: It takes the next I-D from the range holder, an etcd client that leases a thousand I-Ds and leases the next block at half-used.
+C: The detector needs a window to see a key is hot: ten seconds.
 [reveal: v-305]
 [pause: 0.45]
-C: And the store writer inserts on conflict do nothing. No row back means the code was taken: four-oh-nine for an alias. The idempotency row is written in the same transaction, so a crash can never leave a link without its idempotency record.
-[pause: 1.1]
-
-[slide: v-306]
-[pause: 1.0]
-C: The link store. I'd run PostgreSQL, sharded by code: sixteen shards per region to start. Each region is the primary for the links it creates, its slice of the I-D space, and holds asynchronous replicas of the other regions. Each primary has a synchronous standby in another zone. The insert is on conflict do nothing: no row back means the code was taken. A custom alias has no I-D, so its home region is fixed by a hash of the alias, and both creates of the same alias land on one primary.
+C: For those ten seconds, four hundred thousand clicks still land on one shard. Viral traffic doesn't wait for a detector.
+[reveal: v-306]
+[pause: 0.45]
+C: Then it writes eight copies in each of three regions: twenty-four keys.
 [reveal: v-307]
 [pause: 0.45]
-C: Why: the primary key is the unique constraint I need. Six terabytes is boring for it, and we know exactly how it fails.
+C: And every click still crosses the network: one to two milliseconds, from a budget of twenty.
 [reveal: v-308]
 [pause: 0.45]
-C: Rejected: Cassandra or Scylla. Good at reads, but uniqueness needs a lightweight transaction, a Paxos round per insert, and its multi-region serial modes are easy to get wrong. Its strength, leaderless writes everywhere, buys nothing at four hundred writes a second.
+C: At three o'clock the link turns out to be phishing. The takedown must now find and delete twenty-four keys in three regions.
 [reveal: v-309]
 [pause: 0.45]
-C: DynamoDB: a conditional put is exactly the constraint, in one region. But global tables resolve concurrent writes by last writer wins, so an alias created in two regions at once could succeed twice.
+C: One delete fails, and that copy answers for its full hour.
 [reveal: v-310]
 [pause: 0.45]
-C: And one big PostgreSQL: the writes fit, but eighteen terabytes on one primary is one failure domain, and vacuum on a twelve-billion-row table is its own project.
-[pause: 1.0]
-
-[slide: v-311]
-[pause: 1.0]
-C: The range allocator: etcd, three nodes per region, one in each zone. A lease is one transaction: if the next key's revision is still what I read, put next plus a thousand. It commits when a majority of the Raft group has it. There is no expiring lock, so no clock assumption and no fencing token. A crashed server just leaves a gap.
-[reveal: v-312]
+C: Estimate five: forty thousand a second, eight copies, still a hop each, and twenty-four things to take back. R1 spreads the load and keeps the hop, the lag and the copies.
+[reveal: v-311]
 [pause: 0.45]
-C: Why etcd: a linearizable compare-and-set by revision, it survives losing one node, and the load is point four leases a second. And it's often already running under Kubernetes.
-[reveal: v-313]
-[pause: 0.45]
-C: Rejected: ZooKeeper. The same guarantee, a conditional write on a version, replicated by its own atomic broadcast protocol. An honest equal. I'd reject it only because it is a Java ensemble we would run for this alone.
-[reveal: v-314]
-[pause: 0.45]
-C: Redis increment-by: fast, but replication is asynchronous. After a fail-over the new primary may not have seen the last increment, and it hands out the same range twice. That breaks S-one silently, which is the worst way to break it.
-[reveal: v-315]
-[pause: 0.45]
-C: A Cassandra counter cannot compare-and-set and is not idempotent; a lightweight transaction would work but ties create to the busiest data store.
-[reveal: v-316]
-[pause: 0.45]
-C: And a PostgreSQL sequence that increments by a thousand is durable and simple, a defensible choice. I'd reject it because create would then depend on one shard's fail-over.
-[pause: 1.0]
-
-[slide: v-317]
-[pause: 1.0]
-C: The shared cache: Redis Cluster, six primaries and six replicas per region, bought managed. Sixteen thousand three hundred and eighty-four hash slots over six shards, about seventeen gigabytes of the hot set each. A miss sets the key with an hour's lifetime and jitter; a takedown deletes the key directly. Least-frequently-used eviction.
-[reveal: v-318]
-[pause: 0.45]
-C: Why: a replica per shard, so losing a shard is a promotion, not a cold slice of the key space.
-[reveal: v-319]
-[pause: 0.45]
-C: Rejected: Memcached, an honest equal, simpler and multi-threaded. But a node's loss is a cold slice with no replica, which is exactly the stampede of challenge three.
-[reveal: v-320]
-[pause: 0.45]
-C: Hazelcast: an in-memory data grid with a near cache. Its near cache duplicates the in-process cache we already have, its clients are Java-first, and its split-brain merge policies solve a problem a cache-aside copy does not have.
-[reveal: v-321]
-[pause: 0.45]
-C: And no shared cache at all, just store replicas: it works at four thousand a second, until a region's redirect servers restart together and every miss lands on the store.
-[pause: 1.0]
-
-[slide: v-322]
-[pause: 1.0]
-C: Inside each redirect server: ristretto and singleflight in Go, or Caffeine in Java, which does both. Three hundred thousand entries, about a hundred megabytes per server, sixty seconds, and ten seconds for a not-found.
-[reveal: v-323]
-[pause: 0.45]
-C: Why: TinyLFU admission. A new key gets in only if it is more frequent than the one it would evict, so a storm of random codes cannot push out the hot set. And singleflight turns concurrent misses into one lookup.
-[reveal: v-324]
-[pause: 0.45]
-C: Rejected: a plain least-recently-used map, which admits everything, so a scan evicts exactly the hot set.
-[reveal: v-325]
-[pause: 0.45]
-C: A sidecar cache per host: one more hop and one more process, for a job a library does.
-[reveal: v-326]
-[pause: 0.45]
-C: And no local cache: every viral click becomes a network call to one Redis shard. That's challenge three.
-[pause: 1.0]
-
-[slide: v-327]
-[pause: 1.0]
-C: The click log: Kafka, three brokers per region, replication factor three. Topic clicks, thirty-two partitions keyed by code, a week's retention. Today the producer waits for one acknowledgement and pre-aggregates per code and country each second; when clicks are billed it waits for all replicas, is idempotent, and every click carries an I-D.
-[reveal: v-328]
-[pause: 0.45]
-C: Why: a replayable log. A bug in counting is fixed by replaying a week, which is the feature that matters here. And pre-aggregation means a viral code is forty small messages a second, not a hot partition.
-[reveal: v-329]
-[pause: 0.45]
-C: Rejected: RabbitMQ. It's a queue: once acknowledged, a message is gone, so there is nothing to replay.
-[reveal: v-330]
-[pause: 0.45]
-C: Kinesis or Pub-Sub: honest equals if we are on that cloud. Buy, not build.
-[reveal: v-331]
-[pause: 0.45]
-C: And writing straight into the stats store: no buffer against a spike, and the redirect's health would depend on the analytics database.
-[pause: 1.0]
-
-[slide: v-332]
-[pause: 1.0]
-C: Counting: a Flink job into ClickHouse. The job is keyed by code, counts in one-minute windows of event time, and allows thirty seconds of lateness. When billed, it removes duplicates by event I-D, kept for a day. ClickHouse stores counts ordered by code, day and country, and sums rows with the same key in the background.
-[reveal: v-333]
-[pause: 0.45]
-C: Why: event-time windows with a stated lateness, exactly-once state through checkpoints, and a column store that answers by code and day in milliseconds.
-[reveal: v-334]
-[pause: 0.45]
-C: Rejected: Spark Structured Streaming is an honest equal; its micro-batches add seconds, which is fine.
-[reveal: v-335]
-[pause: 0.45]
-C: A nightly batch job: the requirement says minutes.
-[reveal: v-336]
-[pause: 0.45]
-C: Cassandra counters: a retried increment counts twice. Wrong for anything that may be billed.
-[reveal: v-337]
-[pause: 0.45]
-C: And a PostgreSQL table is fine on day one, but counts by code, day and country grow into billions of rows, which a column store compresses far better.
-[pause: 1.0]
-
-[slide: v-338]
-[pause: 1.0]
-C: Invalidation: a Kafka topic for the servers and a surrogate-key purge for the edge. Each redirect server reads the topic with its own consumer group, and rewinds five minutes when it starts. The takedown service calls the C-D-N's purge A-P-I with the surrogate key, and retries; the sixty-second edge lifetime is the backstop.
-[reveal: v-339]
-[pause: 0.45]
-C: Why: we already run Kafka, and a reconnecting server replays what it missed instead of silently missing it.
-[reveal: v-340]
-[pause: 0.45]
-C: Rejected: Redis Pub-Sub. It is at most once: a server disconnected for one second misses the message and never knows. It would only be acceptable because the lifetime backstops it, and Kafka's replay costs nothing extra.
-[reveal: v-341]
-[pause: 0.45]
-C: Polling the store: forty servers asking every second adds load, and a slow store makes takedowns slower exactly when it hurts.
-[reveal: v-342]
-[pause: 0.45]
-C: And purge by U-R-L works, but every variant must be listed. One surrogate key names them all.
-[pause: 1.0]
-
-[slide: v-343]
-[pause: 1.0]
-C: Services and the edge: Go on Kubernetes across three zones per region, behind a bought C-D-N. Redirect pods scale on requests per second, and a pod warms its cache from the last hour's top codes before it reports ready. Rollouts go one zone at a time. The C-D-N caches only links over a click-rate threshold, chosen by a response header.
-[reveal: v-344]
-[pause: 0.45]
-C: Why: small binaries and short, predictable pauses for a twenty-millisecond p ninety-nine. And points of presence are not our business.
-[reveal: v-345]
-[pause: 0.45]
-C: Rejected: Java with Caffeine is an honest equal. If the team is a J-V-M team, pick it and tune the collector.
-[reveal: v-346]
-[pause: 0.45]
-C: Serverless functions for the redirect: cold starts break the target, and per-invocation pricing at ten billion a month is the most expensive way to run a loop.
-[reveal: v-347]
-[pause: 0.45]
-C: And building our own edge: hundreds of points of presence, for a product whose core is a map lookup.
-[pause: 1.0]
-
-[slide: v-348]
-[pause: 1.0]
-C: The stack on one slide, as I'd leave it on the whiteboard.
-[reveal: v-349]
-[pause: 0.45]
-C: Link store: PostgreSQL, because the primary key is the authority.
-[reveal: v-350]
-[pause: 0.45]
-C: Allocator: etcd, because asynchronous replication could reissue a range.
-[reveal: v-351]
-[pause: 0.45]
-C: Shared cache: Redis Cluster, a replica per shard.
-[reveal: v-352]
-[pause: 0.45]
-C: Local cache: TinyLFU admission.
-[reveal: v-353]
-[pause: 0.45]
-C: Click log: Kafka, for replay.
-[reveal: v-354]
-[pause: 0.45]
-C: Counting: Flink into ClickHouse.
-[reveal: v-355]
-[pause: 0.45]
-C: Invalidation: a replayable topic and a surrogate-key purge.
-[reveal: v-356]
-[pause: 0.45]
-N: Naming a product is not the signal. Naming the property that rules out its rival is. Interviewers go one level down on whichever box you name, so name only what you can defend.
-[pause: 1.0]
-
-[slide: v-357]
-[pause: 0.6]
-N: Before the challenges, swap seats. You are the interviewer now. Of everything on the last slide, which box would you push on, and what is the one question you would ask? Pause the video and pick one.
-[pause: 3.0]
-
-[slide: v-358]
-[pause: 1.0]
-N: Here is where interviewers usually go.
-[reveal: v-359]
-[pause: 0.45]
-I: Link store. Two regions accept the same alias in the same second. Which write wins?
-[pause: 1.2]
-N: Neither region decides alone. The alias has a home region, fixed by its hash, so both creates reach one primary and the key rejects the second. The trap is saying last writer wins.
-[reveal: v-360]
-[pause: 0.45]
-I: Allocator. The etcd leader dies mid-lease. Can two servers hold the same thousand I-Ds?
-[pause: 1.2]
-N: No. A lease commits only on a majority, the new leader has every committed entry, and an unfinished one is retried against the new revision. The worst case is a gap.
-[reveal: v-361]
-[pause: 0.45]
-I: Shared cache. A Redis primary fails over. What does a redirect see in the next two seconds?
-[pause: 1.2]
-N: Timeouts at two milliseconds, then the store, already shielded by the in-process cache and single flight. The client refreshes its slot map, and a takedown's delete is retried until it is confirmed.
-[reveal: v-362]
-[pause: 0.45]
-I: Click log. Counting had a bug for three days. How do you fix the numbers?
-[pause: 1.2]
-N: Reset the counting job's consumer group three days back, recount into a new table, and switch the reads. That is why it is a log and why it keeps a week.
-[reveal: v-363]
-[pause: 0.45]
-I: Invalidation. One redirect server was cut off for ten minutes during a takedown. Is it still serving the link?
-[pause: 1.2]
-N: For at most sixty seconds after the event it missed. Ten minutes is past the five-minute rewind, so here the lifetime, not the topic, is what keeps the promise.
-[reveal: v-364]
-[pause: 0.45]
-N: If you picked a box that is not on this list, good. Write its probe down and answer it before you watch on.
-[pause: 1.2]
-
-[pause: 1.4]
-
-## 6 Bridge
-
-[slide: v-365]
-[pause: 1.2]
-V: It works. The question now is where it breaks first.
-[pause: 1.8]
-
-[slide: v-366]
-[pause: 1.3]
-C: The baseline with eight attack points, marked one at a time.
-[reveal: v-367]
-[pause: 0.45]
-C: The create service: two servers and one code, then codes that can be walked. Challenges one and two.
-[reveal: v-368]
-[pause: 0.45]
-C: The shared cache: one viral key. Challenge three.
-[reveal: v-369]
-[pause: 0.45]
-C: The edge and the browser: three-oh-one or three-oh-two. Challenge four. And every cache layer together: a takedown in five minutes, challenge five.
-[reveal: v-370]
-[pause: 0.45]
-C: The redirect service: counting without slowing it. Challenge six.
-[reveal: v-371]
-[pause: 0.45]
-C: The click log carries that fix.
-[reveal: v-372]
-[pause: 0.45]
-C: And the link store's region: a region lost, challenge seven. Then finally: how would we know any of it was broken? I'll take them in an order where each fix creates the next question.
 [pause: 1.1]
 
+[slide: v-312]
+[pause: 0.6]
+C: What does the pick keep from R1?
+[reveal: v-313]
+[pause: 0.45]
+C: The idea itself: spread a hot key by keeping the same answer in many places.
+[reveal: v-314]
+[pause: 0.45]
+C: What it adds: the places are the redirect servers' own memory. Forty copies with no network hop and no detector, because a server only keeps what it's asked for. And single flight, so a miss sends one query per server, not one per click.
+[pause: 0.8]
+
+[slide: v-315]
+[pause: 1.3]
+C: Runner-up R2, on the same board.
+[reveal: v-316]
+[pause: 0.45]
+C: Version one again.
+[reveal: v-317]
+[pause: 0.45]
+C: R2 draws in one box, in the free cell below the click path: an edge cache, a CDN, which the clicks now go through first.
+[reveal: v-318]
+[pause: 0.45]
+C: And colours it: it would keep every redirect for an hour.
+[pause: 1.1]
+
+[slide: v-319]
+[pause: 1.3]
+C: How it works.
+[reveal: v-320]
+[pause: 0.45]
+C: Browsers in thirty cities ask for k-7-P-q-2-m-Z.
+[reveal: v-321]
+[pause: 0.45]
+C: The first request in each edge location misses and comes to us.
+[reveal: v-322]
+[pause: 0.45]
+C: We answer three-oh-two, with Cache-Control max-age thirty-six hundred.
+[reveal: v-323]
+[pause: 0.45]
+C: The edge answers from five milliseconds away.
+[reveal: v-324]
+[pause: 0.45]
+C: And the next thirty-nine thousand nine hundred and seventy clicks a second never reach us. On load, R2 is perfect.
+[pause: 1.1]
+
+[slide: v-325]
+[pause: 1.3]
+C: So where does it break?
+[reveal: v-326]
+[pause: 0.45]
+C: At ten past two, every edge holds the redirect, for an hour.
+[reveal: v-327]
+[pause: 0.45]
+C: At three, trust and safety blocks it: phishing.
+[reveal: v-328]
+[pause: 0.45]
+C: It's blocked in our store and in our caches.
+[reveal: v-329]
+[pause: 0.45]
+C: At twenty past three, a victim clicks.
+[reveal: v-330]
+[pause: 0.45]
+C: The edge answers from its copy, which lives until ten past four. That's twelve times the five-minute takedown budget.
+[reveal: v-331]
+[pause: 0.45]
+C: And since ten past two, no click reached us at all, so FR3 has nothing to count. Estimate three's load is solved; two requirements are lost. R2 loses on control, not on load.
+[pause: 1.1]
+
+[slide: v-332]
+[pause: 0.6]
+C: What does the pick keep from R2?
+[reveal: v-333]
+[pause: 0.45]
+C: The edge itself. It is the cheapest place to answer a viral link worldwide, and challenge two puts it in front.
+[reveal: v-334]
+[pause: 0.45]
+C: What it adds: a lifetime we can afford, sixty seconds, with a purge, and nothing kept in the browser. The in-process copies answer the rest.
+[pause: 0.8]
+
+[slide: v-335]
+[pause: 0.6]
+C: Now the mechanism, earned.
+[reveal: v-336]
+[pause: 0.45]
+C: It protects L-two, redirect in 20ms.
+[reveal: v-337]
+[pause: 0.45]
+C: Each redirect server keeps the answers it was asked for in its own memory, for sixty seconds, and ten seconds for a code that doesn't exist. When many requests miss the same code at once, they share one lookup: the first one leads, the others wait on its result. That's single flight, from the primer.
+[reveal: v-338]
+[pause: 0.45]
+C: It rules out R1's network hop and its detector lag, the eight-thousand-query stampede, and a scanner trying random codes, because a not-found is cached too.
+[reveal: v-339]
+[pause: 0.45]
+C: It costs about a hundred megabytes of memory per server, and up to sixty seconds of staleness. That number goes straight into challenge four's budget.
+[pause: 0.8]
+
+[slide: v-340]
+[pause: 1.3]
+C: The fix lives inside the redirect service, so one level down, first: its components, whole.
+[reveal: v-341]
+[pause: 0.45]
+C: The HTTP handler parses the code and writes the three-oh-two. The edge, which arrives in challenge two, is drawn because it will call it.
+[reveal: v-342]
+[pause: 0.45]
+C: A resolver, which asks the in-process cache first.
+[reveal: v-343]
+[pause: 0.45]
+C: Then a cache client with a two-millisecond timeout, and a store client with twenty: a slow shard never holds a redirect longer than its budget.
+[reveal: v-344]
+[pause: 0.45]
+C: A click emitter, which challenge three needs.
+[reveal: v-345]
+[pause: 0.45]
+C: And an invalidation listener, which challenge four needs.
+[pause: 1.1]
+
+[slide: v-346]
+[pause: 1.3]
+C: The fix, in the redirect service.
+[reveal: v-347]
+[pause: 0.45]
+C: The resolver.
+[reveal: v-348]
+[pause: 0.45]
+C: And its in-process cache.
+[pause: 1.1]
+
+[slide: v-349]
+[pause: 0.6]
+C: One level down: the resolver reads its own memory first. On a miss, the first request for a code does the lookup, cache then store, and every concurrent request for that code waits on the same result.
+[reveal: v-350]
+[pause: 0.45]
+C: It covers forty thousand a second as a thousand per server, from memory, and a cold cache shard as at most forty queries to the store, one per server. It doesn't cover a whole region restarting at once. That's the push.
+[reveal: v-351]
+[pause: 0.45]
+C: Rejected, in one line: Redis replica reads alone. They spread the hot key over two or three nodes, not forty, and every click is still a hop.
+[pause: 0.8]
+
+[slide: v-352]
+[pause: 1.3]
+C: Single flight, as a sequence.
+[reveal: v-353]
+[pause: 0.45]
+C: A thousand requests for k-7-P-q-2-m-Z arrive within twenty milliseconds.
+[reveal: v-354]
+[pause: 0.45]
+C: The in-process cache misses. The first request leads; nine hundred and ninety-nine wait on it.
+[reveal: v-355]
+[pause: 0.45]
+C: One GET to the shared cache.
+[reveal: v-356]
+[pause: 0.45]
+C: A miss: shard four is restarting.
+[reveal: v-357]
+[pause: 0.45]
+C: One SELECT to the store.
+[reveal: v-358]
+[pause: 0.45]
+C: The URL, active.
+[reveal: v-359]
+[pause: 0.45]
+C: A thousand three-oh-twos from one lookup, and the answer kept in memory for sixty seconds.
+[pause: 1.1]
+
+[slide: v-360]
+[pause: 1.3]
+C: What this mechanism adds to the data model: a copy, not a table.
+[reveal: v-361]
+[pause: 0.45]
+C: The local entry, in each redirect server's memory: the code, the URL and the status, for sixty seconds, and a not-found for ten. It's derived, so losing it is a latency event, never data loss.
+[pause: 1.1]
+
+[slide: v-362]
+[pause: 1.0]
+C: 300,000 entries times ~300 B, about 100 MB per redirect server; lifetime 60 s, 10 s for a not-found. Concurrent misses for one code share one lookup (single flight). A scan of random codes is admitted only if its frequency beats a resident code's (TinyLFU).
+[reveal: v-363]
+[pause: 0.45]
+C: Why: TinyLFU admission keeps the hot set under scans.
+[reveal: v-364]
+[pause: 0.45]
+C: Rejected: A plain LRU map. A scan of random codes evicts exactly the hot set.
+[reveal: v-365]
+[pause: 0.45]
+C: A sidecar cache per host. One more hop and one more process, for a job a library does in process.
+[pause: 1.0]
+
+[slide: v-366]
+[pause: 0.6]
+I: A deploy restarts every redirect server in a region at once. And your takedown now waits a minute longer.
+[pause: 1.5]
+
+[slide: v-367]
+[pause: 0.6]
+C: Two problems, two answers.
+[reveal: v-368]
+[pause: 0.45]
+C: A cold start: a new server loads the last hour's top ten thousand codes before it passes its readiness check, so it never takes traffic with an empty memory.
+[reveal: v-369]
+[pause: 0.45]
+C: And deploys roll one zone at a time, so a region never has all its memories cold together.
+[reveal: v-370]
+[pause: 0.45]
+C: The extra minute is real. It becomes one line in challenge four's takedown budget, and an invalidation listener will drop a code before its minute is up.
+[pause: 0.8]
+
+[slide: v-371]
+[pause: 0.7]
+V: If asked, I'd say: a viral link is a hot key, not a load problem.
+[reveal: v-372]
+[pause: 0.45]
+V: I answer it from memory on every redirect server, and coalesce misses, so one server sends one query, whatever the click rate. More copies in the shared cache still cost a hop each, and an hour at the edge costs us the takedown and the count.
+[reveal: v-373]
+[pause: 0.45]
+V: The price is up to a minute of staleness, which I count in the takedown budget.
+[pause: 1.0]
+N: That fix moved answers closer to the user. The next question is how close they may go.
+[pause: 1.6]
+
 [pause: 1.4]
 
-## 7 Challenges
-
-[slide: v-373]
-[pause: 1.2]
-C: Eight challenges, each the same way: the question, the naive answer, a case with numbers, where it breaks, the fix, why it works, then the interviewer pushes on the fix itself, and what I'd say in the room.
-[pause: 1.8]
-
-[pause: 1.4]
-
-## 7.1 Challenge 1: Two servers, one code
+## 4.2 Challenge 2: 301 or 302?
 
 [slide: v-374]
 [pause: 1.2]
-N: Challenge one. Two create servers run at once: how do they never hand out the same code, without asking each other every time?
+N: Challenge two is a trade-off. It sounds like an HTTP detail. It's a product decision.
 [pause: 1.8]
 
 [slide: v-375]
 [pause: 0.6]
-I: Two create servers run at the same time. How do they never hand out the same code, without asking each other every time?
+I: Should the redirect be a 301 or a 302? A 301 would save you most of those servers.
 [pause: 2.0]
 
 [slide: v-376]
 [pause: 1.3]
-C: The create path, on the baseline.
+C: The trace, with a three-oh-one.
 [reveal: v-377]
 [pause: 0.45]
-C: The naive answer: generate a random code, check whether it exists, insert it if not. Look at the red create service. The check is stale the moment it returns.
+C: Monday, a user clicks k-7-P-q-2-m-Z.
 [reveal: v-378]
 [pause: 0.45]
-C: Between the select and the insert, another server can do exactly the same thing.
-[pause: 1.1]
-
-[slide: v-379]
-[pause: 1.0]
-C: The trace. Two customers ask for the alias sale, three milliseconds apart.
+C: We answer three-oh-one: moved permanently.
+[reveal: v-379]
+[pause: 0.45]
+C: The browser keeps it, with no expiry.
 [reveal: v-380]
 [pause: 0.45]
-C: Server A selects: none.
+C: Tuesday, the user clicks again. The browser answers itself and never asks us.
 [reveal: v-381]
 [pause: 0.45]
-C: Server B selects: none.
+C: So that click is never counted.
 [reveal: v-382]
 [pause: 0.45]
-C: A inserts.
+C: Tuesday at three, trust and safety blocks the link.
 [reveal: v-383]
 [pause: 0.45]
-C: B inserts, and without a constraint it overwrites.
+C: Wednesday, the browser still goes straight to the phishing page.
 [reveal: v-384]
 [pause: 0.45]
-C: The next day, A's printed flyers open B's page.
-[reveal: v-385]
-[pause: 0.45]
-C: Random codes have the same race. A third of a percent sounds rare, but at four hundred creates a second, rare happens every day.
-[pause: 1.0]
+C: Blocked here, answered there, for ever. That breaks S-three, dead in 5 min and L-three, every click counted at once.
+[pause: 1.1]
 
-[slide: v-386]
+[slide: v-385]
 [pause: 1.3]
-C: The fix has two parts.
-[reveal: v-387]
+C: Version one, with the problem marked.
+[reveal: v-386]
 [pause: 0.45]
-C: Outlined green: generated codes come from disjoint ranges. Each server leases a thousand I-Ds from the allocator in one etcd transaction and hands them out from memory. Two servers can never draw the same I-D, so generated codes never even reach the constraint as a conflict.
+C: The browser. Whatever we let it keep, we can neither count nor take back.
+[pause: 1.1]
+
+[slide: v-387]
+[pause: 1.0]
+C: Three layers can answer, and each is a trade.
 [reveal: v-388]
 [pause: 0.45]
-C: And every insert carries the primary key on the code. For a custom alias, the one shard that owns sale accepts one insert and rejects the other: one two-oh-one, one four-oh-nine.
+C: The browser, with a three-oh-one: free and instant, never counted, and never recallable.
 [reveal: v-389]
 [pause: 0.45]
-C: The mechanism: the store is the authority, not my application. And aliases are eight characters or longer, so an alias can never take a code the counter will produce later.
+C: The edge, with a three-oh-two it may keep for sixty seconds: five milliseconds from the user, cheap per request, counted from the edge's logs, and recallable by a purge or within a minute.
 [reveal: v-390]
 [pause: 0.45]
-C: The property: S-one is decided by the one place that sees every write for a code, its shard. And L-one: a create waits only on its own insert.
+C: Our servers: every click counted, and recallable at once, at the price of serving it.
 [reveal: v-391]
 [pause: 0.45]
-C: What I rejected: Redis increment-by as the counter. After a fail-over, the new primary can hand out a range it already gave away.
-[pause: 1.1]
+V: Three-oh-one against three-oh-two is where on this line you let the answer live.
+[pause: 1.0]
 
 [slide: v-392]
-[pause: 1.3]
-C: The ranges. The allocator says next is forty-one thousand. Server A holds forty thousand to forty thousand nine hundred ninety-nine and is on forty thousand and seventeen. B and C hold their own blocks. Each next I-D goes through the permutation and base sixty-two.
-C: A server that crashes wastes the rest of its block. That is a gap, never a collision, and with two hundred and ninety times more codes than links, gaps cost nothing.
-[pause: 1.1]
-
-[slide: v-393]
-[pause: 1.3]
-C: As a sequence.
+[pause: 0.6]
+C: The mechanism.
+[reveal: v-393]
+[pause: 0.45]
+C: It protects S-three, dead in 5 min and L-three, every click counted.
 [reveal: v-394]
 [pause: 0.45]
-C: Server A leases with a compare-and-set: next goes from forty thousand to forty-one thousand only if it is still forty thousand.
+C: Every redirect is a three-oh-two that browsers may not keep. The edge may keep it for sixty seconds, through a lifetime only the CDN reads, and every copy carries a surrogate key, c slash the code, so one purge call finds them all. A three-oh-one exists only as an owner's opt-in, for a permanent link they never want counted.
 [reveal: v-395]
 [pause: 0.45]
-C: Okay, A owns that block.
+C: It rules out R2's hour-long copy, a blocked link still being answered, and clicks we never see.
 [reveal: v-396]
 [pause: 0.45]
-C: It hands out I-Ds locally and leases the next block early, at half-used.
-[reveal: v-397]
-[pause: 0.45]
-C: Then a customer asks for sale.
-[reveal: v-398]
-[pause: 0.45]
-C: The insert conflicts.
-[reveal: v-399]
-[pause: 0.45]
-C: And the second customer gets four-oh-nine while the first keeps it.
-[pause: 1.1]
-
-[slide: v-400]
-[pause: 1.0]
-C: The lease in code, against etcd's Go client. One transaction: if the key's modification revision is still the one I read, put next plus a thousand; else, give me the current value. If it succeeded, the range is ours alone. If not, the else branch already returned the new value and revision, so I try again.
-[reveal: v-401]
-[pause: 0.45]
-C: Inside a lease, no coordination is needed. Across leases, the compare on the revision makes overlap impossible.
-[pause: 1.0]
-
-[slide: v-402]
-[pause: 0.6]
-I: The allocator is down. Or a server crashes holding half a range.
-[pause: 2.0]
-
-[slide: v-403]
-[pause: 0.6]
-C: Three answers.
-[reveal: v-404]
-[pause: 0.45]
-C: Runway: each server leases its next block at half-used, so it holds five hundred to fifteen hundred I-Ds. At the four-hundred-a-second peak across ten servers, that's twelve to thirty-seven seconds; at the average, two to six minutes.
-[reveal: v-405]
-[pause: 0.45]
-C: The allocator is three etcd nodes across zones, so one node lost is not an outage.
-[reveal: v-406]
-[pause: 0.45]
-C: A crashed server's unused I-Ds are simply skipped.
-[reveal: v-407]
-[pause: 0.45]
-C: The honest limit. If the allocator is down for minutes, creates stop. Redirects never depended on it. That is the right way round: the product keeps working.
+C: It costs edge requests, billed per request; counts from edge logs that arrive minutes late; and another sixty seconds in the takedown budget.
 [pause: 0.8]
 
-[slide: v-408]
-[pause: 0.7]
-V: If asked, I'd say: each create server leases a block of a thousand I-Ds, so coordination happens once per thousand links, not once per link. The unique constraint on the code is the final authority, so an alias race ends in one success and one conflict. If the allocator goes down, servers have their leased runway, and redirects never depended on it.
+[slide: v-397]
+[pause: 1.3]
+C: Version two. Everything from version one stays where it was. The people clicking no longer reach the redirect service directly.
+[reveal: v-398]
+[pause: 0.45]
+C: New: the edge cache, a CDN. It answers a viral link close to the user, and the create service can purge it.
+[pause: 1.1]
+
+[slide: v-399]
+[pause: 0.6]
+C: The mechanism lives in three headers on the same response.
+[reveal: v-400]
+[pause: 0.45]
+C: Cache-Control, private, max-age zero: the browser may not keep it, so the next click comes back to us.
+[reveal: v-401]
+[pause: 0.45]
+C: A CDN-only lifetime of sixty seconds. Browsers ignore it; the edge obeys it.
+[reveal: v-402]
+[pause: 0.45]
+C: And a surrogate key, c slash the code: the tag one purge call uses to find every edge copy of this link.
+[pause: 0.8]
+
+[slide: v-403]
+[pause: 1.3]
+C: One column.
+[reveal: v-404]
+[pause: 0.45]
+C: Permanent, on the link: an owner who wants a three-oh-one asks for it, and the redirect reads it. Off by default.
+[pause: 1.1]
+
+[slide: v-405]
 [pause: 1.0]
-N: That fix creates the next question: codes from a counter are in order.
-[pause: 1.6]
-
-[pause: 1.4]
-
-## 7.2 Challenge 2: Codes in order
-
-[slide: v-409]
-[pause: 1.2]
-N: Challenge two. The codes come from a counter: what can a stranger learn from that, and how do we stop it without losing uniqueness?
-[pause: 1.8]
+C: Redirect pods scale on requests per second and warm their memory from the last hour's top codes before readiness; rollouts go one zone at a time. The CDN caches only responses we mark cacheable.
+[reveal: v-406]
+[pause: 0.45]
+C: Why: Small static binaries, low and predictable pause times for a 20 ms p99, singleflight in the standard extensions.
+[reveal: v-407]
+[pause: 0.45]
+C: Rejected: Java (Caffeine). An honest equal.
+[reveal: v-408]
+[pause: 0.45]
+C: Serverless functions for the redirect. Cold starts break a 20 ms p99, and per-call pricing at 10 billion a month.
+[reveal: v-409]
+[pause: 0.45]
+C: Build our own edge. Hundreds of points of presence, for a product whose core is a map lookup.
+[pause: 1.0]
 
 [slide: v-410]
 [pause: 0.6]
-I: Your codes come from a counter. What can someone learn from that?
-[pause: 2.0]
+I: Finance says the edge bill for ten billion requests is the biggest line. And the clicks the edge answers never reach your counters.
+[pause: 1.5]
 
 [slide: v-411]
-[pause: 1.3]
-C: The create path again.
+[pause: 0.6]
+C: Two pushes, three answers.
 [reveal: v-412]
 [pause: 0.45]
-C: The naive answer: base sixty-two makes them look random. It doesn't. Base sixty-two of a counter is still a counter, in a different alphabet.
+C: The bill: we mark only hot links as cacheable at the edge, say over ten clicks a second. The long tail, which is most links, goes straight to us, so the edge only carries what it saves.
 [reveal: v-413]
 [pause: 0.45]
-C: Neighbouring I-Ds give neighbouring codes, and the red box is the encoder that does it.
-[pause: 1.1]
-
-[slide: v-414]
-[pause: 1.0]
-C: The trace.
-[reveal: v-415]
+C: The counts: clicks the edge answers are counted from the CDN's log stream, joined in the counting pipeline, minutes late, and the stats page says so.
+[reveal: v-414]
 [pause: 0.45]
-C: At nine a user gets zero-zero-zero-zero-g-eight-Q.
+C: And if clicks ever become money, a billed click must reach our servers, or code we sign at the edge.
+[pause: 0.8]
+
+[slide: v-415]
+[pause: 0.7]
+V: If asked, I'd say: three-oh-one against three-oh-two is a product decision, not an optimisation.
 [reveal: v-416]
 [pause: 0.45]
-C: At ten past, another: zero-zero-zero-zero-g-B-A. Subtract: two thousand links in ten minutes. That's our creation rate, for free.
+V: A three-oh-one is answered by the browser for ever, so we lose the click and the ability to take a link down.
 [reveal: v-417]
 [pause: 0.45]
-C: Then a scraper asks for the next code, and the next.
-[reveal: v-418]
-[pause: 0.45]
-C: And reads every link created that morning, including someone's unlisted document share.
-[reveal: v-419]
-[pause: 0.45]
-C: Volume leaks to a competitor, and links leak that their owners thought nobody would find.
+V: I default to three-oh-two, let the edge keep hot links for sixty seconds with a purge, and offer three-oh-one only to owners who want a permanent, uncounted link.
 [pause: 1.0]
+N: That fix kept clicks coming back to us. The next question is what we do with them.
+[pause: 1.6]
+
+[pause: 1.4]
+
+## 4.3 Challenge 3: Counting without slowing the redirect
+
+[slide: v-418]
+[pause: 1.2]
+N: Challenge three is overload, hidden in a requirement that sounds like reporting.
+[pause: 1.8]
+
+[slide: v-419]
+[pause: 0.6]
+I: How do you count clicks per link, per day and per country, without touching the redirect's latency?
+[pause: 2.0]
 
 [slide: v-420]
 [pause: 1.3]
-C: The fix lives in the same create box.
+C: The trace: version one's count, on the viral link.
 [reveal: v-421]
 [pause: 0.45]
-C: Between the counter and the encoder, a keyed permutation.
+C: Forty thousand clicks a second on k-7-P-q-2-m-Z.
 [reveal: v-422]
 [pause: 0.45]
-C: A four-round Feistel network over forty-two bits with a secret key, cycle-walked to stay below sixty-two to the seventh. Then base sixty-two. And a rate limit on four-oh-fours per client, so random guessing is slow.
+C: Each one adds one to the same daily count row.
 [reveal: v-423]
 [pause: 0.45]
-C: Uniqueness comes from the counter, unpredictability from the key. They are separate, so neither weakens the other.
+C: One row: each update waits for the previous commit, about a millisecond.
 [reveal: v-424]
 [pause: 0.45]
-C: Rejected: a hash of the long U-R-L. Cut to seven characters it collides, and one U-R-L would get the same code for every owner.
-[pause: 1.1]
-
-[slide: v-425]
-[pause: 1.3]
-C: Three neighbouring I-Ds: forty thousand and seventeen, eighteen, nineteen. Out come a-Z-three-k-Q-nine-x, P-q-zero-seven-m-W-d, and three-f-L-x-nine-T-b. Unrelated. And because a Feistel network is a bijection, two different I-Ds can never give the same code. Uniqueness is untouched.
-C: One more property I'll use in challenge seven: the permutation is invertible. A server holding the key can turn a code back into its I-D, and so into the region that created it.
-[pause: 1.1]
-
-[slide: v-426]
-[pause: 1.0]
-C: In code. Split forty-two bits into two halves. Four rounds: swap the halves and mix one with a keyed pseudo-random function of the other. The function is a keyed hash, H-MAC with SHA-two-fifty-six truncated, keyed from the key-management service.
-[reveal: v-427]
+C: So the row takes about a thousand a second, and thirty-nine thousand a second join the queue.
+[reveal: v-425]
 [pause: 0.45]
-C: Each round is invertible, so the whole thing is a bijection. If the result lands above sixty-two to the seventh, run it again: that's cycle walking, and it keeps the bijection on exactly the code space.
-[pause: 1.0]
+C: Version one counted after the answer, but each worker still waits on its update before it takes the next request.
+[reveal: v-426]
+[pause: 0.45]
+C: Workers run out, and the redirect's tail goes from five milliseconds to nine hundred. Estimate six.
+[pause: 1.1]
 
-[slide: v-428]
-[pause: 0.6]
-I: The key leaks. Or a customer says short links to private files must not be guessable at all.
-[pause: 2.0]
+[slide: v-427]
+[pause: 1.3]
+C: Version two, with the problem marked.
+[reveal: v-428]
+[pause: 0.45]
+C: The link store takes a write per click. The redirect waits on it, which breaks L-two, redirect in 20ms, and the hottest link is the worst row.
+[pause: 1.1]
 
 [slide: v-429]
 [pause: 0.6]
-C: A leaked key: new codes use a new key, with a version marker or a fresh slice of the I-D space. Old codes stay valid, because codes are stored, never recomputed. Nothing breaks.
+C: The mechanism.
 [reveal: v-430]
 [pause: 0.45]
-C: Private content is the honest limit. Forty-two bits can be sampled by an attacker with enough addresses. Links to private files need authentication or a long random token, not a short link. That's a conversation with product, not a cleverer encoder.
+C: It protects L-two, redirect in 20ms first, and then L-three, every click counted.
+[reveal: v-431]
+[pause: 0.45]
+C: The redirect answers, then appends the click to a buffer in its own memory, which sums clicks per code and country every second. Once a second, a batch goes to a log, keyed by code. A stream job counts per minute into a columnar store. If the buffer is ever full, the click is dropped, and the drop is counted.
+[reveal: v-432]
+[pause: 0.45]
+C: It rules out a row lock on the hot path, a hot row for every viral link, and the link store doing analytics.
+[reveal: v-433]
+[pause: 0.45]
+C: It costs counts that are minutes late, which the API now says, and a small loss on a crash, which we state and measure.
 [pause: 0.8]
-
-[slide: v-431]
-[pause: 0.7]
-V: If asked, I'd say: a counter gives uniqueness, but base sixty-two of a counter is still a counter. It leaks our volume and lets anyone walk the links. I pass the I-D through a keyed permutation, which keeps it unique and makes neighbours unrelated. And I'm clear that a short code is not a secret: private links need authentication.
-[pause: 1.0]
-N: Codes are settled. The next question is the read side: one code, forty thousand times a second.
-[pause: 1.6]
-
-[pause: 1.4]
-
-## 7.3 Challenge 3: One link at 40,000 clicks a second
-
-[slide: v-432]
-[pause: 1.2]
-N: Challenge three. One link goes viral: what happens to the one cache shard that holds it, and to the store when that shard restarts?
-[pause: 1.8]
-
-[slide: v-433]
-[pause: 0.6]
-I: A link goes viral. Forty thousand clicks a second, all on one code. What happens?
-[pause: 2.0]
 
 [slide: v-434]
 [pause: 1.3]
-C: The redirect path.
+C: Version three. Everything stays where it was, and the redirect no longer writes to the store.
 [reveal: v-435]
 [pause: 0.45]
-C: The naive answer: it's cached, so it's fine. Look at the red boxes. Redis Cluster puts a key in one hash slot, on one shard, so all forty thousand requests land on one shard.
+C: New: the event log, Kafka. The redirect writes clicks to it, after the answer.
 [reveal: v-436]
 [pause: 0.45]
-C: And if that shard restarts without a warm replica, they all land on one row of the store.
+C: And click stats: a Flink job counting per minute into ClickHouse. The create service reads counts from there for the owner.
 [pause: 1.1]
 
 [slide: v-437]
-[pause: 1.0]
-C: The trace.
+[pause: 1.3]
+C: The fix, in the redirect service.
 [reveal: v-438]
 [pause: 0.45]
-C: At two minutes past two, code k-seven-P-q-two-m-Z goes from three clicks a second to forty thousand.
-[reveal: v-439]
-[pause: 0.45]
-C: Its Redis shard's p ninety-nine goes from under a millisecond to nine, and every other code on that shard slows with it.
+C: The click emitter.
+[pause: 1.1]
+
+[slide: v-439]
+[pause: 0.6]
+C: One level down: the handler writes the three-oh-two first, then hands the emitter the code, the country and the second. The emitter sums per second and sends one batch a second, keyed by code. If it's full, it drops; it never blocks the handler.
 [reveal: v-440]
 [pause: 0.45]
-C: At five past, a deploy restarts the shard. Two hundred milliseconds of misses.
+C: It covers any click rate: the viral link becomes about forty small messages a second per server, not forty thousand. It doesn't cover a server lost with a second it hasn't sent. That loss is stated.
 [reveal: v-441]
 [pause: 0.45]
-C: Eight thousand identical selects on one row.
-[reveal: v-442]
-[pause: 0.45]
-C: Illustrative numbers. The shape is the point: one key concentrates load that a fleet would otherwise spread.
-[pause: 1.0]
+C: Rejected, in one line: Cassandra counters. They remove the row lock but count a retried increment twice.
+[pause: 0.8]
 
-[slide: v-443]
+[slide: v-442]
 [pause: 1.3]
-C: The fix is in the redirect service.
+C: The click path, as a sequence.
+[reveal: v-443]
+[pause: 0.45]
+C: The three-oh-two is already sent.
 [reveal: v-444]
 [pause: 0.45]
-C: An in-process cache on every redirect server: ristretto, three hundred thousand entries, sixty seconds. With forty servers, the viral code is a thousand requests a second from each one's own memory. Trivial.
+C: The server appends the click to its buffer: this code, Germany, this second.
 [reveal: v-445]
 [pause: 0.45]
-C: And single flight: when many requests miss the same code at once, the first one looks it up and the others wait on its answer. Plus negative caching for unknown codes, so a scanner's four-oh-fours don't reach the store.
+C: The buffer sums per code and country.
 [reveal: v-446]
 [pause: 0.45]
-C: The store now sees at most one query per server per code, not one per click.
+C: Once a second, one batch goes to the log, keyed by code.
 [reveal: v-447]
 [pause: 0.45]
-C: Rejected: Redis replica reads alone. They spread the hot key over two nodes, not forty, and every click is still a network hop.
-[pause: 1.1]
-
-[slide: v-448]
-[pause: 1.3]
-C: As a sequence.
+C: The Flink job consumes it, partitioned by code.
+[reveal: v-448]
+[pause: 0.45]
+C: One-minute windows, accepting data up to thirty seconds late.
 [reveal: v-449]
 [pause: 0.45]
-C: A thousand requests for the same code arrive in twenty milliseconds.
+C: It writes the minute's counts to ClickHouse.
 [reveal: v-450]
 [pause: 0.45]
-C: In-process miss: the first leads, nine hundred ninety-nine wait.
+C: The owner asks for stats by day,
 [reveal: v-451]
 [pause: 0.45]
-C: One get on Redis.
-[reveal: v-452]
-[pause: 0.45]
-C: Miss: the shard is restarting.
+C: and gets rows, with as-of fourteen oh six.
+[pause: 1.1]
+
+[slide: v-452]
+[pause: 1.3]
+C: What this needs in the data model.
 [reveal: v-453]
 [pause: 0.45]
-C: One select on the store.
-[reveal: v-454]
-[pause: 0.45]
-C: The U-R-L.
+C: A click event in the log: the code, the second, the country and how many clicks. Already summed per second at the source, so a viral link is a few messages, not forty thousand. Daily count is now rebuilt from these events, so a counting bug is fixed by replaying the log.
+[pause: 1.1]
+
+[slide: v-454]
+[pause: 0.6]
+C: One field on the stats response.
 [reveal: v-455]
 [pause: 0.45]
-C: One answer, a thousand three-oh-twos, and the code stays in process memory.
-[pause: 1.1]
+C: As-of: the minute the counts are complete to. A count that's minutes late must say so, or the owner reads a lag as a loss. That's L-three, every click counted, made visible.
+[pause: 0.8]
 
 [slide: v-456]
 [pause: 1.0]
-C: Single flight in Go. Check local memory. On a miss, group dot do with the code as the key: the first caller runs the function, shared cache then store, and fills local memory for sixty seconds. Every concurrent caller with the same code waits and receives the same result.
+C: Topic clicks, 32 partitions, keyed by code, 7 days' retention. Today: acks=1, a 1 s linger, pre-aggregated per code and country each second. Billed: acks=all, an idempotent producer, a disk buffer and an event ID per click.
 [reveal: v-457]
 [pause: 0.45]
-C: The load on the store is servers times hot codes, however many clicks arrive.
+C: Why: A replayable, ordered log per partition.
+[reveal: v-458]
+[pause: 0.45]
+C: Rejected: RabbitMQ. A queue.
+[reveal: v-459]
+[pause: 0.45]
+C: Kinesis or Pub/Sub. Honest equals if we are on that cloud.
 [pause: 1.0]
 
-[slide: v-458]
-[pause: 0.6]
-I: Now the in-process lifetime means a takedown takes up to a minute longer. And a whole region's servers restart together.
-[pause: 2.0]
-
-[slide: v-459]
-[pause: 0.6]
-C: The lifetime is a line in the takedown budget, and the invalidation topic drops entries early anyway. That's challenge five.
-[reveal: v-460]
-[pause: 0.45]
-C: Restarts roll, one zone at a time, never a whole region at once, and a starting pod warms its cache from the last hour's top codes before it passes its readiness check.
+[slide: v-460]
+[pause: 1.0]
+C: Keyed by code; 1-minute tumbling windows; 30 s allowed lateness. Billed: de-duplicate by event ID in keyed state kept 24 h. ClickHouse table ORDER BY (code, day, country); rows with the same key are summed in the background.
 [reveal: v-461]
 [pause: 0.45]
-C: The honest limit: for a link that is viral across the world, the real answer is the edge, close to every user. Which raises the next question.
-[pause: 0.8]
-
-[slide: v-462]
-[pause: 0.7]
-V: If asked, I'd say: a viral link is a hot key, not a load problem. I answer it from memory on every redirect server and coalesce misses, so each server sends one query, whatever the click rate. The cost is a short staleness window, which I count in the takedown budget.
+C: Why: Event-time windows with a bound on lateness.
+[reveal: v-462]
+[pause: 0.45]
+C: Rejected: Spark Structured Streaming. An honest equal.
+[reveal: v-463]
+[pause: 0.45]
+C: Cassandra counters. Not idempotent.
 [pause: 1.0]
-N: That fix creates the next question: should the answer live even closer to the user?
-[pause: 1.6]
-
-[pause: 1.4]
-
-## 7.4 Challenge 4: 301 or 302?
-
-[slide: v-463]
-[pause: 1.2]
-N: Challenge four. Permanent or temporary redirect: what does each one cost the product, not just the servers?
-[pause: 1.8]
 
 [slide: v-464]
 [pause: 0.6]
-I: Should the redirect be a three-oh-one or a three-oh-two?
-[pause: 2.0]
+I: Product now bills per click. A lost click is lost money; a double-counted one is a refund.
+[pause: 1.5]
 
 [slide: v-465]
-[pause: 1.3]
-C: The browser, the edge and the redirect service.
+[pause: 0.6]
+C: Then the loss is no longer a stated choice. Three changes, and the redirect still never waits.
 [reveal: v-466]
 [pause: 0.45]
-C: The naive answer: three-oh-one, it's permanent and it saves servers. It does save servers.
+C: An I-D at the source: the redirect mints an event I-D for every billed click, and sends raw events, not sums.
 [reveal: v-467]
 [pause: 0.45]
-C: Look at the red browser. A three-oh-one tells it to remember the answer, and it does, indefinitely. It never asks us again.
-[pause: 1.1]
-
-[slide: v-468]
-[pause: 1.0]
-C: The trace.
-[reveal: v-469]
+C: Durable, then at least once: a disk buffer, acknowledgements from all replicas and an idempotent producer. The buffer is trimmed only after the acknowledgement.
+[reveal: v-468]
 [pause: 0.45]
-C: Monday a user clicks; we answer three-oh-one; the browser caches it.
+C: And de-duplicate, then bill: the counting job drops repeats by event I-D, keeping a day of state, and filters bots before anything is billed. The honest limit is a server's disk lost with an unflushed second, bounded and written into the billing terms.
+[pause: 0.8]
+
+[slide: v-469]
+[pause: 0.7]
+V: If asked, I'd say: the click is recorded after the answer, never before it.
 [reveal: v-470]
 [pause: 0.45]
-C: Tuesday the same user clicks again: the browser answers, we never see it, it's not counted.
+V: Events go to a local buffer and a log keyed by code, and a stream job counts per minute. The stats say how fresh they are.
 [reveal: v-471]
 [pause: 0.45]
-C: At three, the link is blocked for phishing.
-[reveal: v-472]
-[pause: 0.45]
-C: At three-twenty, that user's browser still goes straight to the phishing page.
-[reveal: v-473]
-[pause: 0.45]
-C: Two losses: the owner loses the count, and we lose the ability to protect the user.
+V: Today that's lossy by choice, and we measure the loss. If clicks are billed, I add event I-Ds, a durable buffer and de-duplication, and the redirect still doesn't wait.
 [pause: 1.0]
+N: Three challenges have added copies: in memory, at the edge, in a log. The next one asks for all of them back.
+[pause: 1.6]
+
+[pause: 1.4]
+
+## 4.4 Challenge 4: Dead everywhere in five minutes
+
+[slide: v-472]
+[pause: 1.2]
+N: Challenge four is correctness through every cache. Each earlier fix added a copy; now every copy is a liability.
+[pause: 1.8]
+
+[slide: v-473]
+[pause: 0.6]
+I: Legal reports a phishing link at 15:00. It must stop working everywhere by 15:05. Show me.
+[pause: 2.0]
 
 [slide: v-474]
 [pause: 1.3]
-C: The fix.
+C: The trace, on version three, with only version one's takedown.
 [reveal: v-475]
 [pause: 0.45]
-C: Three-oh-two by default, with browser caching off, and the edge allowed to keep it for sixty seconds, tagged with a surrogate key, purgeable.
+C: At three o'clock, the status becomes blocked.
 [reveal: v-476]
 [pause: 0.45]
-C: Three-oh-one only as an owner's opt-in, for links that are permanent and that they accept will not be counted.
+C: The shared cache still holds the link, for up to an hour. Version one deleted it; but a redirect that read the store a moment before the block can write it back.
 [reveal: v-477]
 [pause: 0.45]
-C: The property: counting and takedowns stay at layers we can reach. And the edge gives us most of the saving a three-oh-one would, at a bounded cost in freshness.
+C: Forty servers hold it in memory, up to sixty seconds each.
 [reveal: v-478]
 [pause: 0.45]
-C: Rejected: a C-D-N without a purge A-P-I. Then the sixty-second edge copy could not be taken back early.
-[pause: 1.1]
-
-[slide: v-479]
-[pause: 1.0]
-C: The layers.
+C: Thirty edge cities hold it, up to sixty seconds each.
+[reveal: v-479]
+[pause: 0.45]
+C: And one browser got a three-oh-one last week.
 [reveal: v-480]
 [pause: 0.45]
-C: The browser with a three-oh-one: zero milliseconds, never sees the click again, cannot be taken back.
+C: At twenty past three, a victim clicks.
 [reveal: v-481]
 [pause: 0.45]
-C: The edge with a three-oh-two cached for sixty seconds: a few milliseconds near the user, clicks from edge logs, minutes late, purgeable.
-[reveal: v-482]
-[pause: 0.45]
-C: Our servers and caches: a millisecond, every click, recallable.
+C: And lands on the phishing page, from a copy we forgot. The question is about the copies, not the row.
+[pause: 1.1]
+
+[slide: v-482]
+[pause: 1.3]
+C: Version three, with the problem marked.
 [reveal: v-483]
 [pause: 0.45]
-C: The store: the truth, for misses only.
-[pause: 1.0]
+C: The edge, the redirect servers' memories and the shared cache all answer without asking the store. A takedown that only writes the store breaks S-three, dead in 5 min.
+[pause: 1.1]
 
 [slide: v-484]
 [pause: 0.6]
-I: Finance says the edge bill for ten billion requests is too high. Or the counts from edge logs arrive twenty minutes late.
-[pause: 2.0]
-
-[slide: v-485]
-[pause: 0.6]
-C: The edge bill: compare the per-request cost with the servers and cross-region traffic it saves, and turn edge caching on per link, by click rate. Only hot links need it, and they are two percent of links.
+C: The mechanism.
+[reveal: v-485]
+[pause: 0.45]
+C: It protects S-three, dead in 5 min.
 [reveal: v-486]
 [pause: 0.45]
-C: Late counts are the stated lag, shown as as-of. When clicks are billed, the count must come from our servers, or a signed function running at the edge, not from logs. That is challenge six.
+C: A takedown writes blocked and its audit row in one transaction, then publishes an invalidation on the event log. Every redirect server drops the code from memory; one consumer per region deletes the shared key; and the create service purges the edge by its surrogate key. And every layer's lifetime is chosen so that, even if the event is lost, the sum fits inside five minutes.
+[reveal: v-487]
+[pause: 0.45]
+C: It rules out a forgotten copy, a lost message, and a cache refilled by a read that raced the block.
+[reveal: v-488]
+[pause: 0.45]
+C: It costs an event path and a purge to run, hit rate lost to short lifetimes, and it still can't reach a three-oh-one.
 [pause: 0.8]
 
-[slide: v-487]
-[pause: 0.7]
-V: If asked, I'd say: three-oh-one against three-oh-two is a product decision, not an optimisation. A three-oh-one is answered by the browser forever, so we lose the click and the ability to take a link down. I default to three-oh-two, let the edge cache it for a minute, and offer three-oh-one only to owners who want a permanent, uncounted link.
-[pause: 1.0]
-N: That fix creates the next question: we now hold copies at four layers. Can we withdraw all of them in five minutes?
-[pause: 1.6]
-
-[pause: 1.4]
-
-## 7.5 Challenge 5: Dead everywhere in five minutes
-
-[slide: v-488]
-[pause: 1.2]
-N: Challenge five. A phishing link is reported: how do we prove it stops working at every layer within five minutes, even when a message is lost?
-[pause: 1.8]
-
 [slide: v-489]
-[pause: 0.6]
-I: Legal reports a phishing link. It must stop working everywhere within five minutes. Show me.
-[pause: 2.0]
-
-[slide: v-490]
 [pause: 1.3]
-C: The naive answer: delete the row.
+C: The takedown, numbered, on the same picture.
+[reveal: v-490]
+[pause: 0.45]
+C: One: trust and safety posts the takedown.
 [reveal: v-491]
 [pause: 0.45]
-C: Look at the red boxes. The edge, every redirect server's memory, the Redis cache. None of them reads the row on a hit. Deleting the row changes the truth and nothing that answers.
-[pause: 1.1]
-
-[slide: v-492]
-[pause: 1.0]
-C: The trace.
+C: Two: the create service writes blocked, and the takedown row.
+[reveal: v-492]
+[pause: 0.45]
+C: Three: it publishes an invalidation on the event log.
 [reveal: v-493]
 [pause: 0.45]
-C: At three o'clock the status is set.
+C: Four: every redirect server reads it.
 [reveal: v-494]
 [pause: 0.45]
-C: Still answering: the shared cache with an hour's lifetime, forty servers' memory with sixty seconds, the edge in thirty cities with sixty seconds.
+C: Five: they drop the code, and one per region deletes the shared key.
 [reveal: v-495]
 [pause: 0.45]
-C: And browsers that got a three-oh-one last week, forever.
-[reveal: v-496]
-[pause: 0.45]
-C: At three-twenty a victim still lands on the page, served from the shared cache.
+C: Six: the create service purges the edge. No new box: version three already had every piece.
+[pause: 1.1]
+
+[slide: v-496]
+[pause: 1.3]
+C: The fix, in the redirect service.
 [reveal: v-497]
 [pause: 0.45]
-C: So the real question is not how to delete. It is: what is the longest any copy can live after we decide?
-[pause: 1.0]
+C: The invalidation listener.
+[pause: 1.1]
 
 [slide: v-498]
-[pause: 1.3]
-C: The fix, built up on the takedown path.
+[pause: 0.6]
+C: One level down: every server reads invalidations in its own consumer group, from the latest offset, and on start it rewinds five minutes, so a server that was restarting replays what it missed. It drops the code at once. One consumer per region deletes the shared key, and the shared key's write is conditional on the status, so a racing read can't put a blocked link back.
 [reveal: v-499]
 [pause: 0.45]
-C: The takedown writes blocked to the store. It deletes the Redis key directly and retries until it's confirmed: that cache has a long lifetime, so it must never depend on a lost message. It publishes an invalidation on the Kafka topic: every redirect server drops the code, and the edge is purged by surrogate key. The next request reads blocked and answers four-ten with a warning page.
+C: It covers a restart and a slow consumer. It doesn't cover an event that's lost outright; then the lifetimes end every copy.
 [reveal: v-500]
 [pause: 0.45]
-C: Rejected: Redis Pub-Sub for the invalidation. It is at most once: a server disconnected for a second never learns.
-C: The property is S-two, and it holds by arithmetic. Here is the arithmetic.
-[pause: 1.1]
+C: Rejected, in one line: Redis Pub/Sub for the invalidation. It's at most once: a server disconnected for a second never learns.
+[pause: 0.8]
 
 [slide: v-501]
 [pause: 1.3]
-C: The worst case, if the invalidation event is lost. Status and the Redis delete: a couple of seconds. The in-process lifetime: sixty. The edge lifetime: sixty. The purge call: a few. About two minutes, against five. The spare covers a slow purge and a retry. Every lifetime in this system was chosen with this bar in view.
-[pause: 1.1]
-
-[slide: v-502]
-[pause: 1.3]
-C: The sequence once more, with the point that matters.
+C: The takedown as a sequence.
+[reveal: v-502]
+[pause: 0.45]
+C: Trust and safety posts it.
 [reveal: v-503]
 [pause: 0.45]
-C: The status, then the shared cache deleted directly, not by the event.
+C: Blocked, and the takedown row, in one transaction.
 [reveal: v-504]
 [pause: 0.45]
-C: Only the short-lived layers depend on the event.
+C: An invalidation on the event log.
 [reveal: v-505]
 [pause: 0.45]
-C: If it is lost, their lifetimes end the copies.
+C: Every server drops it; one per region deletes the shared key.
 [reveal: v-506]
 [pause: 0.45]
-C: And four-ten Gone tells crawlers to stop asking.
-[pause: 1.1]
-
-[slide: v-507]
-[pause: 0.6]
-C: Three cheaper defences.
+C: The edge is purged by surrogate key, with retries.
+[reveal: v-507]
+[pause: 0.45]
+C: The call returns two-oh-two, with a deadline: fifteen oh five.
 [reveal: v-508]
 [pause: 0.45]
-C: On create, check the U-R-L against the classifier: if it's known-bad, no code is issued.
-[reveal: v-509]
-[pause: 0.45]
-C: When the classifier's list updates, rescan recently created live links and block any matches through the same path.
-[reveal: v-510]
-[pause: 0.45]
-C: And every takedown is audited: who, why, when, and when each layer started answering four-ten.
-[pause: 0.8]
+C: The next click reads blocked, and gets four-ten.
+[pause: 1.1]
 
-[slide: v-511]
-[pause: 0.6]
-I: The invalidation event is lost. Or the link was created as a three-oh-one.
-[pause: 2.0]
+[slide: v-509]
+[pause: 1.3]
+C: The worst case, if the invalidation is lost entirely. Two seconds to commit and publish. Up to sixty seconds for an in-process copy to expire, and up to sixty for an edge copy. Ten more for purge retries. About two minutes, against five. The lifetimes aren't the mechanism; they're the backstop, and that's why each one is what it is.
+[pause: 1.1]
+
+[slide: v-510]
+[pause: 1.3]
+C: What this needs in the data model.
+[reveal: v-511]
+[pause: 0.45]
+C: A takedown table: the code, the reason, who did it and when. Written in the same transaction as the status, so an appeal and an audit always find it.
+[pause: 1.1]
 
 [slide: v-512]
 [pause: 0.6]
-C: A lost event: the lifetimes are the backstop, by design, so the worst case is about two minutes, and Kafka's replay makes a lost event rarer still. An hourly test takedown measures the real time at every layer, which is challenge eight.
+C: The contract changes too.
 [reveal: v-513]
 [pause: 0.45]
-C: A three-oh-one is the honest limit. It cannot be recalled from a browser, ever. That's why it's opt-in, and why the safety check runs before a three-oh-one link is issued.
+C: Two-oh-two, Accepted, instead of two hundred: the store is updated, but the copies take time to die, and the call shouldn't pretend otherwise.
+[reveal: v-514]
+[pause: 0.45]
+C: With a deadline: the time by which no layer will answer. That's S-three, dead in 5 min, written on the wire, and something legal can quote.
 [pause: 0.8]
 
-[slide: v-514]
-[pause: 0.7]
-V: If asked, I'd say: every copy of the answer is a liability. A takedown writes the status, deletes the shared-cache key directly, sends an invalidation and purges the edge. The lifetime at every layer is chosen so that even with a lost message, the worst case is inside five minutes. A three-oh-one can't be recalled, which is one more reason it isn't the default.
-[pause: 1.0]
-N: The redirect is fast and withdrawable. Next: how do we count it without slowing it down?
-[pause: 1.6]
-
-[pause: 1.4]
-
-## 7.6 Challenge 6: Counting without slowing the redirect
-
 [slide: v-515]
-[pause: 1.2]
-N: Challenge six. Owners want clicks by day and country: where does the count happen, and what changes when every click is money?
-[pause: 1.8]
-
-[slide: v-516]
-[pause: 0.6]
-I: How do you count clicks per link, per country, without touching the redirect latency?
-[pause: 2.0]
-
-[slide: v-517]
-[pause: 1.3]
-C: Version two's redirect path.
+[pause: 1.0]
+C: Each redirect server reads with its own consumer group from the latest offset, rewinding 5 min on start. Responses carry Surrogate-Key: c/{code}; the create service purges by it, with retries.
+[reveal: v-516]
+[pause: 0.45]
+C: Why: We already run Kafka.
+[reveal: v-517]
+[pause: 0.45]
+C: Rejected: Redis Pub/Sub. At most once.
 [reveal: v-518]
 [pause: 0.45]
-C: The naive answer: increment a clicks column on every redirect.
-[reveal: v-519]
-[pause: 0.45]
-C: Look at the red store. That puts a write inside the redirect, on the row of the hottest link.
-[pause: 1.1]
+C: Polling the store for changes. 40 servers asking every second, and slowest exactly when the store is.
+[pause: 1.0]
+
+[slide: v-519]
+[pause: 0.6]
+I: The invalidation event is lost. And the link was created as a 301 last week.
+[pause: 1.5]
 
 [slide: v-520]
-[pause: 1.0]
-C: The trace.
+[pause: 0.6]
+C: Two pushes.
 [reveal: v-521]
 [pause: 0.45]
-C: Forty thousand updates a second on one row.
+C: A lost event: that's what the lifetimes are for. Sixty seconds in memory, sixty at the edge: two minutes and twelve seconds, worst case, with no event at all.
 [reveal: v-522]
 [pause: 0.45]
-C: The row lock serialises them.
+C: A three-oh-one: it cannot be recalled, and I say so. That's why it's opt-in, and only issued after the URL classifier has passed the link.
 [reveal: v-523]
 [pause: 0.45]
-C: Each redirect waits for its write, and p ninety-nine goes from five milliseconds to nine hundred.
-[reveal: v-524]
-[pause: 0.45]
-C: The cache had solved the read.
+C: And the cheapest takedown is the one you never need: every URL is checked at create, and live links are rescanned whenever the classifier's list changes.
+[pause: 0.8]
+
+[slide: v-524]
+[pause: 0.7]
+V: If asked, I'd say: every copy of the answer is a liability.
 [reveal: v-525]
 [pause: 0.45]
-C: The counter put the hot key straight back on the critical path.
+V: A takedown writes the status, publishes an invalidation, and purges the edge, and the call returns a deadline.
+[reveal: v-526]
+[pause: 0.45]
+V: Each layer's lifetime is chosen so that even with a lost message, the worst case is inside five minutes. A three-oh-one can't be recalled, which is one more reason it isn't the default.
 [pause: 1.0]
-
-[slide: v-526]
-[pause: 1.3]
-C: The fix, green along the bottom.
-[reveal: v-527]
-[pause: 0.45]
-C: After the three-oh-two goes out, the server appends to a local buffer that pre-aggregates. The buffer flushes a batch every second into Kafka, partitioned by code. Flink counts per code per minute, then per day per country, into ClickHouse. If the buffer is full, events are dropped, and the drops are counted.
-C: L-two: nothing after the answer can delay it. L-three, with a measured loss: the drop counter is the loss, and counts say as-of.
-[reveal: v-528]
-[pause: 0.45]
-C: Rejected: Cassandra counters. They remove the row lock, but a retried increment counts twice.
-[pause: 1.1]
-
-[slide: v-529]
-[pause: 1.0]
-C: Precision about what the count promises, today against billed.
-[reveal: v-530]
-[pause: 0.45]
-C: Today: at-most-once from the server, a crash loses the unflushed second. Billed: at-least-once, with a durable buffer on disk, resent until every replica acknowledges.
-[reveal: v-531]
-[pause: 0.45]
-C: Today drops are counted and shown. Billed: an event I-D is created at the redirect and de-duplicated in Flink's keyed state, so the effect is exactly once.
-[reveal: v-532]
-[pause: 0.45]
-C: Bots: counted today, filtered before anything is billed.
-[reveal: v-533]
-[pause: 0.45]
-C: And the lag stays minutes either way. The redirect still never waits.
-[pause: 1.0]
-
-[slide: v-534]
-[pause: 0.6]
-I: Product now bills per click. A lost click is lost money, and a double-counted one is a refund.
-[pause: 2.0]
-
-[slide: v-535]
-[pause: 1.3]
-C: The second fix, as a sequence.
-[reveal: v-536]
-[pause: 0.45]
-C: The three-oh-two is already sent.
-[reveal: v-537]
-[pause: 0.45]
-C: The server appends the event, with an I-D, to a buffer on local disk.
-[reveal: v-538]
-[pause: 0.45]
-C: It flushes a batch every second.
-[reveal: v-539]
-[pause: 0.45]
-C: It trims the buffer only on acknowledgement.
-[reveal: v-540]
-[pause: 0.45]
-C: Delivery to Flink is at least once.
-[reveal: v-541]
-[pause: 0.45]
-C: And Flink de-duplicates by event I-D, filters bots, and counts.
-C: The honest limit: a server's disk lost with an unflushed buffer loses up to a second of that server's clicks. That bound goes into the billing terms.
-[pause: 1.1]
-
-[slide: v-542]
-[pause: 0.7]
-V: If asked, I'd say: the click is recorded after the answer, never before it. Events go to a local buffer and a log, and an aggregator counts per minute. Today that's lossy by choice and we measure the loss. If clicks are billed, I add event I-Ds, a durable buffer and de-duplication, and the redirect still doesn't wait.
-[pause: 1.0]
-N: Every path now depends on the store being somewhere. What if that somewhere is gone?
+N: So far, one region. The next question takes one away.
 [pause: 1.6]
 
 [pause: 1.4]
 
-## 7.7 Challenge 7: A region goes dark
+## 4.5 Challenge 5: A region goes dark
 
-[slide: v-543]
+[slide: v-527]
 [pause: 1.2]
-N: Challenge seven. The region holding the store's primary disappears: what keeps working, and what may stop?
+N: Challenge five is failure recovery. It reaches back to chapter three's choice of how codes are made.
 [pause: 1.8]
+
+[slide: v-528]
+[pause: 0.6]
+I: The Americas region goes down at 03:10, with the primaries of a third of your link-store shards in it. What still works?
+[pause: 2.0]
+
+[slide: v-529]
+[pause: 1.3]
+C: The trace.
+[reveal: v-530]
+[pause: 0.45]
+C: At ten past three, the Americas region is lost.
+[reveal: v-531]
+[pause: 0.45]
+C: An owner in Europe creates a link.
+[reveal: v-532]
+[pause: 0.45]
+C: The random code 4-t-R-8-w-Q-e hashes to shard seven.
+[reveal: v-533]
+[pause: 0.45]
+C: Shard seven's primary is in the Americas, so the insert has to go there.
+[reveal: v-534]
+[pause: 0.45]
+C: It times out. A third of all creates fail, and even yesterday every one paid a ninety-millisecond round trip.
+[reveal: v-535]
+[pause: 0.45]
+C: Meanwhile a browser in Europe clicks a link,
+[reveal: v-536]
+[pause: 0.45]
+C: and gets its three-oh-two from the regional caches and replica. Redirects are fine; creates broke L-one, create never waits.
+[pause: 1.1]
+
+[slide: v-537]
+[pause: 1.3]
+C: Version three, with the problem marked.
+[reveal: v-538]
+[pause: 0.45]
+C: The create service and the store. A random code can land on any shard, so a create depends on whichever region holds that shard's primary.
+[pause: 1.1]
+
+[slide: v-539]
+[pause: 1.0]
+C: Four options.
+[reveal: v-540]
+[pause: 0.45]
+C: A, keep version one: insert at the code's home shard, wherever it is. A cross-region write on every create, and down when that region is.
+[reveal: v-541]
+[pause: 0.45]
+C: B, keep random codes, but spend the first character on the region. It works, and it's the honest equal. It costs a character: six random characters per region, seven percent full by year ten, so retries grow.
+[reveal: v-542]
+[pause: 0.45]
+C: C, one global consensus database. Every create pays a cross-region quorum. Right for money, wrong for a four-hundred-a-second link create.
+[reveal: v-543]
+[pause: 0.45]
+C: D, which I pick: each region hands out numbers from its own slice of a counter, a thousand at a time, and shuffles them with a key. No retries, the whole seven-character space, and a create never leaves its region.
+[pause: 1.0]
 
 [slide: v-544]
 [pause: 0.6]
-I: The region holding your link store's primary goes down. What still works?
-[pause: 2.0]
-
-[slide: v-545]
-[pause: 1.3]
-C: The store, the allocator and the paths that use them.
+C: The mechanism.
+[reveal: v-545]
+[pause: 0.45]
+C: It protects L-one, create never waits, and keeps S-one, one code one url and S-two, not enumerable.
 [reveal: v-546]
 [pause: 0.45]
-C: The naive answer: fail over the database. That's part of it.
+C: The numeric I-D space is split by its top bits, one slice per region. A create server leases a thousand I-Ds from its region's allocator, in one compare-and-set, and hands them out from memory. Each I-D is then shuffled by a keyed permutation, and written in base sixty-two.
 [reveal: v-547]
 [pause: 0.45]
-C: But look at what is red: the PostgreSQL primaries and the etcd quorum both lived in the lost region. Fail-over takes time, and during it, creates fail and every miss goes somewhere.
-[pause: 1.1]
-
-[slide: v-548]
-[pause: 1.0]
-C: The trace.
-[reveal: v-549]
+C: It rules out cross-region creates, retries, and codes anyone can walk.
+[reveal: v-548]
 [pause: 0.45]
-C: At ten past three the primary region is lost.
+C: It costs an allocator per region, a secret key to keep, and the unused I-Ds of a server that dies: a gap, never a collision. There are two hundred and ninety times more codes than links.
+[pause: 0.8]
+
+[slide: v-549]
+[pause: 1.3]
+C: Version four. Nothing moves.
 [reveal: v-550]
 [pause: 0.45]
-C: Redirects elsewhere: ninety-eight percent from caches, two percent miss to a store that is now read-only, which is fine for reads, if the reads are local.
-[reveal: v-551]
-[pause: 0.45]
-C: Creates fail, because the primaries and the allocator's quorum are gone.
-[reveal: v-552]
-[pause: 0.45]
-C: Bulk integrators retry with their idempotency keys.
-[pause: 1.0]
-
-[slide: v-553]
-[pause: 1.3]
-C: The fix. Redirects are regional: each region has PostgreSQL replicas of every slice, its own Redis Cluster, its own etcd. A redirect never crosses a region.
-[reveal: v-554]
-[pause: 0.45]
-C: Creates are regional too: each region is the primary for its own slice of the I-D space, Europe the first third, the Americas the second, Asia the last. A region can create without the others, and the slices replicate asynchronously.
-[reveal: v-555]
-[pause: 0.45]
-C: L-two depends only on regional state. S-one holds because the slices are disjoint: no two regions can ever produce the same I-D.
-[reveal: v-556]
-[pause: 0.45]
-C: Rejected: one global consensus database, Spanner or Cockroach. Every create would pay a cross-region quorum. Right for money, wrong for four hundred link creates a second.
+C: New: a range allocator, etcd, three nodes per region. The create service asks it once per thousand links: at the peak, once every two and a half seconds.
 [pause: 1.1]
 
-[slide: v-557]
+[slide: v-551]
 [pause: 1.3]
-C: On the baseline.
+C: The lease, as a sequence.
+[reveal: v-552]
+[pause: 0.45]
+C: Server A asks: if the counter's revision is still seventeen, set next to forty-one thousand.
+[reveal: v-553]
+[pause: 0.45]
+C: The leader appends it to its log.
+[reveal: v-554]
+[pause: 0.45]
+C: A majority acknowledges.
+[reveal: v-555]
+[pause: 0.45]
+C: Committed: A owns forty thousand to forty thousand nine hundred and ninety-nine.
+[reveal: v-556]
+[pause: 0.45]
+C: Server B asked with the same revision a moment later.
+[reveal: v-557]
+[pause: 0.45]
+C: It fails, because the revision is now eighteen. B reads again and takes the next block. No lock, no clock: the revision decides.
 [reveal: v-558]
 [pause: 0.45]
-C: The replica beside the link store, receiving asynchronous replication, and the shared cache reading from the local copy. Fail-over of a shard's primary is now only for writes to links created in the lost region, and those are rare: links are written once.
+C: Each server hands its I-Ds out from memory, and leases the next block when half is used, so it always has runway.
 [pause: 1.1]
 
 [slide: v-559]
-[pause: 0.6]
-I: A link created in Asia is clicked in Europe two hundred milliseconds later, before replication.
-[pause: 2.0]
-
-[slide: v-560]
-[pause: 1.3]
-C: The second fix, as a sequence.
+[pause: 1.0]
+C: Key /alloc/{region}/next. A lease is one transaction: if ModRevision(next) == r, put next + 1000. Committed on a majority; no lock, no clock.
+[reveal: v-560]
+[pause: 0.45]
+C: Why: Linearizable compare-and-set by revision.
 [reveal: v-561]
 [pause: 0.45]
-C: A code created in Asia two hundred milliseconds ago.
+C: Rejected: Redis INCRBY. Asynchronous replication.
 [reveal: v-562]
 [pause: 0.45]
-C: It is clicked in Europe.
+C: A PostgreSQL sequence (INCREMENT 1000). Defensible.
 [reveal: v-563]
 [pause: 0.45]
-C: Local miss. The server inverts the permutation, gets the I-D back, and its slice says which region created it: Asia.
-[reveal: v-564]
-[pause: 0.45]
-C: One cross-region lookup.
+C: ZooKeeper. The same guarantee.
+[pause: 1.0]
+
+[slide: v-564]
+[pause: 1.3]
+C: But a counter, in base sixty-two, is still a counter: forty thousand seventeen and forty thousand eighteen would be neighbours, and anyone could walk them. So the I-D goes through a keyed permutation first.
 [reveal: v-565]
 [pause: 0.45]
-C: Cache the answer here.
+C: A four-round Feistel network over forty-two bits, with a secret round key; if a result lands above sixty-two to the seventh, it's run again until it doesn't, which is called cycle walking. Then base sixty-two.
 [reveal: v-566]
 [pause: 0.45]
-C: And three-oh-two. One round trip slower, no error.
-C: The honest limit: a region lost with unreplicated creates loses those links' last seconds. A creator who retries with the same idempotency key gets the same code back once the region returns.
+C: I-D forty thousand seventeen becomes a-Z-3-k-Q-9-x.
+[reveal: v-567]
+[pause: 0.45]
+C: The very next I-D becomes something unrelated.
+[reveal: v-568]
+[pause: 0.45]
+C: And the next.
+[reveal: v-569]
+[pause: 0.45]
+C: It's a bijection: two different I-Ds can never give the same code, so S-one, one code one url still comes from the counter, and S-two, not enumerable from the key.
 [pause: 1.1]
 
-[slide: v-567]
-[pause: 0.7]
-V: If asked, I'd say: redirects never leave their region. Replicas and caches answer them even with the primary gone. Creates are regional, because each region owns a slice of the I-D space. The one gap is a brand-new link clicked elsewhere before it replicates, and that costs one cross-region lookup, not an error.
+[slide: v-570]
 [pause: 1.0]
-N: Last challenge. All of this can fail silently. How would we know?
+C: As pseudocode, the key lines marked.
+C: Line four: split forty-two bits into two halves of twenty-one. Line six: each round swaps the halves and mixes one with a keyed function of the other. That step can be undone with the key, which is why it never maps two inputs to one output. Line eight: forty-two bits is a little more than sixty-two to the seventh, so a result above it goes round again, and lands inside within a couple of tries.
+C: Rotating the key affects only new codes: old codes are stored, never recomputed.
+[pause: 1.0]
+
+[slide: v-571]
+[pause: 1.3]
+C: The fix lives inside the create service, so one level down, first: its components, whole.
+[reveal: v-572]
+[pause: 0.45]
+C: The API handler, with the idempotency key and the four-oh-nine, and a rate limiter per key.
+[reveal: v-573]
+[pause: 0.45]
+C: A code generator and a range holder, which leases from the allocator.
+[reveal: v-574]
+[pause: 0.45]
+C: A store writer: insert if absent.
+[reveal: v-575]
+[pause: 0.45]
+C: And the takedown handler from challenge four: status, event, purge.
+[pause: 1.1]
+
+[slide: v-576]
+[pause: 1.3]
+C: The fix, in the create service.
+[reveal: v-577]
+[pause: 0.45]
+C: The code generator.
+[reveal: v-578]
+[pause: 0.45]
+C: And the range holder.
+[pause: 1.1]
+
+[slide: v-579]
+[pause: 0.6]
+C: One level down: the range holder keeps between five hundred and fifteen hundred I-Ds of runway, and leases the next thousand at half-used. The generator shuffles each I-D and encodes it. Aliases still go through the primary key, with a four-oh-nine, and each alias has a home region fixed by a hash of the alias.
+[reveal: v-580]
+[pause: 0.45]
+C: It covers a region creating on its own, with no retries. It doesn't cover an allocator that's down for longer than the runway: about two seconds at a region's peak, minutes on average. Then creates in that region pause, and redirects don't notice, which is the right way round.
+[reveal: v-581]
+[pause: 0.45]
+C: Rejected, in one line: one global consensus database. Every create would pay a cross-region quorum.
+[pause: 0.8]
+
+[slide: v-582]
+[pause: 1.3]
+C: What this needs in the data model.
+[reveal: v-583]
+[pause: 0.45]
+C: A range lease, in etcd, per region: the region's key, and the next free I-D. One row, touched once every few seconds.
+[pause: 1.1]
+
+[slide: v-584]
+[pause: 0.6]
+I: A link created in Asia is clicked in Europe 200 milliseconds later, before it has replicated.
+[pause: 1.5]
+
+[slide: v-585]
+[pause: 1.3]
+C: The case.
+[reveal: v-586]
+[pause: 0.45]
+C: Nine-H-c-2-L-x-P was created in Asia two hundred milliseconds ago. Europe's replica doesn't have it yet.
+[reveal: v-587]
+[pause: 0.45]
+C: A browser in Europe clicks it.
+[reveal: v-588]
+[pause: 0.45]
+C: A local miss. But the code isn't random any more: un-shuffled with the key, its top bits say Asia.
+[reveal: v-589]
+[pause: 0.45]
+C: So the redirect asks Asia once.
+[reveal: v-590]
+[pause: 0.45]
+C: The URL, active: cache it here.
+[reveal: v-591]
+[pause: 0.45]
+C: A three-oh-two, one round trip slower, and no false four-oh-four. Only a not-found for a code whose region bits point elsewhere pays that trip.
+[pause: 1.1]
+
+[slide: v-592]
+[pause: 0.7]
+V: If asked, I'd say: redirects never leave their region. Caches and replicas answer them, even with a primary gone.
+[reveal: v-593]
+[pause: 0.45]
+V: Creates are regional because each region owns a slice of the I-D space, leased a thousand at a time, so a create never waits on another region.
+[reveal: v-594]
+[pause: 0.45]
+V: And a keyed shuffle keeps those counter values unique and impossible to walk. The one gap is a brand-new link clicked elsewhere before it replicates, and that costs one lookup, not an error.
+[pause: 1.0]
+N: Every box now has a fix. The last question is how you'd know one of them stopped working.
 [pause: 1.6]
 
 [pause: 1.4]
 
-## 7.8 Challenge 8: How would you know it is broken?
-
-[slide: v-568]
-[pause: 1.2]
-N: Challenge eight. The dashboards are green: how do we know the redirect a user gets is actually working, in every region?
-[pause: 1.8]
-
-[slide: v-569]
-[pause: 0.6]
-I: Your dashboards are green. How do you know redirects are actually working?
-[pause: 2.0]
-
-[slide: v-570]
-[pause: 1.3]
-C: The redirect path.
-[reveal: v-571]
-[pause: 0.45]
-C: The naive answer: error rate and C-P-U. Those watch boxes.
-[reveal: v-572]
-[pause: 0.45]
-C: The red one here is the shared cache, and nothing about it will show as an error.
-[pause: 1.1]
-
-[slide: v-573]
-[pause: 1.0]
-C: The trace.
-[reveal: v-574]
-[pause: 0.45]
-C: Just before two in the morning, a config change sets the shared cache's lifetime to zero.
-[reveal: v-575]
-[pause: 0.45]
-C: No errors. Median unchanged. p ninety-nine creeps from six milliseconds to eighteen, still under target.
-[reveal: v-576]
-[pause: 0.45]
-C: Store reads go from forty a second to four thousand. Nobody is watching.
-[reveal: v-577]
-[pause: 0.45]
-C: At nine, when the peak arrives, the store saturates and the first page fires. Seven hours late.
-[pause: 1.0]
-
-[slide: v-578]
-[pause: 1.3]
-C: The fix.
-[reveal: v-579]
-[pause: 0.45]
-C: Synthetic probes in every region create a link and follow it through the edge, every minute: redirect latency, success, and the time from create to first redirect. And every hour, a test link is blocked and timed until every layer answers four-ten. Prometheus records it, and alerts page on these, not on boxes.
-[reveal: v-580]
-[pause: 0.45]
-C: That's our service level indicator: what the user gets, end to end, per region. Takedown time measured, not hoped for.
-[reveal: v-581]
-[pause: 0.45]
-C: Rejected: an outside uptime checker alone. One vantage point that sees only the edge: never create-to-redirect, never a takedown.
-[pause: 1.1]
-
-[slide: v-582]
-[pause: 1.0]
-C: Symptom pairs: two metrics, one cause.
-[reveal: v-583]
-[pause: 0.45]
-C: Hit rate down with store reads up and traffic flat: a cold or misconfigured cache, not more users. That's this trace, caught at two, not nine.
-[reveal: v-584]
-[pause: 0.45]
-C: Four-oh-fours up while creates are flat: someone is scanning codes.
-[reveal: v-585]
-[pause: 0.45]
-C: p ninety-nine up while hit rate is flat: something synchronous crept onto the redirect path.
-[reveal: v-586]
-[pause: 0.45]
-C: Click drops up with buffers full: Kafka or Flink is slow, not the redirect.
-[reveal: v-587]
-[pause: 0.45]
-C: Takedown time up with consumer lag on the invalidation topic: the channel is behind, and the lifetimes are carrying us.
-[pause: 1.0]
-
-[slide: v-588]
-[pause: 1.3]
-C: The probe as a sequence.
-[reveal: v-589]
-[pause: 0.45]
-C: Create a test link.
-[reveal: v-590]
-[pause: 0.45]
-C: Two-oh-one.
-[reveal: v-591]
-[pause: 0.45]
-C: Follow it through the edge.
-[reveal: v-592]
-[pause: 0.45]
-C: Three-oh-two in six milliseconds, create to first redirect in under half a second.
-[reveal: v-593]
-[pause: 0.45]
-C: Hourly, block a test link.
-[reveal: v-594]
-[pause: 0.45]
-C: And poll every layer until four-ten. Today, seventy-four seconds, against five minutes.
-[pause: 1.1]
+## 4.6 Challenge 6: How would you know it's broken?
 
 [slide: v-595]
-[pause: 0.6]
-I: The probes pass, but one country's D-N-S sends users to the wrong region.
-[pause: 2.0]
+[pause: 1.2]
+N: Challenge six is always the same question. The answer is never CPU.
+[pause: 1.8]
 
 [slide: v-596]
 [pause: 0.6]
-C: The probes prove the path works. They don't prove users reach the right path.
-[reveal: v-597]
-[pause: 0.45]
-C: So add real-user monitoring from edge logs, per country: latency and which region answered.
+I: Your dashboards are green. How do you know redirects are actually working, and that a takedown actually lands?
+[pause: 2.0]
+
+[slide: v-597]
+[pause: 1.3]
+C: The trace.
 [reveal: v-598]
 [pause: 0.45]
-C: When probes are healthy and one country is slow, that divergence is the alert, and it says routing, not our servers.
+C: At ten to two, a configuration change has a typo: the shared cache's lifetime for links becomes zero.
+[reveal: v-599]
+[pause: 0.45]
+C: Every lookup misses from then on.
+[reveal: v-600]
+[pause: 0.45]
+C: At two, store reads go from forty a second to four thousand.
+[reveal: v-601]
+[pause: 0.45]
+C: The median is fine. The tail goes from six milliseconds to eighteen. No errors.
+[reveal: v-602]
+[pause: 0.45]
+C: CPU and error rate stay green all night.
+[reveal: v-603]
+[pause: 0.45]
+C: At nine, the daily peak arrives, the store saturates, and that's the first page. Seven hours of a broken cache, and the first signal was the outage.
+[pause: 1.1]
+
+[slide: v-604]
+[pause: 1.3]
+C: Version four, with the problem marked.
+[reveal: v-605]
+[pause: 0.45]
+C: The redirect service and the shared cache were both healthy by every box-level metric. What broke was the path between them, and nothing measured the path.
+[pause: 1.1]
+
+[slide: v-606]
+[pause: 0.6]
+C: The mechanism.
+[reveal: v-607]
+[pause: 0.45]
+C: It protects L-two, redirect in 20ms and S-three, dead in 5 min, by measuring them.
+[reveal: v-608]
+[pause: 0.45]
+C: A prober in every region does what users do: it creates a link, follows it through the edge, and once an hour blocks a test link and asks every layer until each one says four-ten. Those times are the service level indicators. And alerts fire on pairs of metrics that name a cause, not on one number.
+[reveal: v-609]
+[pause: 0.45]
+C: It rules out green dashboards over a broken path, and a takedown nobody has ever timed.
+[reveal: v-610]
+[pause: 0.45]
+C: It costs a prober to run, and test links kept out of the counts.
 [pause: 0.8]
 
-[slide: v-599]
+[slide: v-611]
+[pause: 1.3]
+C: Version five, the final design. Nothing moves.
+[reveal: v-612]
+[pause: 0.45]
+C: New: the prober, in every region. It creates and blocks test links through the create service, and follows them through the edge, like a user.
+[pause: 1.1]
+
+[slide: v-613]
+[pause: 1.3]
+C: The prober, as a sequence.
+[reveal: v-614]
+[pause: 0.45]
+C: Every minute, it creates a test link.
+[reveal: v-615]
+[pause: 0.45]
+C: Two-oh-one.
+[reveal: v-616]
+[pause: 0.45]
+C: It follows the link, through the edge.
+[reveal: v-617]
+[pause: 0.45]
+C: Three-oh-two in six milliseconds, and the create-to-first-redirect time: four tenths of a second.
+[reveal: v-618]
+[pause: 0.45]
+C: Every hour, it blocks a test link,
+[reveal: v-619]
+[pause: 0.45]
+C: and asks every layer until each says four-ten: seventy-four seconds this hour. Takedown latency, measured, against a budget of three hundred.
+[pause: 1.1]
+
+[slide: v-620]
+[pause: 1.0]
+C: And the alerts, as pairs.
+[reveal: v-621]
+[pause: 0.45]
+C: Store reads up, with the cache hit rate down: a cold or broken cache, not more traffic. That's tonight's failure, caught at two, not nine.
+[reveal: v-622]
+[pause: 0.45]
+C: Four-oh-fours up, with creates flat: someone is scanning codes.
+[reveal: v-623]
+[pause: 0.45]
+C: The redirect's tail up, with the hit rate flat: something synchronous has crept onto the path.
+[reveal: v-624]
+[pause: 0.45]
+C: Dropped clicks up, with the emitter's buffer full: the log or the counting job is slow.
+[reveal: v-625]
+[pause: 0.45]
+V: One metric says something changed; a pair says what.
+[pause: 1.0]
+
+[slide: v-626]
+[pause: 0.6]
+I: The probes pass. But one country's DNS sends its users to the wrong region.
+[pause: 1.5]
+
+[slide: v-627]
+[pause: 0.6]
+C: Then probes aren't enough, because they only see the path we gave them.
+[reveal: v-628]
+[pause: 0.45]
+C: Real-user numbers: the edge's logs give the tail and the error rate per country and network, minute by minute.
+[reveal: v-629]
+[pause: 0.45]
+C: An alert when the two diverge: probes green and one country red means routing or DNS, not our servers.
+[reveal: v-630]
+[pause: 0.45]
+C: And pages on how fast the error budget burns, not on fixed thresholds.
+[reveal: v-631]
+[pause: 0.45]
+C: Rejected, in one line: an outside uptime checker alone. One vantage point that sees only the edge, never create-to-redirect, and never a takedown.
+[pause: 0.8]
+
+[slide: v-632]
 [pause: 0.7]
-V: If asked, I'd say: I measure the path, not the boxes. Probes create a link and follow it in every region, and a test takedown every hour is timed until every layer answers four-ten. Then pairs of metrics give me causes: hit rate down with store reads up means a cold cache, not more traffic.
+V: If asked, I'd say: I measure the path, not the boxes: probes that create a link and follow it, in every region.
+[reveal: v-633]
+[pause: 0.45]
+V: A test takedown every hour, timed until every layer answers four-ten.
+[reveal: v-634]
+[pause: 0.45]
+V: Then pairs of metrics give me causes, hit rate down with store reads up means a cold cache, and real-user numbers per country catch what the probes can't see.
+[pause: 1.0]
+N: That completes the design. One more question before the recap: when is all of this too much?
 [pause: 1.6]
 
 [pause: 1.4]
 
-## 8 Build cost
+## 5 When you don't need all this
 
-[slide: v-600]
+[slide: v-635]
 [pause: 1.2]
-C: Build cost. This is the manager layer, marked aux: skip it in a pure Staff round, use it in a manager round.
+C: Before the recap: a much smaller design is correct at a smaller scale, and I should say where the line is.
 [pause: 1.8]
 
-[slide: v-601]
-[pause: 1.0]
-C: Three releases.
-[reveal: v-602]
+[slide: v-636]
+[pause: 1.3]
+C: The alternate path: no edge, no shared cache, no log, no allocator.
+[reveal: v-637]
 [pause: 0.45]
-C: Scope. Version one, one service and one table with random codes and a cache. Version two, split paths, etcd ranges, the permutation and sharded PostgreSQL. Version three, the in-process cache, the click pipeline, the takedown channel, the C-D-N and regions.
-[reveal: v-603]
+C: One link app, marked alternate.
+[reveal: v-638]
 [pause: 0.45]
-C: People: two engineers, then two more, then a team of five or six.
-[reveal: v-604]
-[pause: 0.45]
-C: Time: six weeks, two months, two quarters.
-[reveal: v-605]
-[pause: 0.45]
-C: And on-call grows with it: business hours, a shared rotation, then twenty-four-seven with error budgets.
-[pause: 1.0]
+C: And one PostgreSQL with a replica.
+[pause: 1.1]
 
-[slide: v-606]
+[slide: v-639]
 [pause: 0.6]
-C: If asked to split it across two teams for a quarter.
-[reveal: v-607]
+C: Random seven-character codes and the primary key, exactly as chapter three derived; an in-process cache with single flight; counts by day in the same database.
+[reveal: v-640]
 [pause: 0.45]
-C: Links and redirect, owning create, codes, store, caches and the edge, and the redirect objective.
-[reveal: v-608]
-[pause: 0.45]
-C: And clicks and trust, owning the event pipeline, stats, the takedown service and the classifier.
-[reveal: v-609]
-[pause: 0.45]
-C: The contract between them is two things: the click event schema, and the invalidation topic.
+C: What it gives up, precisely: a viral link above a few thousand clicks a second, creates in more than one region, counts past what a table holds, and a takedown faster than the in-process lifetime.
 [pause: 0.8]
 
-[slide: v-610]
-[pause: 1.0]
-C: Buy, build, or don't.
-[reveal: v-611]
+[slide: v-641]
+[pause: 0.7]
+C: Where is the line? Estimate four: our hot set is a hundred gigabytes. At a hundredth of the scale, a million links a month, it fits in one database's memory.
+[reveal: v-642]
 [pause: 0.45]
-C: PostgreSQL, Redis, Kafka and ClickHouse are bought, managed.
-[reveal: v-612]
+C: Estimate five: a viral link at a few thousand clicks a second is still served from one app's memory, with single flight.
+[reveal: v-643]
 [pause: 0.45]
-C: The edge is bought.
-[reveal: v-613]
-[pause: 0.45]
-C: The classifier is bought or an internal service.
-[reveal: v-614]
-[pause: 0.45]
-C: What we build is small: code generation, the redirect and the takedown path.
-[reveal: v-615]
-[pause: 0.45]
-C: And if shortening is not the business, the right answer may be: don't build it, use an off-the-shelf shortener. Say it.
-[pause: 1.0]
-
-[slide: v-616]
-[pause: 0.6]
-C: Cost, illustrative. A handful of redirect pods, a hundred gigabytes of Redis, eighteen terabytes of PostgreSQL. The edge is billed per request, and at ten billion a month it's the largest line, which is why its default lifetime is a business decision.
-[reveal: v-617]
-[pause: 0.45]
-C: Top risks. The code format is a one-way door: codes are printed on paper and live forever. Takedown time untested until a real incident. And analytics quietly becoming billing without the exactness work.
-[pause: 0.8]
+V: Below about a thousand redirects a second, in one region, I'd ship one app and one database, and say out loud the number where I'd switch.
+[pause: 1.6]
 
 [pause: 1.4]
 
-## 9 Recap
+## 6 Recap
 
-[slide: v-618]
+[slide: v-644]
 [pause: 1.2]
-C: To close: one picture, one sentence per path, the mistakes to avoid, and the thesis.
+C: The recap. The final picture with the mechanisms on it, the inside of the two services, the data model, the stack against its rivals, and the mistakes that cost most.
 [pause: 1.8]
 
-[slide: v-619]
+[slide: v-645]
 [pause: 1.3]
-C: The final picture, drawn once more in the order a request meets it.
-[reveal: v-620]
+C: Version five, the final design: the same picture as version one, with five boxes more. The mechanisms go on it one at a time.
+[reveal: v-646]
 [pause: 0.45]
-C: The redirect across the middle: browser, edge, redirect service with its in-process cache, Redis, PostgreSQL.
-[reveal: v-621]
+C: The create service makes codes from ranges, shuffled with a key.
+[reveal: v-647]
 [pause: 0.45]
-C: And a replica per region.
-[reveal: v-622]
+C: The allocator hands out those ranges.
+[reveal: v-648]
 [pause: 0.45]
-C: Create on top: a safety check, the create service with its permutation, and etcd's leased ranges, inserting under the constraint.
-[reveal: v-623]
+C: The edge keeps hot links for sixty seconds, and can be purged.
+[reveal: v-649]
 [pause: 0.45]
-C: Along the bottom: the click log, the aggregator and the stats.
-[reveal: v-624]
+C: The link store's primary key decides every code.
+[reveal: v-650]
 [pause: 0.45]
-C: The takedown with its invalidation channel.
-[reveal: v-625]
+C: The event log carries clicks and invalidations.
+[reveal: v-651]
 [pause: 0.45]
-C: And probes in every region, following the path a user takes.
+C: Click stats count per minute.
+[reveal: v-652]
+[pause: 0.45]
+C: The prober creates, follows and blocks, from every region.
+[reveal: v-653]
+[pause: 0.45]
+C: The redirect service answers from memory, with single flight.
+[reveal: v-654]
+[pause: 0.45]
+C: And the shared cache sits behind it, cache-aside, least-frequently-used.
 [pause: 1.1]
 
-[slide: v-626]
+[slide: v-655]
+[pause: 1.3]
+C: One level down, inside the redirect service.
+[reveal: v-656]
+[pause: 0.45]
+C: The resolver coalesces misses: single flight.
+[reveal: v-657]
+[pause: 0.45]
+C: The in-process cache keeps sixty seconds, admitting by frequency.
+[reveal: v-658]
+[pause: 0.45]
+C: The cache client gives up after two milliseconds.
+[reveal: v-659]
+[pause: 0.45]
+C: The click emitter writes after the answer.
+[reveal: v-660]
+[pause: 0.45]
+C: And the listener drops a withdrawn code at once.
+[pause: 1.1]
+
+[slide: v-661]
+[pause: 1.3]
+C: And inside the create service.
+[reveal: v-662]
+[pause: 0.45]
+C: The API handler is idempotent.
+[reveal: v-663]
+[pause: 0.45]
+C: The code generator shuffles with a key.
+[reveal: v-664]
+[pause: 0.45]
+C: The range holder leases a thousand at a time.
+[reveal: v-665]
+[pause: 0.45]
+C: The store writer lets the primary key decide.
+[reveal: v-666]
+[pause: 0.45]
+C: And the takedown handler writes the status, publishes the event and purges the edge.
+[pause: 1.1]
+
+[slide: v-667]
+[pause: 1.3]
+C: The whole physical model, once. The link table with its primary key, the idempotency table, the owner's list and the daily counts came from chapter three. The cached copy came with version one. The local entry with challenge one, the permanent flag with challenge two, the click event with challenge three, the takedown with challenge four, and the range lease with challenge five. No column arrived before the problem that needed it.
+[pause: 1.1]
+
+[slide: v-668]
 [pause: 1.0]
-C: Four paths, one sentence each.
-[reveal: v-627]
+C: The stack on one slide, as I would leave it on the whiteboard.
+[reveal: v-669]
 [pause: 0.45]
-C: Create: check the U-R-L, lease, permute, insert under the constraint.
-[reveal: v-628]
+C: Link store: PostgreSQL, sharded by code. Not Cassandra, DynamoDB. PK is the uniqueness authority; no last-writer-wins across regions.
+[reveal: v-670]
 [pause: 0.45]
-C: Redirect: memory, then Redis, then PostgreSQL; answer; then count.
-[reveal: v-629]
+C: Shared cache: Redis Cluster. Not Memcached. A replica per shard: no cold slice.
+[reveal: v-671]
 [pause: 0.45]
-C: Count: buffer, Kafka, Flink, ClickHouse, and say how fresh.
-[reveal: v-630]
+C: Local cache: ristretto + singleflight. Not plain LRU. TinyLFU admission survives scans.
+[reveal: v-672]
 [pause: 0.45]
-C: Withdraw: status, a direct delete, invalidate, purge, and lifetimes that sum to under five minutes.
+C: Services, edge: Go on Kubernetes; a bought CDN. Not Java, serverless, own edge. A 20 ms p99 with predictable pauses.
+[reveal: v-673]
+[pause: 0.45]
+C: Click log: Kafka. Not RabbitMQ. Replay to recount.
+[reveal: v-674]
+[pause: 0.45]
+C: Counting: Flink to ClickHouse. Not Cassandra counters. Idempotent, windowed, columnar.
+[reveal: v-675]
+[pause: 0.45]
+C: Allocator: etcd (Raft). Not ZooKeeper, Redis INCRBY. Linearizable CAS; async replication can reissue a range.
+[reveal: v-676]
+[pause: 0.45]
+N: Naming a product is not the signal. Naming the property that rules out its rival is.
 [pause: 1.0]
 
-[slide: v-631]
+[slide: v-677]
 [pause: 1.0]
-C: Eight fixes, each with its property.
-[reveal: v-632]
+N: The mistakes that cost most in this round.
+[reveal: v-678]
 [pause: 0.45]
-C: Ranges and the constraint, for uniqueness.
-[reveal: v-633]
+N: Hashing the URL and keeping six characters. Instead, the length from arithmetic, and the primary key decides.
+[reveal: v-679]
 [pause: 0.45]
-C: A keyed permutation, against enumeration.
-[reveal: v-634]
+N: Check, then insert. Instead, insert if absent, and a four-oh-nine for an alias.
+[reveal: v-680]
 [pause: 0.45]
-C: In-process caching with single flight, for the viral link.
-[reveal: v-635]
+N: Add a cache, for a viral link. Instead, a copy in every server's memory, and single flight.
+[reveal: v-681]
 [pause: 0.45]
-C: Three-oh-two by default, for counting and takedowns.
-[reveal: v-636]
+N: Three-oh-one by default. Instead, three-oh-two, the edge for sixty seconds with a purge, and three-oh-one on request.
+[reveal: v-682]
 [pause: 0.45]
-C: Status, a direct delete and bounded lifetimes, for the five minutes.
-[reveal: v-637]
+N: A counter update per click. Instead, after the answer, a log, counted per minute.
+[reveal: v-683]
 [pause: 0.45]
-C: Counting after the answer.
-[reveal: v-638]
-[pause: 0.45]
-C: Regional replicas and I-D slices.
-[reveal: v-639]
-[pause: 0.45]
-C: And probes that measure the path.
+N: And a takedown that writes only the row. Instead, status, event and purge, with lifetimes that sum to under five minutes.
 [pause: 1.0]
 
-[slide: v-640]
-[pause: 0.6]
-C: Ten mistakes.
-[reveal: v-641]
+[slide: v-684]
+[pause: 1.0]
+C: The follow-up questions an interviewer asks next, and where I'd start.
+[reveal: v-685]
 [pause: 0.45]
-C: In the design: hash and truncate with no collision story. Six characters without the arithmetic. Check, then insert. A counter update on every click. Codes that are a counter in disguise.
-[reveal: v-642]
+C: Letting owners edit a link's target: that's a takedown plus a create, through every copy, so it inherits challenge four.
+[reveal: v-686]
 [pause: 0.45]
-C: In judgment: add a cache, with no plan for one hot key. Three-oh-one by default. Forgetting that every cached copy must be withdrawable. No number on the takedown time. And naming a product you cannot defend one level down.
-[pause: 0.8]
+C: Private links to documents: a seven-character code is not a secret. Use a long random token, or a login.
+[reveal: v-687]
+[pause: 0.45]
+C: A custom domain per customer: map the host to a tenant at the edge; the code space stays shared.
+[reveal: v-688]
+[pause: 0.45]
+C: Billed clicks: challenge three's push, event I-Ds, a durable buffer and de-duplication.
+[reveal: v-689]
+[pause: 0.45]
+C: Two teams, one quarter, at the manager layer: links and the redirect on one side, clicks and trust on the other. The contract between them is the click event and the invalidation event.
+[reveal: v-690]
+[pause: 0.45]
+C: And build or buy: buy the CDN and the URL classifier. A shortener product is a fine answer if the business isn't the shortener; build the rest when it is.
+[pause: 1.0]
 
-[slide: v-643]
+[slide: v-691]
 [pause: 0.7]
-V: The redirect is the product, so it's one memory read, and nothing waits on anything else. Codes are unique because each server owns a block and the database has the last word, and unguessable because a key shuffles them. Everything else, counting, takedowns, the edge, lives beside the redirect, with a number on how late it may be.
-[pause: 1.2]
-C: Thank you. I'll stop there.
+V: A URL shortener is a read path with a write path attached.
+[reveal: v-692]
+[pause: 0.45]
+V: The redirect is the product, so it's one memory read, and nothing waits on anything else.
+[reveal: v-693]
+[pause: 0.45]
+V: Codes are unique because the store, or a range, decides, and unwalkable because a key shuffles them.
+[reveal: v-694]
+[pause: 0.45]
+V: And everything else, counting, takedowns, the edge, lives beside the redirect, with a number on how late it may be.
+[pause: 1.0]
+C: Thanks for watching. The written design, generated from this same script, is linked below.
 [pause: 1.6]

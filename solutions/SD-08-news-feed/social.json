@@ -1,0 +1,39 @@
+{
+  "_doc": "The animated social card (kit/social_card.py, ref_solution.py social SD-08): one 1080x1350 loop for LinkedIn, X and the README. Every figure comes from sheet.json, stack.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves (the arrow may point the other way).",
+  "thesis": "Push 16-byte post IDs to active followers, pull celebrities on read, and keep deletes on the read path.",
+  "kpis": [
+    ["500 M", "daily active users"],
+    ["90 k/s", "peak feed opens"],
+    ["≤ 200 ms", "p99, first 50 posts"],
+    ["99.95 %", "read availability"],
+    ["110 M", "followers of one celebrity"]
+  ],
+  "api": [
+    ["POST", "/v1/posts", "Idempotency-Key · 201 {post_id} · post + outbox in one transaction"],
+    ["GET", "/v1/feed?limit=50&cursor=", "50 ranked posts · (score, id) cursor · ≤ 200 ms p99"],
+    ["DELETE", "/v1/posts/{id}", "204 · tombstone + cache drop · hidden everywhere ≤ 5 s"]
+  ],
+  "math": [
+    ["18 M reads/s", "90 k opens/s × 200 followees", "pure pull is out: precompute timelines"],
+    ["15 min", "110 M followers ÷ 120 k inserts/s", "pure push stalls: pull celebrities on read"],
+    ["4 TB vs 250 TB", "500 M × 500 × 16 B vs 1 KB", "timelines hold IDs; bodies in a post cache"]
+  ],
+  "data": [
+    ["tl:{user}", "Redis sorted set", "500 post IDs × 16 B, active followers only", true],
+    ["celeb:{author}", "Redis list", "the recent 100 IDs, pulled on read", false],
+    ["posts", "Postgres + Cassandra", "the truth; author index; timelines are derived", false]
+  ],
+  "tradeoffs": [
+    ["Hybrid fan-out, 3 tiers (10 k / 100 k)", "pure push or pure pull", "15-min stall vs 18 M reads/s"],
+    ["IDs in timelines, bodies in Memcached", "full posts in every timeline", "4 TB vs 250 TB"]
+  ],
+  "guardrail": ["Silent-failure SLI", "post-to-visible per tier from canary authors, p95 ≤ 5 s; lever: the 30-day active window"],
+  "paths": {
+    "write": {"label": "Publish: outbox → Kafka → fan-out → timelines",
+              "legs": ["author->post", "post->postsdb", "post->events", "events->fanout", "fanout->timelines"]},
+    "read": {"label": "Open feed: timeline + celebrities → posts → rank",
+             "legs": ["reader->feed", "feed->timelines", "feed->postsdb", "feed->pcache", "feed->ranker"]}
+  },
+  "crux": {"label": "Crux: where push stops and pull starts",
+           "elements": ["fanout", "timelines"], "edges": ["fanout-timelines", "feed-postsdb"], "math": 2}
+}

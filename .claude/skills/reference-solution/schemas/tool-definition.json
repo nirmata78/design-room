@@ -22,7 +22,7 @@
     "type": "function",
     "function": {
       "name": "ref_solution_author_gate",
-      "description": "Phase 1 gate, run when the sources are written: outline, diagrams, deck (1080p layout gate, recap shows every component view the design opened), markdown, sheet (the one-page A4 recap sheet from sheet.json) and meta-check (publish/meta.json limits and pronunciation keys) in about 3 s, with no TTS and no ffmpeg. An authoring run ends when this is ok. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py author <solution>. Returns one JSON object with one entry per stage: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
+      "description": "Phase 1 gate, run when the sources are written: outline, diagrams, deck (1080p layout gate, recap shows every component view the design opened), markdown, sheet (the one-page A4 recap sheet from sheet.json), social-check (the social card's HTML and gate, when social.json exists) and meta-check (publish/meta.json limits and pronunciation keys) in about 3 s, with no TTS and no ffmpeg. An authoring run ends when this is ok. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py author <solution>. Returns one JSON object with one entry per stage: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, an actionable remedy.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -84,13 +84,58 @@
     "type": "function",
     "function": {
       "name": "ref_solution_recap_sheet",
-      "description": "Render the one-page landscape A4 recap sheet (scale, FRs, NFRs, estimates, API, the final C4 container view, how V1 became Vn) from <solution>/sheet.json and the recap view, to <solution>/SD-NN_<Title>_Recap_Sheet.pdf and video/publish/recap-sheet.png. Fails when a field is missing, a section does not fit its box, the page overflows, or text prints too small. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py sheet <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, the errors and an actionable remedy.",
+      "description": "Render the one-page landscape A4 recap sheet (scale, FRs, NFRs, estimates, API, the final C4 container view with V1 boxes white and later versions in deepening green, how V1 became Vn) from <solution>/sheet.json and the recap view, to <solution>/SD-NN_<Title>_Recap_Sheet.pdf and video/publish/recap-sheet.png. Fails when a field is missing, a section does not fit its box, the page overflows, or text prints too small. Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py sheet <solution>. Returns one JSON object: status (ok | outline_created | solution_not_found | diagram_gate_failed | dsl_error | missing_reveal_markers | layout_gate_failed | markdown_lint_failed | sheet_failed | meta_check_failed | render_failed | publish_failed | missing_dependency) and, when not ok, the errors and an actionable remedy.",
       "parameters": {
         "type": "object",
         "properties": {
           "solution": {
             "type": "string",
             "description": "Bank ID (\"SD-03\") or path to solutions/SD-NN-<slug>/."
+          }
+        },
+        "required": [
+          "solution"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ref_solution_social_card",
+      "description": "Render the animated social card (LinkedIn, X, GitHub README): one 1080x1350 page with the header, a KPI ribbon, the final C4 container view with request packets (write path, read path, crux spotlight) and four cards (core APIs, deciding math, data model, trade-offs and an ops guardrail), from <solution>/social.json and the recap view, to <solution>/video/publish/social-card.gif only (900x1125, 15 fps, seamless 10-12 s loop, < 8 MB). Frames are captured deterministically through window.__seek(p). Fails when a field is missing, a leg is not a relationship of the view, a card overflows, text renders under 12 px, edge labels overlap, or the loop's last frame differs from its first. check=true runs the gate only, writing nothing (part of 'author'). Runs: python3 .claude/skills/reference-solution/scripts/ref_solution.py social <solution> [--theme dark|light] [--aspect 4:5|16:9] [--duration 11]. Returns one JSON object: status (ok | solution_not_found | social_failed | missing_dependency) and, when not ok, the errors and an actionable remedy.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "solution": {
+            "type": "string",
+            "description": "Bank ID (\"SD-08\") or path to solutions/SD-NN-<slug>/."
+          },
+          "theme": {
+            "type": "string",
+            "enum": [
+              "dark",
+              "light"
+            ],
+            "description": "dark (default) stands out on LinkedIn's white feed"
+          },
+          "aspect": {
+            "type": "string",
+            "enum": [
+              "4:5",
+              "16:9"
+            ],
+            "description": "4:5 = 1080x1350 (default); 16:9 = 1920x1080"
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 10,
+            "maximum": 12,
+            "description": "loop length in seconds (default 11)"
+          },
+          "check": {
+            "type": "boolean",
+            "description": "true: the HTML and the gate only, no media (stage social-check)"
           }
         },
         "required": [

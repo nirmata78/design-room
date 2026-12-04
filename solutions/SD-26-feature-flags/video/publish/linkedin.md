@@ -2,12 +2,12 @@
 
 Post from a computer, after the YouTube video is public. The link is still pending: rerun with --youtube-url.
 
-**Post** (1187/3000; hook 120 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
+**Post** (1216/3000; hook 120 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
 
 ```text
 The most dangerous system you own may be an if statement. A feature flag system can take everything down in two seconds.
 
-I've published a 74-minute reference solution for feature flags and config delivery at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, on 131 numbered slides.
+I've published a 101-minute reference solution for feature flags and config delivery at the Staff bar, run like a real round: one C4 diagram that evolves through five interviewer challenges, with every number derived, on 157 numbered slides.
 
 The idea that unlocks it: this is a production-change system. Evaluate in process, never let delivery stop a service from starting, and roll every change out like a deploy, with a kill switch faster than all of it.
 

@@ -1,0 +1,445 @@
+{
+ "_doc": "Every C4 picture of SD-96, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. 'a->b' in hide drops one arrow (V1's direct click once the edge answers). Zooms dim the rest of the full component view instead of cropping.",
+ "views": {
+  "c4-context": {
+   "slot": "stage",
+   "box": [
+    380,
+    170
+   ],
+   "grid": [
+    " owner   .    clsf ",
+    " user    sh    .   ",
+    " dest    wh    .   "
+   ],
+   "steps": [
+    "user",
+    "sh",
+    "dest",
+    "owner",
+    "clsf",
+    "wh"
+   ]
+  },
+  "containers": {
+   "slot": "stage",
+   "box": [
+    290,
+    170
+   ],
+   "grid": [
+    "owner   create   store     events  stats",
+    "user    .        redirect  cache   .    ",
+    " .      edge     probe     alloc   .    "
+   ]
+  },
+  "alt": {
+   "slot": "stage",
+   "box": [
+    380,
+    180
+   ],
+   "grid": [
+    "owner   app   pg",
+    "user    .     . "
+   ],
+   "alternate": [
+    "app",
+    "pg"
+   ]
+  },
+  "comp-redirect": {
+   "slot": "stage",
+   "box": [
+    290,
+    170
+   ],
+   "grid": [
+    " edge    handler   emit      .       events ",
+    "  .      resolve   local     listen   .      ",
+    " store   sclient   cclient   .       cache  "
+   ],
+   "steps": [
+    [
+     "handler",
+     "edge"
+    ],
+    [
+     "resolve",
+     "local"
+    ],
+    [
+     "cclient",
+     "cache",
+     "sclient",
+     "store"
+    ],
+    [
+     "emit",
+     "events"
+    ],
+    [
+     "listen"
+    ]
+   ]
+  },
+  "comp-create": {
+   "slot": "stage",
+   "box": [
+    290,
+    170
+   ],
+   "grid": [
+    " owner   api      limit    .       .    ",
+    " edge    tkd      gen      holder  alloc",
+    " events  .        writer   .       store"
+   ],
+   "steps": [
+    [
+     "api",
+     "owner",
+     "limit"
+    ],
+    [
+     "gen",
+     "holder",
+     "alloc"
+    ],
+    [
+     "writer",
+     "store"
+    ],
+    [
+     "tkd",
+     "edge",
+     "events"
+    ]
+   ]
+  },
+  "v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "edge",
+    "events",
+    "stats",
+    "alloc",
+    "probe"
+   ],
+   "steps": [
+    "user",
+    "redirect",
+    "cache",
+    "store",
+    "owner",
+    "create"
+   ]
+  },
+  "flow-v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "edge",
+    "events",
+    "stats",
+    "alloc",
+    "probe"
+   ],
+   "flow": [
+    "owner->create",
+    "create->store",
+    "user->redirect",
+    "redirect->cache",
+    "redirect->store"
+   ]
+  },
+  "v1-break": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "edge",
+    "events",
+    "stats",
+    "alloc",
+    "probe"
+   ],
+   "breaks": [
+    "cache",
+    "store"
+   ]
+  },
+  "ru-copies": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "edge",
+    "events",
+    "stats",
+    "alloc",
+    "probe"
+   ],
+   "steps": [
+    [
+     "user",
+     "redirect",
+     "cache",
+     "store",
+     "owner",
+     "create"
+    ]
+   ],
+   "runner_up": [
+    "redirect",
+    "cache"
+   ]
+  },
+  "ru-edge": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "events",
+    "stats",
+    "alloc",
+    "probe",
+    "user->redirect",
+    "create->edge"
+   ],
+   "steps": [
+    [
+     "user",
+     "redirect",
+     "cache",
+     "store",
+     "owner",
+     "create"
+    ],
+    "edge"
+   ],
+   "runner_up": [
+    "edge"
+   ]
+  },
+  "v1-browser": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "edge",
+    "events",
+    "stats",
+    "alloc",
+    "probe"
+   ],
+   "breaks": [
+    "user"
+   ]
+  },
+  "v2": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "events",
+    "stats",
+    "alloc",
+    "probe",
+    "user->redirect"
+   ],
+   "new": [
+    "edge"
+   ]
+  },
+  "v2-count": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "events",
+    "stats",
+    "alloc",
+    "probe",
+    "user->redirect"
+   ],
+   "breaks": [
+    "store"
+   ]
+  },
+  "v3": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "alloc",
+    "probe",
+    "user->redirect"
+   ],
+   "new": [
+    "events",
+    "stats"
+   ]
+  },
+  "v3-copies": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "alloc",
+    "probe",
+    "user->redirect"
+   ],
+   "breaks": [
+    "edge",
+    "redirect",
+    "cache"
+   ]
+  },
+  "flow-takedown": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "alloc",
+    "probe",
+    "user->redirect"
+   ],
+   "flow": [
+    "owner->create",
+    "create->store",
+    "create->events",
+    "redirect->events",
+    "redirect->cache",
+    "create->edge"
+   ]
+  },
+  "v3-region": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "alloc",
+    "probe",
+    "user->redirect"
+   ],
+   "breaks": [
+    "create",
+    "store"
+   ]
+  },
+  "v4": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "probe",
+    "user->redirect"
+   ],
+   "new": [
+    "alloc"
+   ]
+  },
+  "v4-blind": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "probe",
+    "user->redirect"
+   ],
+   "breaks": [
+    "redirect",
+    "cache"
+   ]
+  },
+  "v5": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "user->redirect"
+   ],
+   "new": [
+    "probe"
+   ]
+  },
+  "recap": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "user->redirect"
+   ],
+   "badges": {
+    "edge": "60 s · purge",
+    "redirect": "memory · single flight",
+    "cache": "LFU · cache-aside",
+    "store": "the PK decides",
+    "create": "ranges · keyed shuffle",
+    "alloc": "leases",
+    "events": "clicks · invalidations",
+    "stats": "per minute",
+    "probe": "create → follow → block"
+   }
+  },
+  "recap-redirect": {
+   "from": "comp-redirect",
+   "slot": "stage",
+   "badges": {
+    "resolve": "single flight",
+    "local": "60 s · TinyLFU",
+    "emit": "after the answer",
+    "listen": "drops at once",
+    "cclient": "2 ms timeout"
+   }
+  },
+  "recap-create": {
+   "from": "comp-create",
+   "slot": "stage",
+   "badges": {
+    "api": "idempotent",
+    "gen": "keyed shuffle",
+    "holder": "1,000 a lease",
+    "writer": "PK decides",
+    "tkd": "status · event · purge"
+   }
+  },
+  "hot-fix": {
+   "from": "comp-redirect",
+   "slot": "stage",
+   "keep": [
+    "handler",
+    "resolve",
+    "local"
+   ],
+   "fix": [
+    "resolve",
+    "local"
+   ]
+  },
+  "emit-fix": {
+   "from": "comp-redirect",
+   "slot": "stage",
+   "keep": [
+    "handler",
+    "emit",
+    "events"
+   ],
+   "fix": [
+    "emit"
+   ]
+  },
+  "listen-fix": {
+   "from": "comp-redirect",
+   "slot": "stage",
+   "keep": [
+    "listen",
+    "local",
+    "cache"
+   ],
+   "fix": [
+    "listen"
+   ]
+  },
+  "code-fix": {
+   "from": "comp-create",
+   "slot": "stage",
+   "keep": [
+    "gen",
+    "holder",
+    "alloc"
+   ],
+   "fix": [
+    "gen",
+    "holder"
+   ]
+  }
+ }
+}

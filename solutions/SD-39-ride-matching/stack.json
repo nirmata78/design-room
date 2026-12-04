@@ -1,199 +1,231 @@
 {
-  "_doc": "Single source for SD-39's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py (tech cards in chapter 4, the matrix in chapter 6). Container technologies on the C4 boxes live in workspace.dsl. Text is Markdown-lite: `code` and **bold** only.",
-  "stack": [
-    {
-      "id": "api",
-      "heading": "Ride API: a stateless Go tier for rider requests and car feeds",
-      "kicker": "Technology · ride API",
-      "title": "A stateless ride API: dedup the request, stream the car",
-      "pick": "Go on Kubernetes, stateless, behind a layer-7 load balancer",
-      "why": "Matching takes up to 5 s; the API records the request once and pushes updates back.",
-      "how": "POST /v1/rides keeps the Idempotency-Key on the trip row, hands the request to the city's matcher and returns 202; a stream pushes the match and the car.",
-      "detail": "Riders sit on flaky mobile links and tap twice when a spinner stalls. Storing the client key as a unique constraint on the trip row makes every retry return the existing ride ID. Once matched, the driver gateway forwards the assigned driver's 4-second reports to the API tier, which pushes them down the rider's stream without polling the database.",
-      "rejected": [
-        [
-          "Blocking HTTP until a driver accepts",
-          "an offer can take 15 s, and mobile proxies drop idle connections."
-        ],
-        [
-          "Clients polling every second",
-          "a million waiting riders become a million database reads a second."
-        ]
-      ],
-      "summary": [
-        "Ride API",
-        "Go, stateless, 202 + stream",
-        "blocking HTTP, client polling",
-        "idempotent 202; pushes match and car coordinates"
-      ],
-      "course": "building-blocks course, part 11 §11.6 and §11.10",
-      "parts": "11 §11.6, §11.10"
-    },
-    {
-      "id": "geo",
-      "heading": "Location index: an in-memory H3 cell index, sharded by city",
-      "kicker": "Technology · location index",
-      "title": "An in-memory H3 cell index, overwrite-only, per city",
-      "pick": "Go service, H3 cells in memory, one shard per city",
-      "why": "A position lives 4 s; 5 M drivers fit in about 1 GB. Shard by city for isolation.",
-      "how": "Per city: driver to (cell, position, seq, seen_at), and cell to drivers. An older seq is dropped; 12 s of silence expires a driver.",
-      "detail": "H3 resolution 8 cells are hexagons of about 0.74 square kilometres, where all six neighbours sit at the same centre-to-centre distance. A 2 km search is the k = 2 ring: 19 hash-map lookups. When a downtown cell exceeds 300 drivers, the shard also indexes those drivers at resolution 9 (0.1 square kilometres) so a query reads hundreds of drivers, not thousands. There are no disk writes and no synchronous replicas: a lost shard refills from the next 4 seconds of driver reports.",
-      "rejected": [
-        [
-          "PostGIS on the write path",
-          "1.25 M durable index updates a second: 11 TB of WAL a day for 4-second data."
-        ],
-        [
-          "Redis GEO, shared cluster",
-          "no per-member TTL, and every report becomes a network hop."
-        ]
-      ],
-      "summary": [
-        "Location index",
-        "Go in-memory H3, per city",
-        "PostGIS, Redis GEO",
-        "1.25 M writes/s overwrite in ~1 GB; 12 s expiry"
-      ],
-      "course": "building-blocks course, part 6 §6.5 and part 17 §17.3",
-      "parts": "6 §6.5, 17 §17.3"
-    },
-    {
-      "id": "match",
-      "heading": "Matcher: one leader per city, fenced by an etcd lease epoch",
-      "kicker": "Technology · matcher",
-      "title": "One matcher per city: 2-second batches, fenced by an epoch",
-      "pick": "Go service, one leader per city, elected with an etcd lease",
-      "why": "Cities never share drivers; one writer per city removes the race and allows a batch solve.",
-      "how": "Every 2 s: shortlist 20 drivers per request, one ETA matrix, a min-cost assignment, then each claim carries the lease epoch.",
-      "detail": "The leader holds a 5-second lease in etcd; a warm standby takes over within one lease when a node dies. Carrying the monotonic lease epoch on every claim fences a paused or deposed leader at the database, so a split-brain matcher cannot hand out a driver. In quiet cities or off-peak hours, the batch window shortens to 0.5 seconds.",
-      "rejected": [
-        [
-          "Stateless matchers racing per request",
-          "they pick the same nearest driver: claim conflicts and greedy matches."
-        ],
-        [
-          "One global matching cluster",
-          "cities never share drivers; it only couples their failures."
-        ]
-      ],
-      "summary": [
-        "Matcher",
-        "Go, one leader per city (etcd)",
-        "stateless racers, global solver",
-        "no intra-city races; 2 s min-cost batch; epoch fence"
-      ],
-      "course": "building-blocks course, part 4 §4.3 and part 2 §2.11",
-      "parts": "4 §4.3, 2 §2.11"
-    },
-    {
-      "id": "trips",
-      "heading": "Trip store: regional PostgreSQL with fenced conditional claims",
-      "kicker": "Technology · trip store",
-      "title": "PostgreSQL: a driver claim is one fenced, conditional row update",
-      "pick": "PostgreSQL per region, with a synchronous cross-zone standby",
-      "why": "About 2,100 claims a second must never double-assign; a conditional UPDATE is a compare-and-set.",
-      "how": "UPDATE driver_state SET state='offered', version=version+1 WHERE driver_id=$1 AND state='available' AND version=$3 AND $4 >= city_lease.epoch. One row returned means claimed.",
-      "detail": "Only durable facts live here: driver_state, trip, offer and city_lease. Live coordinates never touch PostgreSQL. A synchronous standby in a second availability zone guarantees that a committed claim is never lost on primary fail-over; during the 10-to-30-second promotion window, claims pause in the matcher's batch rather than risking a duplicate assignment.",
-      "rejected": [
-        [
-          "Redis SETNX locks",
-          "asynchronous replication can lose a lock on fail-over: one driver, two riders."
-        ],
-        [
-          "Cassandra lightweight transactions",
-          "four Paxos round trips per claim, and a second store to operate."
-        ]
-      ],
-      "summary": [
-        "Trip store",
-        "PostgreSQL, sync standby",
-        "Redis SETNX, Cassandra LWT",
-        "2,100 claims/s fit easily; fenced CAS survives fail-over"
-      ],
-      "course": "building-blocks course, part 8 §8.2 and part 5 §5.4",
-      "parts": "8 §8.2, 5 §5.4"
-    },
-    {
-      "id": "gw",
-      "heading": "Driver gateway: long-lived gRPC bidirectional streams",
-      "kicker": "Technology · driver gateway",
-      "title": "One gRPC stream per driver: locations up, offers down",
-      "pick": "Go on Kubernetes, gRPC bidirectional streams, layer-4 load balancer",
-      "why": "One open stream carries reports up, offers down in milliseconds, and is the trip heartbeat.",
-      "how": "100 pods, about 50,000 streams each. Reports carry a monotonic seq; a driver-to-pod registry routes each offer to its pod.",
-      "detail": "When a driver is on an active trip, each 4-second location report both forwards to the rider's car stream and renews the driver's 30-second lease in the offer manager. When a pod drains for deployment, it sends a reconnect hint so phones migrate smoothly across 30 seconds without dropping their lease.",
-      "rejected": [
-        [
-          "HTTP POST every 4 s, polling for offers",
-          "1.25 M requests a second, and an offer waits for the next poll."
-        ],
-        [
-          "Mobile push (APNs, FCM) for offers",
-          "best effort, multi-second tails: the 5 s budget is gone."
-        ]
-      ],
-      "summary": [
-        "Driver gateway",
-        "Go, gRPC streams (50k/pod)",
-        "HTTP polling, push notifications",
-        "sub-second offer push; stream frames renew leases"
-      ],
-      "course": "building-blocks course, part 11 §11.6–11.7",
-      "parts": "11 §11.6–11.7"
-    },
-    {
-      "id": "log",
-      "heading": "Location log: Kafka, batched off the hot path",
-      "kicker": "Technology · location log",
-      "title": "Kafka for breadcrumbs: batched every second, never read by matching",
-      "pick": "Kafka keyed by city_id, 1-second batches from each gateway pod",
-      "why": "Analytics and ETA training want the trail; matching must never wait on a durable write.",
-      "how": "Each gateway pod flushes one compressed batch a second per partition; consumers write Parquet for analytics and training.",
-      "detail": "Batching 2,000 reports into one message turns 1.25 million tiny writes a second into ~625 batch appends a second at 125 MB/s uncompressed. If Kafka lags or drops a batch, live matching is untouched because the location index already received the coordinates directly from the gateway.",
-      "rejected": [
-        [
-          "Logging every report before indexing",
-          "puts broker tail latency on the live path, for history read minutes later."
-        ],
-        [
-          "Reading positions from Kafka to match",
-          "turns a 19-cell map lookup into a stream replay."
-        ]
-      ],
-      "summary": [
-        "Location log",
-        "Kafka, 1 s gateway batches",
-        "sync per-fix logging, reading Kafka to match",
-        "125 MB/s history off the hot path; matching never reads it"
-      ],
-      "course": "building-blocks course, part 10 §10.1",
-      "parts": "10 §10.1"
-    }
-  ],
-  "challenges": {
-    "1": [
-      "Redis `SETNX` as the driver claim",
-      "after a primary fail-over the asynchronous replica may not have the lock, and the same driver is handed out to two riders."
+ "_doc": "Single source for SD-39's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py (tech cards in chapter 4, the matrix in chapter 6). Container technologies on the C4 boxes live in workspace.dsl. Text is Markdown-lite: `code` and **bold** only.",
+ "stack": [
+  {
+   "id": "api",
+   "heading": "Ride API: a stateless Go tier for rider requests and car feeds",
+   "kicker": "Technology · ride API",
+   "title": "A stateless ride API: dedup the request, stream the car",
+   "pick": "Go on Kubernetes, stateless, behind a layer-7 load balancer",
+   "why": "Matching takes up to 5 s; the API records the request once and pushes updates back.",
+   "how": "POST /v1/rides keeps the Idempotency-Key on the trip row, hands the request to the city's matcher and returns 202; a stream pushes the match and the car.",
+   "detail": "Riders sit on flaky mobile links and tap twice when a spinner stalls. Storing the client key as a unique constraint on the trip row makes every retry return the existing ride ID. Once matched, the driver gateway forwards the assigned driver's 4-second reports to the API tier, which pushes them down the rider's stream without polling the database.",
+   "rejected": [
+    [
+     "Blocking HTTP until a driver accepts",
+     "an offer can take 15 s, and mobile proxies drop idle connections."
     ],
-    "2": [
-      "A long fixed offer timeout",
-      "it either leaves riders waiting minutes for a crashed phone or steals trips from connected drivers in slow traffic; only a heartbeat lease tells the two apart."
-    ],
-    "3": [
-      "Geohash prefixes alone",
-      "two points 50 metres apart across a prefix boundary share no common prefix, and geohash rectangles distort sharply with latitude."
-    ],
-    "4": [
-      "Replicating the location index synchronously",
-      "it doubles 1.25 million writes a second on the hot path to protect coordinates that are stale in four seconds anyway."
-    ],
-    "5": [
-      "Straight-line distance and greedy first-come matching",
-      "a river or a one-way bridge turns 200 metres into 12 minutes, and matching one rider at a time steals the only good driver from the request arriving a second later."
-    ],
-    "6": [
-      "Watching HTTP 200 request success rate",
-      "“no drivers available” is a valid 200 response in 40 milliseconds, so every server dashboard stays green while idle drivers sit unindexed."
+    [
+     "Clients polling every second",
+     "a million waiting riders become a million database reads a second."
     ]
+   ],
+   "summary": [
+    "Ride API",
+    "Go, stateless, 202 + stream",
+    "blocking HTTP, client polling",
+    "idempotent 202; pushes match and car coordinates"
+   ],
+   "course": "building-blocks course, part 11 §11.6 and §11.10",
+   "parts": "11 §11.6, §11.10"
+  },
+  {
+   "id": "geo",
+   "heading": "Location index: an in-memory H3 cell index, sharded by city",
+   "kicker": "Technology · location index",
+   "title": "An in-memory H3 cell index, overwrite-only, per city",
+   "pick": "Go service, H3 cells in memory, one shard per city",
+   "why": "A position lives 4 s; 5 M drivers fit in about 1 GB. Shard by city for isolation.",
+   "how": "Per city: driver to (cell, position, seq, seen_at), and cell to drivers. An older seq is dropped; 12 s of silence expires a driver.",
+   "detail": "H3 resolution 8 cells are hexagons of about 0.74 square kilometres, where all six neighbours sit at the same centre-to-centre distance. A 2 km search is the k = 2 ring: 19 hash-map lookups. When a downtown cell exceeds 300 drivers, the shard also indexes those drivers at resolution 9 (0.1 square kilometres) so a query reads hundreds of drivers, not thousands. There are no disk writes and no synchronous replicas: a lost shard refills from the next 4 seconds of driver reports.",
+   "rejected": [
+    [
+     "PostGIS on the write path",
+     "1.25 M durable index updates a second: 11 TB of WAL a day for 4-second data."
+    ],
+    [
+     "Redis GEO, shared cluster",
+     "no per-member TTL, and every report becomes a network hop."
+    ]
+   ],
+   "summary": [
+    "Location index",
+    "Go in-memory H3, per city",
+    "PostGIS, Redis GEO",
+    "1.25 M writes/s overwrite in ~1 GB; 12 s expiry"
+   ],
+   "course": "building-blocks course, part 6 §6.5 and part 17 §17.3",
+   "parts": "6 §6.5, 17 §17.3"
+  },
+  {
+   "id": "match",
+   "heading": "Matcher: one leader per city, fenced by an etcd lease epoch",
+   "kicker": "Technology · matcher",
+   "title": "One matcher per city: 2-second batches, fenced by an epoch",
+   "pick": "Go service, one leader per city, elected with an etcd lease",
+   "why": "Cities never share drivers; one writer per city removes the race and allows a batch solve.",
+   "how": "Every 2 s: shortlist 20 drivers per request, one ETA matrix, a min-cost assignment, then each claim carries the lease epoch.",
+   "detail": "The leader holds a 5-second lease in etcd; a warm standby takes over within one lease when a node dies. Carrying the monotonic lease epoch on every claim fences a paused or deposed leader at the database, so a split-brain matcher cannot hand out a driver. In quiet cities or off-peak hours, the batch window shortens to 0.5 seconds.",
+   "rejected": [
+    [
+     "Stateless matchers racing per request",
+     "they pick the same nearest driver: claim conflicts and greedy matches."
+    ],
+    [
+     "One global matching cluster",
+     "cities never share drivers; it only couples their failures."
+    ]
+   ],
+   "summary": [
+    "Matcher",
+    "Go, one leader per city (etcd)",
+    "stateless racers, global solver",
+    "no intra-city races; 2 s min-cost batch; epoch fence"
+   ],
+   "course": "building-blocks course, part 4 §4.3 and part 2 §2.11",
+   "parts": "4 §4.3, 2 §2.11"
+  },
+  {
+   "id": "trips",
+   "heading": "Trip store: regional PostgreSQL with fenced conditional claims",
+   "kicker": "Technology · trip store",
+   "title": "PostgreSQL: a driver claim is one fenced, conditional row update",
+   "pick": "PostgreSQL per region, with a synchronous cross-zone standby",
+   "why": "About 2,100 claims a second must never double-assign; a conditional UPDATE is a compare-and-set.",
+   "how": "UPDATE driver_state SET state='offered', version=version+1 WHERE driver_id=$1 AND state='available' AND version=$3 AND $4 >= city_lease.epoch. One row returned means claimed.",
+   "detail": "Only durable facts live here: driver_state, trip, offer and city_lease. Live coordinates never touch PostgreSQL. A synchronous standby in a second availability zone guarantees that a committed claim is never lost on primary fail-over; during the 10-to-30-second promotion window, claims pause in the matcher's batch rather than risking a duplicate assignment.",
+   "rejected": [
+    [
+     "Redis SETNX locks",
+     "asynchronous replication can lose a lock on fail-over: one driver, two riders."
+    ],
+    [
+     "Cassandra lightweight transactions",
+     "four Paxos round trips per claim, and a second store to operate."
+    ]
+   ],
+   "summary": [
+    "Trip store",
+    "PostgreSQL, sync standby",
+    "Redis SETNX, Cassandra LWT",
+    "2,100 claims/s fit easily; fenced CAS survives fail-over"
+   ],
+   "course": "building-blocks course, part 8 §8.2 and part 5 §5.4",
+   "parts": "8 §8.2, 5 §5.4"
+  },
+  {
+   "id": "gw",
+   "heading": "Driver gateway: long-lived gRPC bidirectional streams",
+   "kicker": "Technology · driver gateway",
+   "title": "One gRPC stream per driver: locations up, offers down",
+   "pick": "Go on Kubernetes, gRPC bidirectional streams, layer-4 load balancer",
+   "why": "One open stream carries reports up, offers down in milliseconds, and is the trip heartbeat.",
+   "how": "100 pods, about 50,000 streams each. Reports carry a monotonic seq; a driver-to-pod registry routes each offer to its pod.",
+   "detail": "When a driver is on an active trip, each 4-second location report both forwards to the rider's car stream and renews the driver's 30-second lease in the offer manager. When a pod drains for deployment, it sends a reconnect hint so phones migrate smoothly across 30 seconds without dropping their lease.",
+   "rejected": [
+    [
+     "HTTP POST every 4 s, polling for offers",
+     "1.25 M requests a second, and an offer waits for the next poll."
+    ],
+    [
+     "Mobile push (APNs, FCM) for offers",
+     "best effort, multi-second tails: the 5 s budget is gone."
+    ]
+   ],
+   "summary": [
+    "Driver gateway",
+    "Go, gRPC streams (50k/pod)",
+    "HTTP polling, push notifications",
+    "sub-second offer push; stream frames renew leases"
+   ],
+   "course": "building-blocks course, part 11 §11.6–11.7",
+   "parts": "11 §11.6–11.7"
+  },
+  {
+   "id": "log",
+   "heading": "Location log: Kafka, batched off the hot path",
+   "kicker": "Technology · location log",
+   "title": "Kafka for breadcrumbs: batched every second, never read by matching",
+   "pick": "Kafka keyed by city_id, 1-second batches from each gateway pod",
+   "why": "Analytics and ETA training want the trail; matching must never wait on a durable write.",
+   "how": "Each gateway pod flushes one compressed batch a second per partition; consumers write Parquet for analytics and training.",
+   "detail": "Batching 2,000 reports into one message turns 1.25 million tiny writes a second into ~625 batch appends a second at 125 MB/s uncompressed. If Kafka lags or drops a batch, live matching is untouched because the location index already received the coordinates directly from the gateway.",
+   "rejected": [
+    [
+     "Logging every report before indexing",
+     "puts broker tail latency on the live path, for history read minutes later."
+    ],
+    [
+     "Reading positions from Kafka to match",
+     "turns a 19-cell map lookup into a stream replay."
+    ]
+   ],
+   "summary": [
+    "Location log",
+    "Kafka, 1 s gateway batches",
+    "sync per-fix logging, reading Kafka to match",
+    "125 MB/s history off the hot path; matching never reads it"
+   ],
+   "course": "building-blocks course, part 10 §10.1",
+   "parts": "10 §10.1"
   }
+ ],
+ "challenges": {
+  "1": {
+   "rejected": [
+    "Redis `SETNX` as the driver claim",
+    "after a primary fail-over the asynchronous replica may not have the lock, and the same driver is handed out to two riders."
+   ],
+   "runner_ups": [
+    {
+     "id": "R1",
+     "name": "A Redis lock per driver",
+     "view": "ru-redis",
+     "how_title": "Lock the driver, write the trip, push the offer",
+     "breaks_at": "A failover forgets the lock",
+     "number_ref": "E-contention",
+     "number_text": "~15 colliding pairs per hot cell per tick: every failover window catches some",
+     "keeps_title": "What the pick keeps from R1, and what it adds",
+     "winner_keeps": "Only the idea of a time limit: the 15 s TTL becomes the offer's `expires_at` in challenge 2.",
+     "winner_adds": "The claim lives in the same durable row as the trip state, behind a synchronous standby. Add a fenced database check to Redis and the lock becomes redundant.",
+     "how_seq": "seq-ru1-how",
+     "breaks_seq": "seq-ru1-breaks"
+    },
+    {
+     "id": "R2",
+     "name": "Stateless pods + a SQL compare-and-set",
+     "view": "ru-cas",
+     "how_title": "One conditional UPDATE, run by any pod",
+     "breaks_at": "Always correct; contention costs time",
+     "number_ref": "E-contention",
+     "number_text": "~15 colliding pairs per hot cell per tick; ~1 in 5 loses",
+     "keeps_title": "What the pick keeps from R2, and what it adds",
+     "winner_keeps": "The compare-and-set, exactly: the same `WHERE state = 'available' AND version = $v`.",
+     "winner_adds": "**One writer per city**: no two pods race, collisions inside a tick vanish and a 2 s batch becomes possible. And the **epoch**, which fences that one writer when it is deposed.",
+     "how_seq": "seq-ru2-how",
+     "breaks_seq": "seq-ru2-breaks"
+    }
+   ]
+  },
+  "2": [
+   "A long fixed offer timeout",
+   "it either leaves riders waiting minutes for a crashed phone or steals trips from connected drivers in slow traffic; only a heartbeat lease tells the two apart."
+  ],
+  "3": [
+   "Geohash prefixes alone",
+   "two points 50 metres apart across a prefix boundary share no common prefix, and geohash rectangles distort sharply with latitude."
+  ],
+  "4": [
+   "Replicating the location index synchronously",
+   "it doubles 1.25 million writes a second on the hot path to protect coordinates that are stale in four seconds anyway."
+  ],
+  "5": [
+   "Straight-line distance and greedy first-come matching",
+   "a river or a one-way bridge turns 200 metres into 12 minutes, and matching one rider at a time steals the only good driver from the request arriving a second later."
+  ],
+  "6": [
+   "Watching HTTP 200 request success rate",
+   "“no drivers available” is a valid 200 response in 40 milliseconds, so every server dashboard stays green while idle drivers sit unindexed."
+  ]
+ }
 }

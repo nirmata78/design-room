@@ -1,0 +1,35 @@
+[
+  [
+    "e:handler",
+    "e:edge",
+    "l:edge-handler"
+  ],
+  [
+    "e:resolve",
+    "e:local",
+    "l:handler-resolve",
+    "l:resolve-local"
+  ],
+  [
+    "e:cclient",
+    "e:cache",
+    "e:sclient",
+    "e:store",
+    "l:resolve-cclient",
+    "l:resolve-sclient",
+    "l:cclient-cache",
+    "l:sclient-store"
+  ],
+  [
+    "e:emit",
+    "e:events",
+    "l:handler-emit",
+    "l:emit-events"
+  ],
+  [
+    "e:listen",
+    "l:listen-events",
+    "l:listen-local",
+    "l:listen-cache"
+  ]
+]

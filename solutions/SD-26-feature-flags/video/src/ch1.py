@@ -9,6 +9,13 @@ title_slide("SD-26 · Staff reference solution", "Feature flags &amp; config del
 chapter(1, "Prompt, questions and context", 0, "One flag, ten thousand services, a hundred million phones", [
  "C: A feature flag sounds like an if statement and a config file. It's asked at Meta, Netflix and Google because that if statement runs in every service in the company, and the one change that turns it off has to arrive faster than anything else."])
 
+S(plain("Before you watch", "What this video assumes, and what it explains", cards(
+  ("blu", "Assumed: you know these", "C4 diagrams (context, container, component) · SQL transactions and row locks · HTTP caching with <code>ETag</code> and <code>304</code> · a CDN · back-of-the-envelope arithmetic."),
+  ("grn", "Explained here, before it is used", "<b>What a feature flag is to an SDK</b> (a ruleset evaluated in order) and <b>server-sent events</b>: three slides at the end of this chapter. For more depth, the theory chapter <i>Feature flags and config delivery</i> (<code>theory/12-feature-flags-and-config-delivery.md</code>)."))), [
+ "C: Before we start, what this video assumes.", P,
+ "C: You should know C4 diagrams, SQL transactions and row locks, HTTP caching with an ETag and a three-oh-four, what a CDN does, and back-of-the-envelope arithmetic. Those aren't explained here.", P,
+ "C: Two things are explained, because the numbers and the first design lean on them: what a feature flag looks like to the code that evaluates it, and server-sent events, the plain HTTP stream the delivery path will use. Three slides at the end of this chapter. The theory chapter on feature flags and config delivery goes deeper."])
+
 qs("Interviewer · the prompt", "“Design the system that delivers feature flags and configuration to every service and client in the company.”", [
  "I: Design the system that delivers feature flags and configuration to every service and client in the company.", "[pause: 1.5]"])
 
@@ -120,6 +127,45 @@ stage("C4 level 1 · system context", "The flag system in its context, one box f
  "C: A push service, Apple's and Google's, can wake an app to refresh.", P,
  "C: And monitoring, whose SLOs tell us whether a change hurt anyone."],
  cap="C4 system context: who evaluates, who changes, and the two platforms we lean on")
+
+# ── Background: what the numbers and V1 lean on (sources: the OpenFeature specification, a CNCF project, for the shape of
+#    a flag evaluation; the WHATWG HTML standard's section on server-sent events) ──
+stage("Background · flags 1 of 3", "To an SDK, a flag is an ordered list of rules", "ff-anatomy", [
+ "C: Before the numbers, the background this design leans on. First: what a flag is, to the code that evaluates it. The vocabulary follows the OpenFeature specification, an open CNCF standard for flag SDKs.", P,
+ "C: A flag has a key, new-checkout, a kind, release here, and a separate definition per environment.", P,
+ "C: Its rules are evaluated top to bottom. Rule one: users in the beta-testers segment get it on.", P,
+ "C: Rule two: users in Brazil and India get it off, say for a payments partner that isn't ready.", P,
+ "C: Rule three: ten percent of everyone else get it on. How the ten percent is chosen is a decision we'll derive in chapter three.", P,
+ "C: And everyone else gets the default: off.", P,
+ "C: A service holds all the flags it uses, about three hundred, as data in its memory. That's its ruleset.", P,
+ "C: The first rule that matches decides, so evaluation is a short loop, with no input but the rules and the user.", P,
+ "C: And the default is defined as what the code did before the flag existed. Remember that: it's what a service falls back to when everything else is gone."],
+ cap="A flag as an SDK sees it: ordered rules, a percentage, and a default that is the old behaviour")
+
+stage("Background · flags 2 of 3", "Server-sent events: one HTTP response that never ends", "sse-wire", [
+ "C: Second: server-sent events, the stream the delivery path will use. It's defined in the HTML standard, and it is nothing more exotic than HTTP.", P,
+ "C: The client sends an ordinary GET,", P,
+ "C: with a header, Last-Event-ID, naming the last event it applied. On a reconnect, the server resumes after it.", P,
+ "C: The server answers two hundred with the event-stream content type, and simply never ends the response.", P,
+ "C: When there's nothing to say, it writes a comment line every five seconds. Clients ignore it; proxies and NATs see traffic and keep the connection open, and a client that hears nothing for ten seconds knows the socket is dead.", P,
+ "C: And each event is a few lines: an I-D, a type, the data, and a blank line. One direction only, server to client, which is all delivery needs."],
+ cap="Server-sent events on the wire: a GET with Last-Event-ID, a 200 that stays open, keepalives and events")
+
+S(plain("Background · flags 3 of 3", "The words this video uses, and where", table(["Term", "Meaning", "Used in"], [
+  ["<b>ruleset</b>", "the flags one service uses, compiled, in its memory", "chapter 2; V1"],
+  ["<b>kill switch</b>", "a flag whose job is to turn a feature off, fast", "the 5 s target; challenge 1"],
+  ["<b>rollout</b>", "the share of users a rule serves, raised in steps", "chapter 3; challenge 4"],
+  ["<b>env_version</b>", "one counter per environment, +1 per change", "chapter 3; challenge 1"],
+  ["<b>last-known-good</b>", "the last ruleset a service applied, kept on disk", "challenge 2"],
+  ["<b>ETag · 304</b>", "“has it changed since v812?” “no”: a few hundred bytes", "chapter 2; runner-up R1"]], "bt sm")), [
+ "C: Six words, so nothing later is new vocabulary.", P,
+ "C: A ruleset: the flags one service uses, compiled, in its memory. Chapter two sizes it.", P,
+ "C: A kill switch: a flag whose job is to turn something off, fast. The five-second target is about it.", P,
+ "C: A rollout: the share of users a rule serves, raised in steps.", P,
+ "C: The environment version: one counter per environment, plus one for every change. Chapter three introduces it, and challenge one leans on it.", P,
+ "C: Last-known-good: the last ruleset a service applied, kept on its disk.", P,
+ "C: And an ETag with a three-oh-four: the cheap way to ask whether something changed.",
+ "N: These are background. Which delivery path to build, and why, is the round. That is derived, not assumed."])
 
 key("The core", [
  "<b>Evaluate in process</b>: a ruleset in memory, zero network calls (<code>~1 µs</code>)",

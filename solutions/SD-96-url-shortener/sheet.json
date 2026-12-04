@@ -1,0 +1,214 @@
+{
+  "_doc": "The one-page recap sheet (kit/sheet.py, ref_solution.py sheet SD-96): what to re-read the evening before. Short forms of chapters 1-4; the picture is video/svg/recap.svg. <b>, <i>, <code>, <br> allowed.",
+  "id": "SD-96",
+  "title": "URL shortener",
+  "level": "Staff L6/L7",
+  "thesis": "A URL shortener is a read path with a write path attached: codes unique without a lock per create and not enumerable, a redirect that is one memory read, and nothing else standing between the click and the answer.",
+  "scale": [
+    [
+      "100 M",
+      "new links a month; 400/s peak"
+    ],
+    [
+      "10 B",
+      "redirects a month, 3 regions"
+    ],
+    [
+      "12 B",
+      "links in a 10-year plan, kept for ever"
+    ],
+    [
+      "40,000/s",
+      "clicks on one viral code"
+    ],
+    [
+      "5 min",
+      "a takedown, everywhere"
+    ]
+  ],
+  "fr": [
+    [
+      "FR1 Create",
+      "long URL in, short link out; alias, expiry; idempotent"
+    ],
+    [
+      "FR2 Redirect",
+      "302 to the URL, or 404 / 410"
+    ],
+    [
+      "FR3 Count",
+      "clicks per link, day and country, within minutes"
+    ],
+    [
+      "FR4 Withdraw",
+      "owner delete, trust-and-safety block; dead in 5 min"
+    ]
+  ],
+  "out": "the malware classifier (called), accounts and billing, QR codes, editing a link's target.",
+  "nfr": [
+    [
+      "< 20 ms",
+      "redirect p99 at the server; 99.99 %"
+    ],
+    [
+      "< 200 ms",
+      "create p99; 99.9 %"
+    ],
+    [
+      "≤ 5 min",
+      "a takedown, at every layer"
+    ],
+    [
+      "minutes",
+      "counts may lag; a stated, measured loss"
+    ]
+  ],
+  "estimates": [
+    [
+      "12 B links",
+      "100 M × 120 months; 62⁶ 21 % full, 62⁷ 0.34 %",
+      "seven characters"
+    ],
+    [
+      "1.4 retries/s",
+      "400/s × 0.34 %; an alias asked for twice",
+      "the primary key decides: insert if absent, 409"
+    ],
+    [
+      "4,000/s",
+      "10 B ÷ 2.6 M s; 100 : 1 against creates",
+      "cache-aside; the store sees ~40 misses/s"
+    ],
+    [
+      "6 TB · 100 GB",
+      "12 B × 500 B; ~200 M links clicked a month",
+      "16 store shards; a 100 GB shared cache"
+    ],
+    [
+      "40,000/s on one key",
+      "40 % of one shard; a restart = 8,000 misses",
+      "a copy in every server; single flight"
+    ],
+    [
+      "40,000 updates/s",
+      "one row ≤ ~1,000 serial commits/s",
+      "count after the answer: log, per minute"
+    ],
+    [
+      "8 of 20 ms",
+      "3 parse, cache, respond + 5 store miss",
+      "nothing synchronous after the lookup"
+    ]
+  ],
+  "api": [
+    [
+      "POST /v1/links",
+      "Idempotency-Key; url, alias?, expiresAt? → 201 code · 409",
+      "FR1"
+    ],
+    [
+      "GET /{code}",
+      "302 Location; Cache-Control private; CDN 60 s; Surrogate-Key",
+      "FR2"
+    ],
+    [
+      "GET /v1/links/{code}/stats",
+      "by day, country → rows, asOf",
+      "FR3"
+    ],
+    [
+      "POST /v1/takedowns",
+      "code, reason → 202, deadline",
+      "FR4"
+    ]
+  ],
+  "view": "recap",
+  "v1": "A redirect service (cache-aside on Redis) and a create service over PostgreSQL sharded by code; random 7-character codes, the primary key decides; a 302.",
+  "challenges": [
+    [
+      "one link at 40,000 clicks/s",
+      "one key, one shard; a restart = 8,000 misses",
+      "<b>a copy in every redirect server</b> + <b>single flight</b>",
+      "V1"
+    ],
+    [
+      "301 or 302?",
+      "a 301 lives in the browser for ever",
+      "<b>302</b>; edge <b>60 s, purgeable</b>; 301 opt-in",
+      "V2"
+    ],
+    [
+      "counting without slowing it",
+      "an UPDATE per click on one row",
+      "<b>after the answer</b>: log, per-minute counts",
+      "V3"
+    ],
+    [
+      "dead everywhere in 5 min",
+      "copies in memory, Redis, edge",
+      "<b>status + event + purge</b>; lifetimes sum",
+      "V3"
+    ],
+    [
+      "a region goes dark",
+      "a code's primary may be elsewhere",
+      "<b>ranges per region</b> + <b>keyed shuffle</b>",
+      "V4"
+    ],
+    [
+      "how would you know?",
+      "a TTL of 0, green all night",
+      "<b>probes</b> create → follow → block",
+      "V5"
+    ]
+  ],
+  "back": {
+    "component": "recap-redirect",
+    "component_title": "redirect service",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Create (FR1): the key decides",
+        "INSERT INTO link (code, url, owner_id, …)\n**ON CONFLICT (code) DO NOTHING** RETURNING code;\n-- no row: random → draw again; alias → 409\n-- idempotency row in the same transaction"
+      ],
+      [
+        "Redirect (FR2): who may keep it",
+        "HTTP/1.1 **302 Found**\nLocation: https://example.com/spring-sale\nCache-Control: private, max-age=0\nCDN-Cache-Control: **max-age=60**\nSurrogate-Key: c/aZ3kQ9x"
+      ],
+      [
+        "Hot key: memory, then one lookup",
+        "local hit (60 s) → else **single flight per code**:\n  shared cache (2 ms) → store (20 ms) → fill both"
+      ],
+      [
+        "Takedown (FR4): every copy",
+        "status = blocked + takedown row (**one txn**)\n→ invalidation event: drop in memory, DEL shared key\n→ purge c/{code} at the edge → **202, deadline**"
+      ]
+    ],
+    "ops": {
+      "sli": "<b>probes create → follow → block</b> per region (404 everywhere ≤ 5 min) · <b>click lag</b> per window",
+      "cost": "the hot set in memory (100 GB shared cache) and the edge; levers: the 60 s edge lifetime, frequency admission",
+      "rollout": "takedown: event + purge, lifetimes sum to 132 s of 300; regions roll one at a time",
+      "org": "<b>links + redirect</b> · <b>clicks + trust</b>; contract: the click and invalidation events"
+    }
+  },
+  "ask": [
+    "How many links, kept how long? (12 B, for ever)",
+    "How fast must a phishing link die? (≤ 5 min, everywhere)",
+    "Are clicks billed? (no: lossy, said aloud)"
+  ],
+  "traps": [
+    "“Add a cache” for one viral link: copy in every server",
+    "301 by default: never counted, never recallable"
+  ],
+  "crux": {
+    "estimates": [
+      5
+    ],
+    "challenges": [
+      1
+    ]
+  },
+  "flows": {
+    "handler-emit": "async"
+  }
+}

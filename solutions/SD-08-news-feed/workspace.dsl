@@ -17,7 +17,7 @@ workspace "SD-08 · News feed and home timeline" "Push post IDs to active follow
 
         nf = softwareSystem "News feed" "Builds and serves home feeds." {
             post = container "Post service" "Post, index, outbox." "Go" "App"
-            postsdb = container "Posts store" "Posts; author index." "PostgreSQL" "Database"
+            postsdb = container "Posts store" "Posts; author index." "Postgres + Cassandra" "Database"
             events = container "Post events" "Two lanes, by author." "Kafka" "Queue"
             fanout = container "Fan-out workers" "Tiered push; active only." "Go" "App" {
                 cons   = component "Event consumer" "Two lanes; commits last." "Go"
@@ -38,6 +38,8 @@ workspace "SD-08 · News feed and home timeline" "Push post IDs to active follow
                 reb   = component "Timeline rebuilder" "Singleflight + limit." "Go"
                 probe = component "Synthetic prober" "Freshness per tier." "Go"
             }
+            # challenge 1, runner-up R2 only: drawn into a free cell of the board view (the whiteboard), never in a version
+            acache    = container "Author cache" "Recent IDs per author." "Redis" "Database"
             # chapter 5 only: the one-service pull + 60 s result-cache alternate
             app = container "Feed server" "Writes posts; merges on read." "Go" "App"
         }
@@ -49,7 +51,7 @@ workspace "SD-08 · News feed and home timeline" "Push post IDs to active follow
         nf -> ranker "Scores 200 candidates" "gRPC, 80 ms"
 
         # ── L2 containers ──
-        author -> nf.post "POST, DELETE posts" "HTTPS"
+        author -> nf.post "POST, DELETE" "HTTPS"
         nf.post -> nf.postsdb "Post, index, outbox" "SQL + CQL"
         nf.post -> nf.events "Outbox relay" "Kafka"
         nf.post -> nf.pcache "Invalidates on delete" "Event"
@@ -63,6 +65,10 @@ workspace "SD-08 · News feed and home timeline" "Push post IDs to active follow
         nf.feed -> nf.postsdb "Author index (pull)" "CQL"
         nf.feed -> graph "Followees, blocks" "gRPC"
         nf.feed -> ranker "Scores 200, 80 ms" "gRPC"
+
+        # ── runner-up R2 (challenge 1): pull from a recent-ID list per author, cached in memory
+        nf.post -> nf.acache "Appends post ID" "RESP"
+        nf.feed -> nf.acache "Reads 200 lists" "RESP"
 
         # ── the alternate path (chapter 5): below ~1,000 opens/s, pull on miss with a 60 s result cache
         author -> nf.app "POSTs a post" "HTTPS"
@@ -106,6 +112,12 @@ workspace "SD-08 · News feed and home timeline" "Push post IDs to active follow
         # The master container view: 11 elements in a 3x5 grid. V1 … V3 are filters of it (views.json).
         container nf "containers" "News feed — containers" {
             include author reader graph ranker nf.post nf.postsdb nf.events nf.fanout nf.timelines nf.pcache nf.feed
+            autoLayout tb 80 30
+        }
+
+        # The whiteboard for challenge 1's runner-up R2: the master view plus R2's author cache in a free cell (views.json "board").
+        container nf "board" "News feed — the whiteboard, with R2's author cache drawn in" {
+            include author reader graph ranker nf.post nf.postsdb nf.events nf.fanout nf.timelines nf.pcache nf.feed nf.acache
             autoLayout tb 80 30
         }
 

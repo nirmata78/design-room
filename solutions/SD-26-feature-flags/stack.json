@@ -1,176 +1,204 @@
 {
-  "_doc": "Single source for SD-26's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py (tech cards in chapter 4, the matrix in chapter 6); the generated Markdown carries them through the slides. Container technologies on the C4 boxes live in workspace.dsl. Text is Markdown-lite: `code` and **bold** only.",
-  "stack": [
-    {
-      "id": "sdk",
-      "heading": "Flag SDK: in process, one per language",
-      "kicker": "Technology · flag SDK",
-      "title": "A library in every service: the check never leaves the process",
-      "pick": "A small library per language (Go, Java, TypeScript) over one evaluation spec",
-      "why": "Zero network hops: a map lookup, a rule walk and a hash, about a microsecond.",
-      "how": "An immutable ruleset in memory, swapped whole by one pointer when a new version arrives. `flag(key, user, default)` never blocks and never throws: on any error it returns the default.",
-      "detail": "Three SDKs share one written evaluation spec and about 400 test vectors (rule, user, expected variant); a language whose SDK fails one vector does not ship. The SDK holds only the flags its service declared, about 300 of 5,000, so a ruleset is a few hundred kilobytes. It counts evaluations per flag, variant and ruleset version, and exports the counts every minute; it never logs per evaluation.",
-      "rejected": [
-        [
-          "A remote evaluation API",
-          "200 M calls a second at peak, and the flag system on the path of every request."
-        ],
-        [
-          "A sidecar evaluator on localhost",
-          "A process to deploy beside every service and a call per check; one SDK per language is cheaper."
-        ]
-      ],
-      "summary": [
-        "Flag SDK",
-        "a library per language",
-        "remote API, sidecar",
-        "no hop on the check"
-      ],
-      "course": "building-blocks course, part 4 §4.6 (configuration distribution) and part 13 §13.7 (static stability)",
-      "parts": "4 §4.6, 13 §13.7"
-    },
-    {
-      "id": "relay",
-      "heading": "Relay tier: versioned deltas over server-sent events",
-      "kicker": "Technology · relay tier",
-      "title": "Relays that hold every stream, so the flag service holds none",
-      "pick": "A stateless Go relay, three per region, streaming over SSE",
-      "why": "One HTTP response per instance that never ends: works through every proxy, resumes by `Last-Event-ID`, and the store sees nine readers, not 10,000.",
-      "how": "Each relay keeps the current ruleset per environment in memory and tails the `change_log` table by `env_version` (LISTEN/NOTIFY to wake, a 1 s poll as the safety net). Every change is an event with its version as the ID.",
-      "detail": "About 3,300 streams per region, so three relays hold 1,100 each with room to lose one. A change is about 1 KB, so a kill fans out as 10 MB across the fleet in well under a second. A reconnect up to 50 versions behind gets one batch, the latest rule per changed flag; further behind, it is sent to the snapshot, then streams from there. For a flag a service does not use, its stream carries the version number alone. Relays are rolled one at a time and reconnects are spread with 0–5 s of jitter.",
-      "rejected": [
-        [
-          "A Kafka consumer in every instance",
-          "10,000 consumers, a client in every language, and the broker becomes a start-up dependency."
-        ],
-        [
-          "etcd watches from every instance",
-          "10,000 watchers on the consensus store, so the coordination store becomes the blast radius."
-        ]
-      ],
-      "summary": [
-        "Relay tier",
-        "Go relays, SSE",
-        "Kafka per instance, etcd watch",
-        "fan-out off the store"
-      ],
-      "course": "building-blocks course, part 4 §4.6 and part 9 §9.3 (push against pull)",
-      "parts": "4 §4.6, 9 §9.3",
-      "drill": [
-        "Why server-sent events and not WebSockets?",
-        "The traffic is one way, server to SDK. SSE is plain HTTP, passes every proxy and load balancer the company already runs, and has resume by event ID built in. WebSockets add a second protocol for a channel that never needs to talk back.",
-        "one way, plain HTTP, resume built in"
-      ]
-    },
-    {
-      "id": "fdb",
-      "heading": "Flag store: PostgreSQL, versions and the audit in one transaction",
-      "kicker": "Technology · flag store",
-      "title": "PostgreSQL: a change, its version and its audit row commit together",
-      "pick": "PostgreSQL, a primary with a synchronous standby",
-      "why": "Hundreds of changes a day is a tiny write load; what matters is that the version, the approval and the audit row are one transaction, and that audits are queries.",
-      "how": "A change takes the next `env_version` from a per-environment counter row, then inserts a `flag_version` row and a `change_log` row and calls `NOTIFY`, all in one transaction. Nothing on the evaluation path reads it.",
-      "detail": "12,000 changes a month at about 2 KB is 24 MB a month, about 2 GB in seven years: the audit is kept whole. The counter row, locked until commit, gives every change a total order with no holes (a database sequence would not), which is what lets an SDK detect a gap. Reads by relays are a range scan on `(env, env_version)`. If the store is down, edits stop and nothing else does.",
-      "rejected": [
-        [
-          "etcd as the source of truth",
-          "Watch is right, but approvals, owners and audit queries are relational."
-        ],
-        [
-          "Flags as YAML in a Git repo",
-          "Review is good, but a kill through a pipeline takes minutes, and 400 changes a day by PMs is not a PR flow."
-        ]
-      ],
-      "summary": [
-        "Flag store",
-        "PostgreSQL",
-        "etcd, a Git repo",
-        "version + audit in one transaction"
-      ],
-      "course": "building-blocks course, part 2 §2.4 (transactions) and part 4 §4.6",
-      "parts": "2 §2.4, 4 §4.6"
-    },
-    {
-      "id": "snap",
-      "heading": "Snapshot store: signed rulesets in a blob store",
-      "kicker": "Technology · snapshot store",
-      "title": "A signed snapshot per version, readable when everything else is down",
-      "pick": "Object storage, replicated to every region",
-      "why": "The most available thing the company runs, with no server of ours in front of it: a start-up source that fails with neither the flag service nor the relays.",
-      "how": "On every change the publisher writes `env/service/v813.json` and moves `latest`, signed with a key the SDK trusts; the SDK checks the signature before it loads one.",
-      "detail": "About 300 KB per service and version, 400 versions a day across a few hundred services: tens of gigabytes a day, expired after 90 days. The signature matters: a writable bucket would otherwise be a way to change every flag in the company. The same objects are the origin of the mobile edge cache in challenge four.",
-      "rejected": [
-        [
-          "The flag service's database at start-up",
-          "Couples every start to the control plane: a store outage blocks a deploy."
-        ],
-        [
-          "A ruleset baked into the image only",
-          "Stale from the next change on, and a kill flipped since the build is lost."
-        ]
-      ],
-      "summary": [
-        "Snapshot store",
-        "object storage, signed",
-        "the database, the image",
-        "starts with the control plane down"
-      ],
-      "course": "building-blocks course, part 13 §13.7 (static stability) and part 5 §5.2 (object storage)",
-      "parts": "13 §13.7, 5 §5.2"
-    },
-    {
-      "id": "cdn",
-      "heading": "Edge cache: client rulesets on a CDN",
-      "kicker": "Technology · edge cache",
-      "title": "One cached object per app and version, evaluated on the phone",
-      "pick": "The company's CDN in front of the snapshot store",
-      "why": "Every phone of one app version fetches the same bytes, so 50,000 fetches a second become cache hits and 304s.",
-      "how": "The client ruleset holds only rules on attributes the device already knows (app version, OS, country, a hashed user key), compiled for the app's schema version; `ETag` is the ruleset version.",
-      "detail": "About 200 client flags, 18 KB compressed. A 60 s edge TTL plus a purge on a kill; most foreground checks are a 304 of a few hundred bytes. Rules that need server-side data (a list of user IDs, an account's plan) never ship to the phone: the server evaluates those and returns a value in its own API responses.",
-      "rejected": [
-        [
-          "Evaluate per user at origin",
-          "50,000 uncachable calls a second at a campaign, with user data in every request."
-        ],
-        [
-          "A stream per phone",
-          "30 M open connections and the battery cost of keeping them, for changes that arrive minutes apart."
-        ]
-      ],
-      "summary": [
-        "Edge cache",
-        "CDN, ETag by version",
-        "per-user origin, streams",
-        "one object serves every phone"
-      ],
-      "course": "building-blocks course, part 5 §5.4 (CDNs and cache keys)",
-      "parts": "5 §5.4"
-    }
-  ],
-  "challenges": {
-    "1": [
-      "A random number per evaluation",
-      "the same user flips on every request: 10 % of requests, not 10 % of users."
+ "_doc": "Single source for SD-26's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py (tech cards in chapter 4, the matrix in chapter 6); the generated Markdown carries them through the slides. Container technologies on the C4 boxes live in workspace.dsl. Text is Markdown-lite: `code` and **bold** only.",
+ "stack": [
+  {
+   "id": "sdk",
+   "heading": "Flag SDK: in process, one per language",
+   "kicker": "Technology · flag SDK",
+   "title": "A library in every service: the check never leaves the process",
+   "pick": "A small library per language (Go, Java, TypeScript) over one evaluation spec",
+   "why": "Zero network hops: a map lookup, a rule walk and a hash, about a microsecond.",
+   "how": "An immutable ruleset in memory, swapped whole by one pointer when a new version arrives. `flag(key, user, default)` never blocks and never throws: on any error it returns the default.",
+   "detail": "Three SDKs share one written evaluation spec and about 400 test vectors (rule, user, expected variant); a language whose SDK fails one vector does not ship. The SDK holds only the flags its service declared, about 300 of 5,000, so a ruleset is a few hundred kilobytes. It counts evaluations per flag, variant and ruleset version, and exports the counts every minute; it never logs per evaluation.",
+   "rejected": [
+    [
+     "A remote evaluation API",
+     "200 M calls a second at peak, and the flag system on the path of every request."
     ],
-    "2": [
-      "Polling the full ruleset every 5 s",
-      "10,000 × 300 KB ÷ 5 s = 600 MB/s for nothing, and still 5 s plus jitter in the worst case."
-    ],
-    "3": [
-      "Block start-up until the flag service answers",
-      "a flag outage becomes a fleet-wide outage at the next deploy."
-    ],
-    "4": [
-      "Ship the server ruleset to phones",
-      "user lists and plan rules in every app, and an old app crashes on a rule type it does not know."
-    ],
-    "5": [
-      "An approval on every change",
-      "400 a day are rubber-stamped, and a kill waits for a reviewer."
-    ],
-    "6": [
-      "Alerting on the flag service's own health",
-      "it is green while 300 instances run a ruleset an hour old."
+    [
+     "A sidecar evaluator on localhost",
+     "A process to deploy beside every service and a call per check; one SDK per language is cheaper."
     ]
+   ],
+   "summary": [
+    "Flag SDK",
+    "a library per language",
+    "remote API, sidecar",
+    "no hop on the check"
+   ],
+   "course": "building-blocks course, part 4 §4.6 (configuration distribution) and part 13 §13.7 (static stability)",
+   "parts": "4 §4.6, 13 §13.7"
+  },
+  {
+   "id": "relay",
+   "heading": "Relay tier: versioned deltas over server-sent events",
+   "kicker": "Technology · relay tier",
+   "title": "Relays that hold every stream, so the flag service holds none",
+   "pick": "A stateless Go relay, three per region, streaming over SSE",
+   "why": "One HTTP response per instance that never ends: works through every proxy, resumes by `Last-Event-ID`, and the store sees nine readers, not 10,000.",
+   "how": "Each relay keeps the current ruleset per environment in memory and tails the `change_log` table by `env_version` (LISTEN/NOTIFY to wake, a 1 s poll as the safety net). Every change is an event with its version as the ID.",
+   "detail": "About 3,300 streams per region, so three relays hold 1,100 each with room to lose one. A change is about 1 KB, so a kill fans out as 10 MB across the fleet in well under a second. A reconnect up to 50 versions behind gets one batch, the latest rule per changed flag; further behind, it is sent to the snapshot, then streams from there. For a flag a service does not use, its stream carries the version number alone. Relays are rolled one at a time and reconnects are spread with 0–5 s of jitter.",
+   "rejected": [
+    [
+     "A Kafka consumer in every instance",
+     "10,000 consumers, a client in every language, and the broker becomes a start-up dependency."
+    ],
+    [
+     "etcd watches from every instance",
+     "10,000 watchers on the consensus store, so the coordination store becomes the blast radius."
+    ]
+   ],
+   "summary": [
+    "Relay tier",
+    "Go relays, SSE",
+    "Kafka per instance, etcd watch",
+    "fan-out off the store"
+   ],
+   "course": "building-blocks course, part 4 §4.6 and part 9 §9.3 (push against pull)",
+   "parts": "4 §4.6, 9 §9.3",
+   "drill": [
+    "Why server-sent events and not WebSockets?",
+    "The traffic is one way, server to SDK. SSE is plain HTTP, passes every proxy and load balancer the company already runs, and has resume by event ID built in. WebSockets add a second protocol for a channel that never needs to talk back.",
+    "one way, plain HTTP, resume built in"
+   ]
+  },
+  {
+   "id": "fdb",
+   "heading": "Flag store: PostgreSQL, versions and the audit in one transaction",
+   "kicker": "Technology · flag store",
+   "title": "PostgreSQL: a change, its version and its audit row commit together",
+   "pick": "PostgreSQL, a primary with a synchronous standby",
+   "why": "Hundreds of changes a day is a tiny write load; what matters is that the version, the approval and the audit row are one transaction, and that audits are queries.",
+   "how": "A change takes the next `env_version` from a per-environment counter row, then inserts a `flag_version` row and a `change_log` row and calls `NOTIFY`, all in one transaction. Nothing on the evaluation path reads it.",
+   "detail": "12,000 changes a month at about 2 KB is 24 MB a month, about 2 GB in seven years: the audit is kept whole. The counter row, locked until commit, gives every change a total order with no holes (a database sequence would not), which is what lets an SDK detect a gap. Reads by relays are a range scan on `(env, env_version)`. If the store is down, edits stop and nothing else does.",
+   "rejected": [
+    [
+     "etcd as the source of truth",
+     "Watch is right, but approvals, owners and audit queries are relational."
+    ],
+    [
+     "Flags as YAML in a Git repo",
+     "Review is good, but a kill through a pipeline takes minutes, and 400 changes a day by PMs is not a PR flow."
+    ]
+   ],
+   "summary": [
+    "Flag store",
+    "PostgreSQL",
+    "etcd, a Git repo",
+    "version + audit in one transaction"
+   ],
+   "course": "building-blocks course, part 2 §2.4 (transactions) and part 4 §4.6",
+   "parts": "2 §2.4, 4 §4.6"
+  },
+  {
+   "id": "snap",
+   "heading": "Snapshot store: signed rulesets in a blob store",
+   "kicker": "Technology · snapshot store",
+   "title": "A signed snapshot per version, readable when everything else is down",
+   "pick": "Object storage, replicated to every region",
+   "why": "The most available thing the company runs, with no server of ours in front of it: a start-up source that fails with neither the flag service nor the relays.",
+   "how": "On every change the publisher writes `env/service/v813.json` and moves `latest`, signed with a key the SDK trusts; the SDK checks the signature before it loads one.",
+   "detail": "About 300 KB per service and version, 400 versions a day across a few hundred services: tens of gigabytes a day, expired after 90 days. The signature matters: a writable bucket would otherwise be a way to change every flag in the company. The same objects are the origin of the mobile edge cache in challenge four.",
+   "rejected": [
+    [
+     "The flag service's database at start-up",
+     "Couples every start to the control plane: a store outage blocks a deploy."
+    ],
+    [
+     "A ruleset baked into the image only",
+     "Stale from the next change on, and a kill flipped since the build is lost."
+    ]
+   ],
+   "summary": [
+    "Snapshot store",
+    "object storage, signed",
+    "the database, the image",
+    "starts with the control plane down"
+   ],
+   "course": "building-blocks course, part 13 §13.7 (static stability) and part 5 §5.2 (object storage)",
+   "parts": "13 §13.7, 5 §5.2"
+  },
+  {
+   "id": "cdn",
+   "heading": "Edge cache: client rulesets on a CDN",
+   "kicker": "Technology · edge cache",
+   "title": "One cached object per app and version, evaluated on the phone",
+   "pick": "The company's CDN in front of the snapshot store",
+   "why": "Every phone of one app version fetches the same bytes, so 50,000 fetches a second become cache hits and 304s.",
+   "how": "The client ruleset holds only rules on attributes the device already knows (app version, OS, country, a hashed user key), compiled for the app's schema version; `ETag` is the ruleset version.",
+   "detail": "About 200 client flags, 18 KB compressed. A 60 s edge TTL plus a purge on a kill; most foreground checks are a 304 of a few hundred bytes. Rules that need server-side data (a list of user IDs, an account's plan) never ship to the phone: the server evaluates those and returns a value in its own API responses.",
+   "rejected": [
+    [
+     "Evaluate per user at origin",
+     "50,000 uncachable calls a second at a campaign, with user data in every request."
+    ],
+    [
+     "A stream per phone",
+     "30 M open connections and the battery cost of keeping them, for changes that arrive minutes apart."
+    ]
+   ],
+   "summary": [
+    "Edge cache",
+    "CDN, ETag by version",
+    "per-user origin, streams",
+    "one object serves every phone"
+   ],
+   "course": "building-blocks course, part 5 §5.4 (CDNs and cache keys)",
+   "parts": "5 §5.4"
   }
+ ],
+ "challenges": {
+  "1": {
+   "rejected": [
+    "Polling the full ruleset every 5 s",
+    "10,000 × 300 KB ÷ 5 s = 600 MB/s for nothing, and still 5 s plus jitter in the worst case."
+   ],
+   "runner_ups": [
+    {
+     "id": "R1",
+     "name": "Poll every 5 s with an ETag",
+     "view": "ru-etag",
+     "how_title": "Every 5 s: “has version 812 changed?”, usually 304",
+     "breaks_at": "Cheap while idle; 5–8 s for a kill, and 3 GB per widely used change",
+     "number_ref": "E-etag",
+     "number_text": "5 s period + jitter + one retry = 5–8 s worst case; 10,000 × 300 KB = 3 GB in one 5 s window",
+     "keeps_title": "What the pick keeps from R1, and what it adds",
+     "winner_keeps": "The poll itself, as the **fallback** when a stream is gone, and the version as the `ETag`, so an unchanged ruleset costs a `304`.",
+     "winner_adds": "**Push**: a change travels as a ~1 KB delta the moment it commits, so a kill takes ~2 s and nobody re-downloads 300 KB for a 1 KB edit.",
+     "how_seq": "seq-ru1-how",
+     "breaks_seq": "seq-ru1-breaks"
+    },
+    {
+     "id": "R2",
+     "name": "A watch per instance on a consensus store",
+     "view": "ru-watch",
+     "how_title": "Each flag a key; each instance watches its prefix from a revision",
+     "breaks_at": "Fast and ordered, but 10,000 watchers on the store that holds the locks",
+     "number_ref": "E-streams",
+     "number_text": "10,000 watchers; after a compacted revision, 10,000 × 300 KB = 3 GB of re-lists from the coordination store",
+     "keeps_title": "What the pick keeps from R2, and what it adds",
+     "winner_keeps": "Its whole model: **one ordered revision** per environment (`env_version`), **watch from a revision** (`Last-Event-ID`), and a full re-list when history is gone (the snapshot).",
+     "winner_adds": "**Relays** between the store and the fleet, so the store has ~9 readers, not 10,000; snapshots in a **blob store**, so a re-list never touches the database.",
+     "how_seq": "seq-ru2-how",
+     "breaks_seq": "seq-ru2-breaks"
+    }
+   ]
+  },
+  "2": [
+   "Block start-up until the flag service answers",
+   "a flag outage becomes a fleet-wide outage at the next deploy."
+  ],
+  "3": [
+   "Ship the server ruleset to phones",
+   "user lists and plan rules in every app, and an old app crashes on a rule type it does not know."
+  ],
+  "4": [
+   "An approval on every change",
+   "400 a day are rubber-stamped, and a kill waits for a reviewer."
+  ],
+  "5": [
+   "Alerting on the flag service's own health",
+   "it is green while 300 instances run a ruleset an hour old."
+  ]
+ }
 }

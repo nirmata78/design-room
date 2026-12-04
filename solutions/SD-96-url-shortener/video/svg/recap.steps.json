@@ -1,0 +1,29 @@
+[
+  [
+    "p:badge:edge"
+  ],
+  [
+    "p:badge:redirect"
+  ],
+  [
+    "p:badge:cache"
+  ],
+  [
+    "p:badge:store"
+  ],
+  [
+    "p:badge:create"
+  ],
+  [
+    "p:badge:alloc"
+  ],
+  [
+    "p:badge:events"
+  ],
+  [
+    "p:badge:stats"
+  ],
+  [
+    "p:badge:probe"
+  ]
+]

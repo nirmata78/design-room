@@ -35,49 +35,113 @@ S(tech(**ST.tech("api")), ST.say("api"))
 S(tech(**ST.tech("geo")), ST.say("geo"))
 
 # ───────── Challenge 1 · two riders, one driver (the contention crux) ─────────
+# Beat order (GUIDELINES §4.2, issue #18): options matrix → runner-ups R1, R2 deep-dived → the pick's mechanism, earned.
 challenge(1, T, "Two riders, one driver", "Two riders on the same block tap request at the same instant, and your location index returns the same nearest driver to both. Walk me through what V1 does.",
-          ["N: Challenge one is the crux. Candidates who treat ride matching as only a geohash fail here."])
+          ["N: Challenge one is the crux. Candidates who treat ride matching as only a geohash fail here."], crux=True, race=True)
 
-S(trace("Challenge 1 of 6 · the trace", "Two API pods, one nearest driver, a read-then-write race", [
-  ("18:00:00.100", "r-77 hits API pod A → index returns driver d-42 as nearest available"),
-  ("18:00:00.115", "r-78 hits API pod B → index also returns " + B("driver d-42")),
-  ("18:00:00.180", "pod A and pod B both write offers for d-42 and push them to d-42"),
-  ("18:00:03.400", B("d-42 accepts both → two riders stand at the kerb for one car (" + pid("S1") + ")"))],
-  hedge=("At scale", "At 2,100 requests/s in one city on New Year's Eve, concurrent pickups in one cell happen every second.")), [
+stage("Challenge 1 of 6 · the trace", "Two API pods, one nearest driver, a read-then-write race", "seq-c1-race", [
  "C: Trace what V1 does.", P,
- "C: Rider r-seventy-seven hits API pod A, which queries the index and gets driver d-forty-two.", P,
- "C: Fifteen milliseconds later, rider r-seventy-eight hits API pod B, which queries the same index and also gets d-forty-two.", P,
- "C: Both pods write an offer and push it down d-forty-two's stream.", P,
- "C: The driver accepts both, and two riders stand at the kerb for one car.", P,
- "C: At two thousand one hundred requests a second in a busy city, this happens every second."])
-
+ "C: Rider r-seventy-seven hits API pod A,", P,
+ "C: which asks the index for the nearest available driver,", P,
+ "C: and gets d-forty-two.", P,
+ "C: Fifteen milliseconds later, rider r-seventy-eight hits API pod B,", P,
+ "C: which asks the same index,", P,
+ "C: and also gets d-forty-two. The index knows where drivers are, not who has claimed them.", P,
+ "C: Pod A pushes its offer to d-forty-two,", P,
+ "C: and so does pod B.", P,
+ "C: The driver accepts both, and two riders stand at the kerb for one car. And it isn't rare: chapter two's contention estimate says about fifteen colliding pairs per hot cell, every two seconds."],
+ q=True, red=True, cap="Challenge 1 trace: two stateless API pods read the same nearest driver and both offer it")
 stage("Challenge 1 of 6 · the break", "V1 does a read in the index, then an unguarded write in the store", "v1-break", [
  "C: Here is V1 with the break marked.", P,
  "C: Stateless ride API pods read candidates from the in-memory index,", P,
- f"C: and then write assignments to the trip store with no single writer and no conditional claim. Read-then-write across two stores breaks {ps('S1')}."],
+ f"C: and then write assignments to the trip store with no conditional claim. Read-then-write across two stores breaks {ps('S1')}."],
  cap="V1 break: stateless API pods race between reading the index and writing the trip store")
 
-mech_slide(1, 5, "One city leader + a fenced conditional claim", pid("S1"),
-           "One matcher leader per city (etcd lease epoch) claims each driver via one conditional SQL UPDATE checking available, version, and epoch.",
-           "Two riders offered one driver; a deposed leader still assigning cars.",
-           "A 5 s leader-failover pause; one conditional SQL write per offer.", [
- "C: Mechanism one.", P, f"C: It protects {ps('S1')}.", P,
- "C: First, elect one matcher leader per city behind an etcd lease so pods in the same city never race. Second, claim each driver with one conditional SQL UPDATE that checks available, the row version, and the city lease epoch.", P,
- "C: That rules out two riders getting one driver, and fences off a paused leader that lost its lease.", P,
- "C: It costs a brief failover pause when a matcher pod dies, and one conditional update per offer."], part="Mechanism")
+S(plain("Challenge 1 of 6 · the options", "Six ways to stop double assignment, before picking one", table(["Approach", "Keeps " + pid("S1"), "Fails when"], [
+  ["A · positions and claims in one SQL database", "yes, with locks", "1.25 M spatial updates/s melt it (estimate 1)"],
+  ["B · nearest wins, no claim step (V1)", "no", "~15 collisions per hot cell per tick"],
+  ["C · a Redis lock per driver", "<b>not on failover</b>", "runner-up R1: next"],
+  ["D · one global solver for all cities", "yes", "couples independent cities into one failure domain"],
+  ["F · stateless pods + SQL compare-and-set", "<b>yes</b>", "runner-up R2: correct, but contention costs"],
+  ["E · one writer per city + fenced compare-and-set", "yes", "to be earned: after R1 and R2"]], "bt xs mx")), [
+ "C: Six options. I'll go fast on the ones that fail on one obvious axis, and slow on the two an interviewer would actually argue for.", P,
+ "C: A, everything in one SQL database: estimate one already ruled it out at one point two five million writes a second.", P,
+ "C: B is V1: no claim step, and we just saw it collide fifteen times a tick.", P,
+ "C: C, a Redis lock per driver. This is the one interviewers name, so it gets a deep dive: runner-up R1.", P,
+ "C: D, one global solver: correct, but it couples independent cities into one failure domain for nothing.", P,
+ "C: F, stateless pods doing a conditional SQL update, with no leader. This one is actually correct. It's the closest rival, runner-up R2.", P,
+ "C: And E, one writer per city with a fenced compare-and-set. I'm not going to assert it. Let me earn it against R1 and R2 first."])
 
-S(plain("Challenge 1 of 6 · the options", "Five ways to prevent double-assignment, one picked", table(["Approach", "Protects " + pid("S1"), "1.25 M writes/s", "Fails when"], [
-  ["A · all positions and claims in one SQL DB", "with locks", "no", "1.25 M spatial updates/s melt the DB"],
-  ["B · in-memory geo index, nearest wins, no claim", "no", "yes", "two concurrent requests take one driver"],
-  ["C · geo index + Redis SETNX lock per driver", "no on failover", "yes", "async Redis replication loses locks on failover"],
-  ["D · one global solver across all cities", "yes", "no", "couples independent cities into one failure domain"],
-  ("pick", ["<b>E · city index + city leader + fenced SQL CAS</b>", "yes", "yes", "up to 5 s leader failover; loser retries next tick"])], "bt xs mx")), [
- "C: Five options.", P,
- "C: A, put everything in one SQL database: dies at one point two five million writes a second.", P,
- "C: B, V1's nearest-wins without a claim: double-assigns under contention.", P,
- "C: C, Redis SETNX locks: asynchronous Redis replication loses locks on primary failover.", P,
- "C: D, one global solver across all cities: couples independent failure domains for nothing.", P,
- "C: E, our pick: in-memory index per city, one matcher leader per city, and a fenced conditional update in regional PostgreSQL."])
+runner_up(1, ST.runner(1, "R1"), dict(
+  view=[
+ "C: Runner-up R1, drawn on the same board.", P,
+ "C: Here's V1, exactly where we left it.", P,
+ "C: R1 draws in one box: a Redis lock store, which a ride API pod calls before it writes a trip.", P,
+ "C: The pods are coloured: they stay stateless, and each takes a lock on the driver it wants.", P,
+ "C: And the lock store is coloured too: the one box V1 doesn't have. Everything in blue is unchanged."],
+  how=[
+ "C: How it works, step by step.", P,
+ "C: Pod A asks the index for the nearest available driver,", P,
+ "C: and gets d-forty-two.", P,
+ "C: It runs SET lock colon d-forty-two, with N-X and a fifteen-second expiry. N-X means only if the key doesn't exist.", P,
+ "C: It gets OK: pod A holds d-forty-two.", P,
+ "C: It writes trip r-seventy-seven with driver d-forty-two in PostgreSQL.", P,
+ "C: Pod B tries the same lock,", P,
+ "C: and gets nil, so it moves to its next candidate.", P,
+ "C: Accept, decline or the fifteen-second expiry releases the lock. On a normal day, this works."],
+  breaks=[
+ "C: Where it breaks.", P,
+ "C: Pod A's SET N-X goes to the Redis primary,", P,
+ "C: which acknowledges before its replica has the key. Redis replicates asynchronously.", P,
+ "C: Thirty milliseconds later the primary dies, and the replica is promoted, without the lock.", P,
+ "C: Pod B now takes the same lock,", P,
+ "C: and gets OK. A second owner.", P,
+ "C: Pod A writes its trip,", P,
+ f"C: and pod B writes its own, for the same driver. Two riders, one driver: {ps('S1')} is broken, against a requirement of zero.", P,
+ "C: Second: the lock and the trip live in two stores, with no atomic write between them. A pod that crashes between the two leaves an orphan lock and an idle driver for fifteen seconds.", P,
+ "C: Third: a pod that pauses for twenty seconds in garbage collection wakes up after the lock expired and still writes. Without a fencing token, nothing stops it.", P,
+ "C: And chapter two's number says how often the race happens: fifteen pairs per hot cell per tick. Any failover window catches some of them. And once you add a fenced check in the database to fix the third problem, the lock itself is redundant."],
+  keeps=[
+ "C: So what does the pick keep from R1?", P,
+ "C: Only the idea of a time limit. The fifteen-second expiry becomes the offer's expiry in challenge two.", P,
+ "C: What it adds: the claim lives in the same durable row as the trip state, behind a synchronous standby."]))
+
+runner_up(1, ST.runner(1, "R2"), dict(
+  view=[
+ "C: Runner-up R2, the strongest rival, on the same board.", P,
+ "C: V1 again: I've erased the lock store, because R2 doesn't need it.", P,
+ "C: The ride API pods are coloured: any pod can claim a driver.", P,
+ "C: And so is the trip store: the claim happens there, as one conditional update."],
+  how=[
+ "C: How it works.", P,
+ "C: Pod A asks the index for candidates,", P,
+ "C: and gets d-forty-two, at version eighteen.", P,
+ "C: It runs one UPDATE on driver state: set it offered, where the driver is d-forty-two, the state is available and the version is still eighteen.", P,
+ "C: One row comes back: pod A owns d-forty-two, writes the offer and pushes it.", P,
+ "C: Pod B runs the same update fifteen milliseconds later,", P,
+ "C: and gets zero rows. It re-reads the index and tries again."],
+  breaks=[
+ "C: Where does it break?", P,
+ f"C: Honestly, on safety, it doesn't. Exactly one update wins, on any pod, through any failover. {ps('S1')} holds.", P,
+ "C: It breaks on numbers. In a hot cell, seventy-four requests chase a hundred and eighty drivers every two seconds,", P,
+ "C: each pod claiming its nearest driver.", P,
+ "C: About fifteen collide: one downtown request in five loses its first choice,", P,
+ "C: and retries, at about seven tenths of a second each.", P,
+ "C: Two retries in a row eat the one point eight seconds of spare from our budget, and New Year's Eve is exactly when they stack.", P,
+ "C: And first come, first served gives the nearest driver to whoever asked first, which is not the best match for the block. Hold that thought for challenge five. So R2 fails on the contention estimate and the derived budget, not on correctness."],
+  keeps=[
+ "C: What does the pick keep from R2?", P,
+ "C: The compare-and-set, exactly: the same where-clause on state and version.", P,
+ "C: What it adds: one writer per city, so no two pods race and a two-second batch becomes possible. And the epoch, which fences that one writer when it's deposed. So the pick is R2 plus two named fixes, not an assertion."]))
+
+mech_slide(1, 5, "One city writer + a fenced conditional claim", pid("S1"),
+           "One matcher leader per city (etcd lease, epoch) claims each driver with one conditional SQL UPDATE checking available, version and epoch.",
+           "Two riders offered one driver; a deposed leader still assigning cars; R2's retries inside a tick.",
+           "A few seconds of leader failover; one conditional write per offer.", [
+ "C: Now the mechanism, earned.", P, f"C: It protects {ps('S1')}.", P,
+ "C: One matcher leader per city, elected behind an etcd lease with an epoch number, so pods in the same city never race. And each driver is claimed with one conditional SQL update that checks available, the row version, and the city epoch.", P,
+ "C: That rules out two riders getting one driver, a deposed leader still assigning cars, and R2's retries within a tick.", P,
+ "C: It costs a few seconds of pause when a matcher leader dies, and one conditional write per offer."], part="Mechanism")
 
 stage("Mechanism 1 · at protocol level", "A new leader at epoch 7 fences a deposed leader at epoch 6", "seq-claim", [
  "C: Watch the fencing token at protocol level.", P,
@@ -97,9 +161,26 @@ stage("Challenge 1 of 6 · the C4 delta", "V2 adds the Matcher: one leader per c
 S(plain("Challenge 1 of 6 · the claim, in SQL", "The entire safety guarantee is one WHERE clause",
   code("UPDATE driver_state\n   SET state = 'offered', trip_id = $2,\n       version = version + 1\n WHERE driver_id = $1 AND state = 'available'\n   AND version = $3\n   AND $4 >= (SELECT epoch FROM city_lease\n              WHERE city_id = driver_state.city_id)\nRETURNING version;", "sql", hl=(4, 5, 6)) +
   rejl(*ST.rej(1))), [
- "C: Here is the exact SQL claim. Lines four and five check that the driver is still available at version $3. Line six checks that our matcher epoch $4 is at least the city's current epoch.",
- "C: One row back means claimed; zero rows means lost, retry on the next tick. No lock is held across a network hop.", P,
- "C: Rejected: Redis SETNX as the driver claim. After a primary failover the asynchronous replica may not have the lock, handing the driver to two riders."])
+ "C: Here is the exact claim. Lines four and five check that the driver is still available at the version we read. Line six checks that our matcher's epoch is at least the city's current epoch.",
+ "C: One row back means claimed; zero rows means lost, retry next tick. No lock is held across a network hop.", P,
+ "C: Rejected: Redis SETNX as the driver claim. We just walked it: after a failover the asynchronous replica may not have the lock."])
+
+stage("Challenge 1 of 6 · the data delta", "The claim needs two things the model didn't have", "erd-c1", [
+ "C: This claim needs two things chapter three didn't have, and now they arrive, marked new.", P,
+ "C: A version on driver state: the compare in compare-and-set.", P,
+ "C: And a city lease table: city ID, epoch, leader ID. It mirrors the etcd leader lease so the database itself can fence a deposed leader."],
+ cap="Data delta, challenge 1: driver_state.version and the city_lease table")
+
+api_build("Challenge 1 of 6 · the API delta", "The offer carries the version it claimed", "StreamDriver offers", [
+  ("message Offer {\n  string ride_id = 1; ...", (), "old"),
+  ("  int64 driver_version = 4;", ("S1",)),
+  ("}\nmessage Accept {\n  string ride_id = 1;", (), "old"),
+  ("  int64 driver_version = 2;", ("S1",)),
+  ("}", (), "old")], [
+ "C: And the contract changes by one field in two messages.", P,
+ "C: The offer carries the driver version the claim produced, nineteen.", P,
+ f"C: The accept echoes it back. An accept for a claim that has since been superseded doesn't match the row's version, and is rejected. Same {ps('S1')}, enforced at the edge."],
+ label="protobuf", lang="pseudo", delta=True)
 
 S(tech(**ST.tech("match")), ST.say("match"))
 S(tech(**ST.tech("trips")), ST.say("trips"))
@@ -107,19 +188,19 @@ S(tech(**ST.tech("trips")), ST.say("trips"))
 push("The PostgreSQL primary for that region fails over in the middle of New Year's Eve. What happens to claims in flight?")
 S(plain("Challenge 1 of 6 · one level deeper", "Synchronous cross-zone standby: pause for seconds, never double-assign", cards(
   ("grn", "Synchronous standby", "Every claim commits to a synchronous standby in a second zone before returning 1 row to the matcher."),
-  ("amb", "10–30 s promotion pause", "During primary failover, claims fail closed; pending ride requests stay in the matcher's memory batch and retry."),
-  ("red", "Honest trade-off", "Matching in that region pauses for 10–30 s on a database failover so that double-assignment stays at zero."), cols=3)), [
- P, "C: The regional PostgreSQL uses a synchronous cross-zone standby, so promotion never forgets a committed claim.", P,
+  ("amb", "10–30 s promotion pause", "During failover, claims fail closed; pending requests stay in the matcher's batch and retry."),
+  ("red", "Honest trade-off", "Matching in that region pauses for 10–30 s so that double assignment stays at zero."), cols=3)), [
+ P, "C: The regional PostgreSQL uses a synchronous cross-zone standby, so promotion never forgets a committed claim. That's exactly what R1's Redis could not promise.", P,
  "C: During the ten to thirty seconds of promotion, claims fail closed and requests wait in the matcher's batch.", P,
  f"C: Matching pauses briefly so {ps('S1')} is never broken."])
 
 say_slide([
  "<b>The index can be stale</b>; the claim can never be wrong",
- "<b>One matcher leader per city</b> under an etcd lease epoch",
- "<b>One conditional SQL UPDATE</b> checks <code>available</code>, <code>version</code>, and <code>epoch</code>"], [
+ "<b>A Redis lock fails on failover; stateless CAS is safe but contended</b>",
+ "<b>One writer per city + one fenced conditional UPDATE</b> on available, version, epoch"], [
  "[+]", "V: If asked, I'd say: the location index can be four seconds stale, but the claim can never be wrong.",
- "[+]", "V: One matcher leads each city under an etcd lease epoch,",
- "[+]", "V: and claiming a driver is one conditional SQL update checking available, row version, and city epoch, backed by a synchronous standby.",
+ "[+]", "V: A Redis lock loses claims on failover. Stateless pods with a conditional update are safe, but at fifteen collisions per hot cell per tick they retry past the budget.",
+ "[+]", "V: So: keep their compare-and-set, add one matcher per city under an etcd lease, and fence it with the epoch in the same update, on a synchronous standby.",
  "[pause: 1.0]",
  "N: That fix creates the next question: we claimed the driver. What if their phone dies and never answers?"])
 
@@ -127,19 +208,16 @@ say_slide([
 challenge(2, T, "The driver who vanishes", "A driver accepts the offer, drives into a tunnel five seconds later, and their phone crashes. What happens to the rider, and what happens to that driver's row in your database?",
           ["N: Challenge two is the second half of the crux: a claim without a lease is a resource leak."])
 
-S(trace("Challenge 2 of 6 · the trace", "A trip nobody is driving, and a driver leaked from the pool", [
-  ("18:02:00", "driver d-42 accepts offer o-901; trip t-5512 moves to accepted"),
-  ("18:02:05", "d-42's phone crashes inside a tunnel; the gRPC stream goes silent"),
-  ("18:02:05 → 18:09", B("the rider stares at a frozen car icon for seven minutes")),
-  ("18:09:10", B("the rider cancels angry; d-42 reboots at 18:15 still stuck in state='on_trip'"))],
-  hedge=("Two leaks at once", "The rider waits minutes for a ghost car, and the driver row stays locked until a human or a cron job cleans it up.")), [
+stage("Challenge 2 of 6 · the trace", "A trip nobody is driving, and a driver leaked from the pool", "seq-c2-vanish", [
  "C: Trace what happens without leases.", P,
- "C: Driver d-forty-two accepts offer o-nine-oh-one, and trip t-fifty-five-twelve starts.", P,
- "C: Five seconds later the phone crashes in a tunnel.", P,
- "C: The rider watches a frozen car icon for seven minutes.", P,
- "C: The rider cancels angry, and when the phone reboots, the driver is still marked on a trip.", P,
- "C: Two leaks: a stranded rider and a leaked driver."])
-
+ "C: Driver d-forty-two accepts offer o-nine-oh-one,", P,
+ "C: and trip t-fifty-five-twelve moves to accepted.", P,
+ "C: The rider is told the car is four minutes away.", P,
+ "C: Five seconds later the phone crashes in a tunnel, and the stream goes silent.", P,
+ "C: The rider watches a frozen car icon for seven minutes,", P,
+ "C: and cancels, angry.", P,
+ "C: When the phone reboots, the driver is still marked on a trip. Two leaks: a stranded rider and a driver lost to the pool."],
+ q=True, red=True, cap="Challenge 2 trace: a silent phone strands the rider and leaks the driver")
 stage("C4 level 3 · inside the Matcher", "Six components inside the Matcher container", "comp-match", [
  "C: Open the matcher's C4 component view once in full.", P,
  "C: Requests arrive from the ride API into a batcher and a candidate finder that queries the location index.", P,
@@ -197,6 +275,33 @@ S(plain("Challenge 2 of 6 · choosing the lease number", "30 seconds balances tw
  "C: Two minutes eliminates false releases at the rider's expense.", P,
  "C: Thirty seconds is our initial target, tuned from each city's heartbeat gap distribution."])
 
+stage("Challenge 2 of 6 · the data delta", "An offer becomes its own row; a trip gets a lease", "erd-c2", [
+ "C: The data model grows again, because of this failure.", P,
+ "C: An offer becomes its own table: offer ID, the trip, the driver, when it expires, and its outcome. A ride can now be offered to several drivers in turn, so we need to tell those offers apart, and a fifteen-second expiry needs a place to live.", P,
+ "C: And driver state gets lease-until: the thirty-second heartbeat lease, renewed by every report."],
+ cap="Data delta, challenge 2: the offer table and driver_state.lease_until")
+
+api_build("Challenge 2 of 6 · the API delta", "Accept names the offer, and the offer says when it dies", "StreamDriver offers", [
+  ("message Offer {\n  string ride_id = 1; ...", (), "old"),
+  ("  string offer_id = 5;\n  Timestamp expires_at = 6;", ("L2",)),
+  ("}\nmessage Accept {", (), "old"),
+  ("  string offer_id = 3;", ("S2",)),
+  ("  int64 driver_version = 2;\n}", (), "old")], [
+ "C: And the contract changes once more.", P,
+ f"C: The offer gets an ID and an expiry, so the phone can show the countdown and the server can release the driver at fifteen seconds. That's {ps('L2')}.", P,
+ f"C: Accept now names the offer, not the ride. An accept for an expired offer, or a second accept of the same offer, changes nothing: {ps('S2')}."],
+ label="protobuf", lang="pseudo", delta=True)
+
+S(dia("Challenge 2 of 6 · the lifecycle, with its timers", "Every state now has a timer or an event that exits it", "state-trip",
+      cap="The ride and driver-claim state machine after challenge 2: every non-terminal state has a bounded lease"), [
+ "C: Chapter three's lifecycle, now with the timers this challenge added.", P,
+ "C: A request starts in matching, inside its city's two-second batch.", "[+2]",
+ "C: A fenced claim moves it to offered with a fifteen-second timer.", "[+2]",
+ "C: Accepting moves it to accepted under a thirty-second lease renewed by four-second stream heartbeats.", "[+2]",
+ "C: Arrival at pickup enters on trip and hands off to trip lifecycle.", "[+3]",
+ "C: At the bottom, the two recovery loops: an unanswered or declined offer expires after fifteen seconds, frees the driver, and returns to matching.", "[+3]",
+ "C: And thirty seconds of silence from an accepted driver lapses the lease, marks the ghost driver unavailable, and puts the rider at the front of the next batch."])
+
 S(tech(**ST.tech("gw")), ST.say("gw"))
 
 push("The driver's phone exits the tunnel after 40 seconds and sends: 'I'm still on trip t-5512, heading to pickup.' What happens?")
@@ -220,19 +325,11 @@ say_slide([
 challenge(3, T, "Boundaries and hot cells", "Two geometry failures: at 7 a.m. in a suburb, the nearest driver is 50 metres away across a cell boundary and your cell lookup misses them. At 6 p.m. downtown, one cell holds 3,000 drivers. How does your index handle both?",
           ["N: Challenge three opens the geospatial index: cell boundaries at one extreme, hot downtown cells at the other."])
 
-S(trace("Challenge 3 of 6 · the trace", "Too few drivers in one cell, then too many in another", [
-  ("07:15 suburb", "pickup lands 20 m inside cell A (0 drivers); cell B across the street holds driver d-19 at 50 m"),
-  ("07:15 suburb", B("single-cell lookup returns 0 drivers → false 'no drivers available'")),
-  ("18:00 downtown", "pickup lands in Midtown cell C holding 3,000 active drivers"),
-  ("18:00 downtown", B("query returns all 3,000 drivers → 3,000 routing pairs per request"))],
-  hedge=("One fixed cell query fails both", "A single cell misses the car across the street, while a coarse cell downtown floods the ranker.")), [
- "C: Trace both extremes.", P,
- "C: Seven-fifteen in a suburb: a pickup lands twenty metres inside empty cell A, while driver d-nineteen sits fifty metres away in cell B.", P,
- "C: A single-cell lookup returns zero drivers.", P,
- "C: Six p.m. downtown: a pickup lands in cell C holding three thousand drivers.", P,
- "C: Returning all three thousand floods the ranker.", P,
- "C: One fixed cell lookup fails both."])
-
+stage("Challenge 3 of 6 · the picture", "Too few drivers in one cell, then too many in another", "cell-geo-break", [
+ "C: This one is geometry, so it's a picture, not a sequence.", P,
+ "C: Seven-fifteen in a suburb: the pickup lands just inside empty cell A, while driver d-nineteen sits fifty metres away, in cell B. A single-cell lookup returns zero drivers.", P,
+ "C: Six p.m. downtown: the pickup lands in cell C, holding three thousand drivers. Returning all of them floods the ranker with three thousand routing pairs. One fixed cell lookup fails both."],
+ q=True, red=True, cap="Challenge 3: one fixed H3 cell misses the driver next door and floods the ranker downtown")
 stage("C4 level 3 · inside the Location index", "Six components inside each city's in-memory Location index shard", "comp-geo", [
  "C: Open the location index's C4 component view once in full.", P,
  "C: Four-second updates from the gateway pass through an ingest gate and an H3 mapper.", P,
@@ -256,7 +353,7 @@ mech_slide(3, 5, "Equidistant hexagonal k-rings + hot-cell splitting", pid("L1")
            "19 map lookups for a k = 2 ring; maintaining a second resolution-9 map entry for hot cells.", [
  "C: Mechanism three: H3 hexagonal k-rings with hot-cell splitting.", P,
  f"C: It protects {ps('L1')}.", P,
- "C: Every point maps to an H3 resolution-eight hexagon with six equidistant neighbours. Queries always include ring one and expand out to ring three until they find twenty drivers; cells over three hundred drivers are dual-indexed at resolution nine.", P,
+ "C: This is the grid disk from chapter one, put to work. Every point maps to an H3 resolution-eight hexagon with six equidistant neighbours. Queries always include ring one and expand out to ring three until they find twenty drivers; cells over three hundred drivers are dual-indexed at resolution nine.", P,
  "C: That rules out boundary blindness and three-thousand-driver scans.", P,
  "C: It costs nineteen hash-map lookups per query and a second map entry in hot cells."], part="Mechanism")
 
@@ -290,6 +387,11 @@ S(plain("Challenge 3 of 6 · the k-ring query, as pseudocode", "Expand rings unt
   pseudo("def shortlist(pickup, limit=20):\n    res = 9 if is_hot(h3(pickup, 8)) else 8\n    origin = h3(pickup, res)\n    cands = []\n    for k in (0, 1, 2, 3):          # ring k only\n        for cell in h3_ring(origin, k):\n            cands.extend(cells[res][cell])\n        if len(cands) >= limit and k >= 1:\n            break                   # include k=1\n    return top_k_haversine(cands, pickup, limit)", hl=(2, 5, 8))), [
  "C: In pseudocode: line two switches to resolution nine in a hot cell. Line five expands ring zero through ring three, and line eight always includes ring one before sorting the top twenty by haversine."])
 
+stage("Challenge 3 of 6 · the data delta", "The position entry gets a second, finer cell", "erd-c3", [
+ "C: One column follows from this fix.", P,
+ "C: The in-memory position entry gets cell nine: the resolution-nine cell, filled only for drivers in a cell over three hundred."],
+ cap="Data delta, challenge 3: driver_pos.cell9 for hot cells")
+
 push("A stadium concert lets out: 20,000 riders in one cell tap request at once, and there are only 400 drivers within 5 kilometres.")
 S(plain("Challenge 3 of 6 · one level deeper", "When demand exceeds supply 50 ×, it is a queue and pricing problem", cards(
   ("grn", "Pickup-zone FIFO queue", "Requests in a saturated event cell enter an explicit virtual queue ordered by request time, matched as cars enter the zone."),
@@ -313,19 +415,16 @@ say_slide([
 challenge(4, T, "A location shard dies", "Your location index lives only in memory. The shard for a major city crashes with 50,000 active drivers on it. What breaks, for how long, and what happens when a phone flushes an old buffered GPS fix right after?",
           ["N: Challenge four tests whether you treat locations as true soft state."])
 
-S(trace("Challenge 4 of 6 · the trace", "Four seconds of an empty shard, then a 30-second-old buffered packet", [
-  ("18:00:00.0", "city 12's index shard crashes; 50,000 drivers disappear from RAM"),
-  ("18:00:00.4", "gateway pods switch routing to a fresh city-12 shard (0 drivers)"),
-  ("18:00:04.0", "every online driver has sent their next 4 s report → shard is 100 % refilled"),
-  ("18:00:04.3", B("driver d-42's phone flushes a buffered fix from 17:59:34 (seq 4805) after seq 4812"))],
-  hedge=("Two distinct hazards", "Surviving the 4-second refill window without false 'no drivers', and stopping an old packet from teleporting a car backwards.")), [
+stage("Challenge 4 of 6 · the trace", "Four seconds of an empty shard, then a stale packet", "seq-c4-shard", [
  "C: Trace the crash.", P,
  "C: At eighteen hundred, city twelve's shard crashes with fifty thousand drivers in RAM.", P,
- "C: The gateway switches to an empty standby shard.", P,
- "C: Within four seconds every online driver reports once and refills the shard.", P,
- "C: Then at four point three seconds, a phone flushes a buffered packet from thirty seconds ago, sequence four thousand eight hundred and five, after sequence four thousand eight hundred and twelve.", P,
- "C: Two hazards: the four-second refill window, and out-of-order packets."])
-
+ "C: Four hundred milliseconds later the gateway routes city twelve to a fresh, empty shard.", P,
+ "C: Every online driver sends its next four-second report,", P,
+ "C: so within four seconds the shard is full again.", P,
+ "C: Then, at four point three seconds, a phone flushes a buffered fix from thirty seconds ago, sequence four thousand eight hundred and five,", P,
+ "C: and a blind overwrite accepts it after sequence four thousand eight hundred and twelve,", P,
+ "C: so the car jumps thirty seconds backwards. Two hazards: the four-second refill window, and out-of-order packets."],
+ q=True, red=True, cap="Challenge 4 trace: a shard refills in 4 s, then a buffered packet overwrites a newer one")
 zoom("Challenge 4 of 6 · the break", "Volatile RAM loses the table, and blind overwrites accept stale packets", "shard-break",
      strip(("case", "Naive answer", "“Add synchronous replication or a disk write-ahead log to the location index.”"),
            ("case", "Break", "Sync replication doubles 1.25 M writes/s to save data that is stale in 4 s, and still lets a late packet overwrite a newer one.")), [
@@ -368,6 +467,19 @@ S(plain("Challenge 4 of 6 · ingest and expiry, as pseudocode", "Latest sequence
   pseudo("def on_location(d, lat, lng, seq, now):\n    cur = drivers.get(d)\n    if cur and seq <= cur.seq: return   # old fix: drop\n    c8, c9 = h3(lat, lng, 8), h3(lat, lng, 9)\n    if cur and cur.c8 != c8:\n        cells[8][cur.c8].discard(d)\n    cells[8][c8].add(d)\n    if len(cells[8][c8]) > 300: cells[9][c9].add(d)\n    drivers[d] = Entry(c8, c9, lat, lng, seq, now)", hl=(3, 6, 9))), [
  "C: In pseudocode: line three drops any packet whose sequence number is not newer. Lines six through nine move the driver between H3 cells in memory with no WAL and no disk I/O."])
 
+stage("Challenge 4 of 6 · the data delta", "The position entry gets a sequence number", "erd-c4", [
+ "C: And the data model gets the column this challenge needs.", P,
+ "C: Seq on the in-memory position entry: the last sequence number accepted, so an older buffered fix is dropped."],
+ cap="Data delta, challenge 4: driver_pos.seq")
+
+api_build("Challenge 4 of 6 · the API delta", "The report carries a per-driver sequence number", "StreamDriver reports", [
+  ("message LocationReport {\n  double lat = 1;\n  double lng = 2;\n  int64 ts_ms = 3;", (), "old"),
+  ("  int64 seq = 4;", ("L3",)),
+  ("}", (), "old")], [
+ "C: And the report gains one field, marked new.", P,
+ f"C: A sequence number, incremented by the phone on every fix. The ingest gate keeps a report only if its sequence is newer than the stored one. That's {ps('L3')}: only recent, in-order positions."],
+ label="protobuf", lang="pseudo", delta=True)
+
 S(tech(**ST.tech("log")), ST.say("log"))
 
 push("Four seconds of an empty shard in New Year's Eve Manhattan means 8,000 riders get told 'no drivers available' during the refill.")
@@ -393,19 +505,15 @@ say_slide([
 challenge(5, T, "Nearest is not closest", "The nearest driver by straight line is 200 metres away — across a river with the nearest bridge two kilometres upstream. And at rush hour, matching riders one by one leaves half the block with ten-minute waits. What do you change?",
           ["N: Challenge five separates a good answer from an exceptional one: road-network ETA and windowed bipartite batch matching."])
 
-S(trace("Challenge 5 of 6 · the trace", "200 metres across a river, and greedy matching steals the wrong car", [
-  ("18:00:00.1", "r-77 (west bank) asks; d-42 is 200 m across the river, d-51 is 900 m on west bank"),
-  ("18:00:00.1", B("straight-line greedy gives d-42 to r-77 → 12 min via bridge (d-51 was 4 min)")),
-  ("18:00:00.8", "r-78 (east bank, 2 min from d-42) requests 700 ms later"),
-  ("18:00:00.8", B("d-42 is gone → r-78 gets d-51 across bridge (11 min): 23 min total vs 6 min"))],
-  hedge=("Two mistakes", "Haversine ignores rivers, and greedy matching commits before seeing the request 700 ms later.")), [
+stage("Challenge 5 of 6 · the trace", "200 m across a river, and greedy takes the wrong car", "seq-c5-greedy", [
  "C: Trace how straight-line greedy matching gets both riders wrong.", P,
- "C: Rider r-seventy-seven on the west bank requests; d-forty-two is two hundred metres across the river, d-fifty-one is nine hundred metres away on the same bank.", P,
- "C: Straight-line greedy sends d-forty-two across the bridge: twelve minutes instead of four.", P,
- "C: Seven hundred milliseconds later, r-seventy-eight on the east bank requests, two minutes from d-forty-two.", P,
- "C: With d-forty-two gone, r-seventy-eight gets d-fifty-one across the bridge: twenty-three minutes total wait instead of six.", P,
- "C: Haversine ignores rivers, and greedy matching ignores requests arriving half a second later."])
-
+ "C: Rider r-seventy-seven, on the west bank, requests.", P,
+ "C: By straight line, the nearest driver is d-forty-two, two hundred metres away, but across the river.", P,
+ "C: Greedy sends d-forty-two: twelve minutes by the bridge, when d-fifty-one on the same bank was four.", P,
+ "C: Seven hundred milliseconds later rider r-seventy-eight, on the east bank and two minutes from d-forty-two, requests.", P,
+ "C: D-forty-two is gone, so r-seventy-eight gets d-fifty-one across the bridge: eleven minutes.", P,
+ "C: Twenty-three minutes of waiting in total, where seeing both requests together gives six. Haversine ignores rivers, and greedy ignores the request half a second later."],
+ q=True, red=True, cap="Challenge 5 trace: straight-line greedy matching costs 23 minutes where 6 were possible")
 zoom("Challenge 5 of 6 · the break", "Distance ranking and per-request greedy assignment", "eta-break",
      strip(("case", "Naive answer", "“Take the top driver by haversine distance as each request arrives.”"),
            ("case", "Break", "Candidate finder ranks by straight line across rivers, and a one-at-a-time assigner steals cars from neighboring riders.")), [
@@ -476,19 +584,17 @@ say_slide([
 challenge(6, T, "“No drivers” next to idle drivers", "Riders in one city are told 'no drivers available' for fifty minutes while hundreds of drivers sit idle on the street. Every server dashboard — CPU, latency, error rate — is green. How did it happen, and how would you catch it in one minute?",
           ["N: Challenge six is observability: an empty index returns a valid HTTP 200 'no drivers' response with zero server errors."])
 
-S(trace("Challenge 6 of 6 · the trace", "A silent forwarding bug makes idle drivers invisible", [
-  ("17:40", "gateway canary deploy breaks city-ID routing for 15 % of driver streams in city 3"),
-  ("17:40:12", "after 12 s of silence, those drivers expire cleanly from city 3's location index"),
-  ("17:41 → 18:30", B("riders in those neighbourhoods get 'no drivers available' in 35 ms (HTTP 200, 0 errors)")),
-  ("18:30", B("drivers complain on social media that their app says online with zero ride offers"))],
-  hedge=("Why server metrics stayed green", "'No drivers available' is a valid business outcome, not an HTTP 500.")), [
+stage("Challenge 6 of 6 · the trace", "A silent forwarding bug makes idle drivers invisible", "seq-c6-silent", [
  "C: Trace the silent failure.", P,
- "C: At seventeen-forty, a gateway deploy drops location forwarding for fifteen percent of streams in city three.", P,
- "C: Twelve seconds later those drivers expire cleanly from the index while still online on the gateway.", P,
- "C: For fifty minutes nearby riders get no-drivers-available in thirty-five milliseconds: HTTP 200, zero errors.", P,
- "C: Complaints arrive on social media first.", P,
- "C: Server error dashboards cannot see this because no-drivers is a valid 200 response."])
-
+ "C: At seventeen-forty, a gateway canary drops city routing for fifteen percent of streams in city three.", P,
+ "C: Those drivers keep reporting; their apps say online.", P,
+ "C: Twelve seconds later they expire cleanly from the index.", P,
+ "C: A rider nearby requests a ride.", P,
+ "C: The ride API asks the index for candidates,", P,
+ "C: and gets zero.", P,
+ "C: The rider sees no drivers available, in thirty-five milliseconds: HTTP 200, zero errors. Server dashboards can't see it, because no drivers is a valid answer.", P,
+ "C: Fifty minutes later, drivers post on social media that they're online with no offers."],
+ q=True, red=True, cap="Challenge 6 trace: a canary bug hides drivers while every server metric stays green")
 stage("Challenge 6 of 6 · the C4 delta", "V4 adds Probe riders: synthetic driver + rider trips in every city", "v4", [
  "C: Version four adds our final container.", P,
  "C: Probe riders: every minute in every city, a synthetic driver reports through the gateway and a synthetic rider requests thirty metres away through the ride API, asserting an offer arrives within five seconds."],

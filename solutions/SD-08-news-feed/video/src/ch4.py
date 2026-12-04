@@ -7,7 +7,7 @@ T = 6   # challenges
 
 # ───────────────────────── 4 · C4 evolution through interviewer challenges ─────────────────────────
 chapter(4, "Design, driven by challenges", 3, "V1 is the C4 container view; every challenge evolves it", [
- "C: Chapter four: the architecture, starting from version one as our C4 container view. Version one separates the write path from the read path and passes post IDs rather than bodies to ranking. Then the interviewer attacks it six times, and every fix either adds a C4 delta on the same canvas or zooms into a container's components."])
+ "C: Chapter four: the architecture, starting from version one as our C4 container view. Version one is deliberately the pull design: correct, simple, and the shape chapter five will recommend at small scale. Chapter two already told us where it breaks. Then the interviewer attacks it six times, and every fix either adds a C4 delta on the same canvas or zooms into a container's components."])
 
 stage("C4 level 2 · containers", "Version 1: separate write and read paths, pulling by author", "v1", [
  "C: Version one, drawn in the order a post travels.", P,
@@ -35,72 +35,158 @@ S(tech(**ST.tech("postsdb")), ST.say("postsdb"))
 
 # ───────── Challenge 1 · ninety thousand opens a second, and the 110 M-follower post ─────────
 challenge(1, T, "Ninety thousand opens, and the 110 M-follower post",
-          "Five hundred million daily users open the app five times a day — and on the other side, a celebrity with 110 million followers posts. Walk me through what breaks in V1, and why pure push breaks too.",
-          ["N: Challenge one is the crux of the news feed: pure pull melts on normal opens, and pure push stalls on the first celebrity post."])
+          "Five hundred million daily users open the app five times a day, and on the other side a celebrity with 110 million followers posts. Walk me through what V1 does at peak, and what you'd build instead.",
+          ["N: Challenge one is the crux of the news feed: pure pull melts on ordinary opens, and pure push stalls on the first celebrity post."], crux=True)
 
-S(trace("Challenge 1 of 6 · the trace", "Pure pull melts at 90,000 opens/s; pure push stalls on @star", [
-  ("19:00:00", "90,000 opens/s × 200 followees = " + B("18,000,000 author-index reads/s on V1")),
-  ("naive fix", "pure push on write: precompute every follower's timeline (120,000 inserts/s avg)"),
-  ("20:00:00", "@star (110 M followers) posts: 110 M ÷ 120,000/s = " + B("900 s (15 min) of the fleet")),
-  ("20:00:30", "@ana posts to 300 friends; queued behind @star → " + B("friends see it 14 min late"))],
-  hedge=("Why neither works alone", "Pull pays O(followees) on every read; push pays O(followers) on every write.")), [
- "C: The trace shows why neither pure pull nor pure push survives.", P,
- "C: At seven p.m., ninety thousand feed opens a second times two hundred followees is eighteen million author-index reads a second on V1.", P,
- "C: Switching to pure push on write looks fine for ordinary authors.", P,
- "C: Then at eight p.m., @star with a hundred and ten million followers posts once—consuming fifteen minutes of the entire fan-out fleet.", P,
- "C: Thirty seconds later, @ana posts to three hundred friends and waits fourteen minutes behind @star.", P,
- "C: Pull pays on every read; push pays on every write."])
+stage("Challenge 1 of 6 · the trace", "Seven p.m.: 90,000 opens a second, each a 200-way gather", "seq-c1-melt", [
+ "C: Trace one open on V1 at seven p.m.", P,
+ "C: Ninety thousand readers a second call GET feed.", P,
+ "C: The feed service asks the social graph who u-seven follows,", P,
+ "C: and gets two hundred authors.", P,
+ "C: It reads two hundred author-index slices, one per followee.", P,
+ "C: Times ninety thousand opens: eighteen million reads a second. Estimate one.", P,
+ "C: The store's p-ninety-nine climbs from five milliseconds to nine hundred as queues build.", P,
+ "C: Ranking waits for the slowest slice,", P,
+ "C: and the reader gets a page after more than a second, or a timeout. Pull pays on every read."],
+ q=True, red=True, cap="Challenge 1 trace: V1 gathers 200 author slices per open, 18 M reads/s at peak")
 
 stage("Challenge 1 of 6 · the break", "V1 does a 200-way merge on every open across 90,000 opens/s", "v1-break", [
  "C: Here is version one with the break marked.", P,
  "C: The posts store takes eighteen million author-index reads a second,", P,
- f"C: because the feed service performs a two-hundred-way gather on every single open. That breaks {ps('L2')} under normal evening load, while pure push breaks {ps('L1')} the moment a celebrity posts."],
+ f"C: because the feed service gathers two hundred authors on every open. That breaks {ps('L2')} on an ordinary evening."],
  cap="V1 break: 18 M author-index reads/s at peak")
+
+S(plain("Challenge 1 of 6 · the options", "Six ways to build the feed, before picking one", table(["Approach", "Read at 90 k/s", "Fails when"], [
+  ["A · pull from the database on open (V1)", "18 M reads/s", "any real scale: estimate 1"],
+  ["B · push full post bodies", "1 read", "250 TB of RAM; every delete chases copies"],
+  ["C · push post IDs to every follower", "1 read", "runner-up R1: next"],
+  ["D · pull from a cached list per author", "18 M cache reads/s", "runner-up R2: correct, but the read cost"],
+  ["E · a managed activity-feed service", "vendor's", "our 80 ms ranking and read-time privacy rules; the bill"],
+  ["F · push IDs below a line, pull above it", "1 + ~20 reads", "to be earned: after R1 and R2"]], "bt xs mx")), [
+ "C: Six options. Fast on the ones that fail on one obvious axis, slow on the two an interviewer will argue for.", P,
+ "C: A is V1. Estimate one already broke it.", P,
+ "C: B, push the whole post body: two hundred and fifty terabytes of memory, and every delete chases copies. Estimate four.", P,
+ "C: C, push sixteen-byte IDs to every follower. Fan-out on write, the textbook answer. Runner-up R1.", P,
+ "C: D, keep pulling, but from a cached recent list per author instead of the database. Fan-out on read, done well. It's correct, and it's the closest rival: runner-up R2.", P,
+ "C: E, buy a managed activity-feed service: it can't run our eighty-millisecond ranking call or our read-time privacy rules, and the bill at half a billion daily users is its own design review.", P,
+ "C: And F, push below a line and pull above it. I won't assert it. Let me earn it against R1 and R2 first."])
+
+runner_up(1, ST.runner(1, "R1"), dict(
+  view=[
+ "C: Runner-up R1, drawn on the same board.", P,
+ "C: Here's V1, exactly where we left it.", P,
+ "C: R1 draws in three boxes. Post events: a Kafka log the post service feeds through an outbox.", P,
+ "C: Fan-out workers that consume it and page through each author's followers.", P,
+ "C: And a timeline cache in Redis: one sorted set of post IDs per reader.", P,
+ "C: Now the colours. The log is R1's,", P,
+ "C: so are the workers,", P,
+ "C: and so is the timeline cache. Everything in blue is V1, unchanged; the feed service now reads one key."],
+  how=[
+ "C: How it works, step by step.", P,
+ "C: At-ana, with two hundred followers, posts p-one.", P,
+ "C: The post service publishes PostCreated through the outbox.", P,
+ "C: A fan-out worker consumes it, keyed by author.", P,
+ "C: It Z-ADDs p-one into each of the two hundred followers' timelines, trimming each to five hundred.", P,
+ "C: Two hundred inserts, under two milliseconds.", P,
+ "C: When reader u-seven opens the app, the feed service reads one sorted set,", P,
+ "C: one key, one read. Estimate one is solved: ninety thousand reads a second, not eighteen million."],
+  breaks=[
+ "C: Where it breaks.", P,
+ "C: At eight p.m., at-star, with a hundred and ten million followers, posts p-two.", P,
+ "C: The workers start paging a hundred and ten million followers, a thousand at a time,", P,
+ "C: and writing a hundred and ten million Z-ADDs at a hundred and twenty thousand a second.", P,
+ "C: Nine hundred seconds. The whole fleet, for one post.", P,
+ "C: Thirty seconds later, at-ana posts p-three. Her partition is free, but there's no free worker.", P,
+ f"C: Her followers see it fourteen minutes late. {ps('L1')} is broken for everyone, by one author.", P,
+ "C: That's estimate three: pure push pays per follower, and the tail has a hundred and ten million."],
+  keeps=[
+ "C: What does the pick keep from R1?", P,
+ "C: Almost everything: the outbox, the log keyed by author, the workers, and sixteen-byte IDs pushed into a five-hundred-entry timeline per active follower. That's how ninety-nine percent of posts travel.", P,
+ "C: What it adds: a line. Authors above it are never pushed. Their post is one write to their own recent list, merged when a reader opens."]))
+
+runner_up(1, ST.runner(1, "R2"), dict(
+  view=[
+ "C: Runner-up R2, the strongest rival, on the same board.", P,
+ "C: V1 again. I've erased R1's log, workers and timelines, and the arrow from the feed service to the author index.", P,
+ "C: R2 draws in one box instead, next to the feed service: an author cache in Redis, holding each author's last hundred post IDs.", P,
+ "C: The feed service is coloured: it now reads two hundred of those lists per open,", P,
+ "C: and the author cache is coloured: the one box V1 doesn't have. The post service also appends each new ID to its author's list; the sequence shows that arrow."],
+  how=[
+ "C: How it works.", P,
+ "C: At-ana posts p-one.", P,
+ "C: The post service pushes p-one onto her recent list and trims it to a hundred.", P,
+ "C: One write per post, whatever the follower count. A celebrity costs the same as anyone.", P,
+ "C: Reader u-seven opens the app.", P,
+ "C: The feed service asks the graph for the followees,", P,
+ "C: and gets two hundred.", P,
+ "C: It reads those two hundred lists in one pipelined batch,", P,
+ "C: and merges them by time.", P,
+ "C: And a delete is trivial: the post is in one list. Nothing to chase."],
+  breaks=[
+ "C: Where does it break?", P,
+ f"C: Honestly, on safety it doesn't. One copy of every list, deletes trivial, {ps('S1')} easy.", P,
+ "C: It breaks on numbers. Ninety thousand opens a second,", P,
+ "C: and each open reads two lists from shard one,", P,
+ "C: a hundred and ninety-six more spread over almost every shard,", P,
+ "C: and two from shard thirty-seven, which is pausing for forty milliseconds.", P,
+ "C: That's eighteen million key reads a second, estimate one again, now in memory instead of on disk. Cheaper, but still about a hundred cache shards for reads alone.", P,
+ f"C: And every open waits for its slowest of about a hundred shards. One pause anywhere shows up in everyone's p-ninety-nine: {ps('L2')} is at the mercy of the worst shard.", P,
+ "C: Worst of all, the cost grows with followees, on every open, forever. R2 is correct; it loses on estimate one."],
+  keeps=[
+ "C: What does the pick keep from R2?", P,
+ "C: The recent list per author, exactly. It becomes celeb colon author, but only for the twenty or so celebrities a reader follows.", P,
+ "C: What it adds: push for everyone else, so an open reads one timeline plus about twenty lists, not two hundred. So the pick is R1 and R2, each used where its number is small."]))
 
 mech_slide(1, 6, "Hybrid fan-out into bounded ID lists", pid("L1") + " and " + pid("L2"),
            "Push 16-byte post IDs into sorted sets for active followers of ordinary authors; for celebrities above the line, append 1 ID to celeb:{author} and merge on read.",
-           "18 M reads/s on open, and a 110 M-write stall when a celebrity posts.",
-           "Kafka log, fan-out workers, 12 TB Redis RAM, and a small read-time celeb merge.", [
- "C: Mechanism one: hybrid fan-out into bounded post-ID lists.", P,
+           "R2's 18 M reads/s on open, and R1's 110 M-write stall when a celebrity posts.",
+           "A Kafka log, fan-out workers, 12 TB of Redis, and a ~10 ms read-time merge.", [
+ "C: Now the mechanism, earned.", P,
  f"C: It protects {ps('L1')} and {ps('L2')}.", P,
- "C: Below the threshold, workers push sixteen-byte post IDs into active followers' Redis sorted sets; above it, one write goes to the celebrity's recent list and readers merge on open.", P,
- "C: It rules out both eighteen million database reads on open and a hundred and ten million writes on a celebrity post.", P,
- "C: It costs a Kafka log, fan-out workers, twelve terabytes of Redis RAM, and a small read-time merge."], part="Mechanism")
-
-S(plain("Challenge 1 of 6 · the options", "Five fan-out strategies, one picked", table(["Approach", "Read at 90 k/s", "Write per post", "Celebrity (110 M)", "Fails when"], [
-  ["A · Pure pull on read (V1)", "18 M reads/s", "1 write", "1 write", "past ~1,000 opens/s (any real scale)"],
-  ["B · Pure push of post bodies", "1 Redis read", "followers × 1 KB", "110 GB / post", "250 TB RAM; every edit or delete"],
-  ["C · Pure push of post IDs", "1 Redis read", "followers × 16 B", "110 M inserts", "first celebrity post stalls fleet 15 min"],
-  ["D · Managed activity-feed SaaS", "vendor's", "vendor's", "vendor's", "custom 80 ms ranking & privacy rules; bill at 500 M DAU"],
-  ("pick", ["<b>E · Hybrid: push IDs to active followers; pull celebrities</b>", "1 read + small merge", "≤ 10 k–100 k", "1 write to celeb list", "threshold unmeasured, or power reader with 300 stars"])], "bt xs mx") +
-  line("Gives up strict single-path simplicity for bounded writes per post and a ~10 ms read gather.", "a")), [
- "C: Let's compare the five serious options.", P,
- "C: A, pure pull on read, our version one: eighteen million index reads a second at peak.", P,
- "C: B, pure push of full post bodies: two hundred and fifty terabytes of RAM, and a single celebrity post copies a hundred and ten gigabytes.", P,
- "C: C, pure push of post IDs: four terabytes of RAM, one read per open, and it dies on the first celebrity post.", P,
- "C: D, buying a managed activity-feed service: fails on our custom eighty-millisecond ranking call, our read-time block filter, and cost at half a billion daily users.", P,
- "C: E, which I pick: hybrid fan-out of sixteen-byte post IDs to active followers below the threshold, and read-time pull of celebrity lists above it.", P,
- "V: We give up single-path simplicity so that every post is bounded on write and every feed open is one timeline read plus a handful of celebrity lists."])
-
-stage("Challenge 1 of 6 · the C4 delta (V2)", "Add the event log, fan-out workers, and the timeline cache", "v2", [
- "C: Version two, on the exact same container grid. Every box from version one keeps its position.", P,
- "C: New: post events, a Kafka log keyed by author ID, fed from the post service's transactional outbox.", P,
- "C: New: fan-out workers in Go, consuming post events, paging followers from the social graph, and writing post IDs.", P,
- "C: And new: the timeline cache in Redis Cluster, holding each active viewer's five-hundred-ID sorted set plus each celebrity's hundred-ID recent list."],
- vtag="V2", cap="V2: hybrid fan-out adds post events, fan-out workers, and the Redis timeline cache")
+ "C: Below the line, workers push sixteen-byte post IDs into active followers' sorted sets: R1. Above it, one write goes to the celebrity's recent list, and readers merge those few lists on open: R2.", P,
+ "C: It rules out R2's eighteen million reads a second and R1's hundred-and-ten-million-write stall.", P,
+ "C: It costs a Kafka log, fan-out workers, twelve terabytes of Redis, and a ten-millisecond merge on read."], part="Mechanism")
 
 stage("Mechanism 1 · at protocol level", "Ordinary authors fan out on write; celebrities write once and merge on read", "seq-celebrity", [
- "C: Let's trace both paths at protocol level.", P,
- "C: First, @ana with two hundred followers posts p1. The outbox relay publishes PostCreated with tier push.", P,
- "C: A fan-out worker consumes it.", P,
- "C: It pipelines ZADD into her active followers' Redis timelines and trims each to five hundred IDs.", P,
- "C: Second, @star with a hundred and ten million followers posts p2, marked tier pull.", P,
- "C: The worker consumes the celebrity event.", P,
- "C: It writes one ZADD to celeb:@star, trims to a hundred IDs, and commits. One write instead of a hundred and ten million.", P,
- "C: The log partition is free in a millisecond.", P,
- "C: When a reader opens their feed, the feed service reads their timeline plus the recent lists of the few celebrities they follow,", P,
- "C: and gets five hundred timeline IDs plus six celebrity lists merged in ten milliseconds."],
+ "C: Both paths at protocol level.", P,
+ "C: At-ana, two hundred followers, posts p-one. The outbox relay publishes PostCreated with tier push.", P,
+ "C: A fan-out worker consumes it,", P,
+ "C: and pipelines Z-ADDs into her active followers' timelines, trimmed to five hundred.", P,
+ "C: At-star, a hundred and ten million followers, posts p-two, tier pull.", P,
+ "C: The worker consumes it,", P,
+ "C: and writes one Z-ADD to celeb colon at-star, trimmed to a hundred. One write instead of a hundred and ten million.", P,
+ "C: The partition is free again in a millisecond.", P,
+ "C: When a reader opens the feed, the feed service reads their timeline plus the lists of the few celebrities they follow,", P,
+ "C: five hundred IDs and about six lists, merged in ten milliseconds."],
  cap="Hybrid fan-out: 200 inserts for an ordinary post, 1 insert for a celebrity post")
+
+stage("Challenge 1 of 6 · the C4 delta (V2)", "Add the event log, fan-out workers, and the timeline cache", "v2", [
+ "C: Version two, on the same container grid. Every box from version one keeps its position.", P,
+ "C: New: post events, a Kafka log keyed by author ID, fed from the post service's transactional outbox.", P,
+ "C: New: fan-out workers in Go, consuming post events, paging followers from the social graph, and writing post IDs.", P,
+ "C: And new: the timeline cache in Redis Cluster, holding each active reader's five-hundred-ID sorted set and each celebrity's hundred-ID recent list. The feed service still keeps its arrow to the author index: that's how a lost timeline is rebuilt, in challenge five."],
+ vtag="V2", cap="V2: hybrid fan-out adds post events, fan-out workers, and the Redis timeline cache")
+
+S(plain("Challenge 1 of 6 · rejected", "Why not push to everyone, in one line", rejl(*ST.rej(1))), [
+ P, "C: Rejected, in one line: pushing every post to every follower. We just walked R1: one celebrity post is fifteen minutes of the fleet."])
+
+stage("Challenge 1 of 6 · the data delta", "The hybrid needs two things the model didn't have", "erd-c1", [
+ "C: This needs two things chapter three didn't have. They arrive now, marked new.", P,
+ "C: An outbox on the post's own shard, committed in the same transaction as the post. A relay publishes it to Kafka. Without it, a crash between the commit and the publish leaves a post no follower ever receives.", P,
+ "C: And the timeline cache: t-l colon reader, a sorted set of at most five hundred IDs, and celeb colon author, at most a hundred. Sixteen bytes an entry, estimate four."],
+ cap="Data delta, challenge 1: the outbox and the timeline cache (timelines and celebrity lists)")
+
+api_build("Challenge 1 of 6 · a new contract", "PostCreated: what crosses the log", "PostCreated event", [
+  ("message PostCreated {", ("fanout",)),
+  ("  int64 post_id = 1;", ("fanout",)),
+  ("  int64 author_id = 2;", ("fanout",)),
+  ("  int64 created_ms = 3;\n}", ("fanout",))], [
+ "C: And one new contract: the event on the log. Field by field.", P,
+ "C: PostCreated. Its consumer is the fan-out workers.", P,
+ "C: The post ID: the only thing a timeline stores.", P,
+ "C: The author ID: the partition key, so one author's posts stay in order, and what the workers page followers for.", P,
+ "C: And the time, the sorted set's score. No text, no media: bodies stay in one place, estimate four.",
+ "N: There is no tier field yet. It arrives in challenge two, with the line it describes."], label="protobuf", lang="pseudo")
 
 S(tech(**ST.tech("events")), ST.say("events"))
 S(tech(**ST.tech("timelines")), ST.say("timelines"))
@@ -129,18 +215,18 @@ challenge(2, T, "Where is the line, and who crosses it?",
           "Where exactly is the threshold between push and pull, and what happens when a viral account jumps from nine thousand to two million followers overnight?",
           ["N: Challenge two is the second half of the crux. Saying 'ten thousand' or 'a million' without arithmetic or crossing rules is where candidates stall."])
 
-S(trace("Challenge 2 of 6 · the trace", "Four ways an uncalibrated, fixed threshold fails", [
-  ("at 1 M", "naive line = 1 M followers: one post = " + B("8 s of the whole fleet (> 5 s SLO)")),
-  ("Mon → Tue", "@newstar jumps 9k → 2 M: " + B("flapping at the line duplicates or drops posts")),
-  ("power reader", "reader follows 300 celebrities: " + B("300 × 0.5 ms = 150 ms in Redis merges")),
-  ("48 h catch-up", "returning user taps 48 h view: " + B("500-ID timeline lacks 2,000 raw posts"))],
-  hedge=("Both sides constrain the line", "Too high breaks write freshness; too low overloads the reader's merge.")), [
- "C: Four ways a naive fixed number breaks.", P,
- "C: A round one-million cutoff means one post takes eight seconds of the whole fleet—already past our five-second target.", P,
- "C: @newstar surges across the line overnight, or hovers near it and flaps between push and pull.", P,
- "C: A power reader following three hundred celebrities spends a hundred and fifty milliseconds just merging Redis keys.", P,
- "C: And a returning user asking for forty-eight hours of chronological posts won't find them in a five-hundred-ID ranked cache.", P,
- "C: Both write freshness and read latency bound the threshold."])
+stage("Challenge 2 of 6 · the trace", "A guessed line: slow posts, flapping accounts, a 150 ms reader", "seq-c2-line", [
+ "C: Trace what a guessed line does.", P,
+ "C: Say we push everyone below a million followers.", P,
+ "C: At-big, with nine hundred thousand followers, posts: below the line, so push.", P,
+ "C: Nine hundred thousand Z-ADDs: seven and a half seconds of the fleet. Past five seconds already.", P,
+ "C: At-newstar goes from nine thousand followers to two million overnight, then drifts back to nine hundred and ninety thousand.", P,
+ "C: Near the line it flips between push and pull every hour.", P,
+ "C: And half of every pushed insert lands in a timeline nobody has opened in months.", P,
+ "C: On the read side, a power reader follows three hundred celebrities.", P,
+ "C: Three hundred recent lists at half a millisecond each,", P,
+ "C: a hundred and fifty milliseconds of a two-hundred budget, before ranking even starts. The line has two sides, and a guess satisfies neither."],
+ q=True, red=True, cap="Challenge 2 trace: a guessed 1 M line breaks freshness, flaps, wastes inserts, and slows power readers")
 
 stage("C4 level 3 · fan-out workers", "Inside the fan-out workers: six components", "comp-fanout", [
  "C: To fix this properly, let's open the fan-out workers container at C4 level three.", P,
@@ -195,6 +281,19 @@ S(plain("Challenge 2 of 6 · the worker in code", "Three tiers and offset-last c
   pseudo('on PostCreated(evt):\n  if evt.tier == PULL:       # > 100k (demote < 50k)\n    redis.zadd("celeb:" + evt.a, evt.ts, evt.id, 100)\n  else:\n    win = 24h if evt.tier == MID else 30d\n    for page in graph.followers(evt.a, size=1000):\n      act = [u for u in page if u.seen <= win]\n      redis.pipe_zadd_trim(act, evt.ts, evt.id, 500)\n  kafka.commit(evt.offset)   # commit last', hl=(2, 5, 9))), [
  "C: In nine lines: line two writes one celebrity entry if tier is pull; line five picks a twenty-four-hour or thirty-day active window and pipelines ZADDs trimmed to five hundred; line nine commits the Kafka offset last."])
 
+stage("Challenge 2 of 6 · the data delta", "The tier becomes state, with its own row", "erd-c2", [
+ "C: The tiers need state the model didn't have.", P,
+ "C: An author tier table: author ID, the tier, the follower count it was decided on, and when it last changed. The router reads it on every event; the hysteresis compares against it. It's small: one row per author, cached in each worker."],
+ cap="Data delta, challenge 2: author_tier (tier, followers, changed_at)")
+
+api_build("Challenge 2 of 6 · the API delta", "PostCreated carries the tier it was routed by", "PostCreated event", [
+  ("message PostCreated {\n  int64 post_id = 1; ...", (), "old"),
+  ("  Tier tier = 4;   // PUSH, MID, PULL", ("fanout", "L1")),
+  ("}", (), "old")], [
+ "C: And the event gains one field.", P,
+ f"C: The tier, decided once by the post service when the post is created, from the author tier row. Every worker that handles the event routes it the same way, even if the author crosses the line a second later. That keeps {ps('L1')} predictable."],
+ label="protobuf", lang="pseudo", delta=True)
+
 S(tech(**ST.tech("fanout")), ST.say("fanout"))
 
 push("Two edge cases: first, a power reader who follows three hundred celebrities — that's 150 milliseconds of Redis reads on every open. Second, product adds a 'catch up on the last 48 hours' chronological view for any returning user.")
@@ -221,18 +320,17 @@ challenge(3, T, "Delete, block, and 4.5 M post reads/s",
           "A creator with three million followers posts the wrong photo and deletes it forty seconds later — or a user blocks an author. That post ID is already in millions of timelines, and every feed open hydrates fifty posts. How does it disappear within five seconds without flattening your database?",
           [f"N: Challenge three tests {ps('S1')} and cache isolation: why you never chase deletes into timelines, and why hydration needs its own cache."])
 
-S(trace("Challenge 3 of 6 · the trace", "A delete fan-out loses the race against an in-flight post", [
-  ("21:00:00", "@ana (3 M followers) publishes post 7311; fan-out workers start paging"),
-  ("21:00:40", "@ana deletes 7311; naive delete fan-out chases 3 M timelines"),
-  ("21:00:42", "race: worker W4 inserts 7311 " + B("after W9 ran ZREM → 7311 stays forever")),
-  ("at 90 k/s", "hydrating 50 posts/open from Postgres = " + B("4,500,000 SQL point reads/s"))],
-  hedge=("The trap", "Chasing copies across timelines is racy; enforce visibility at hydration.")), [
- "C: Look at the trace.", P,
- "C: At nine p.m., @ana publishes post seventy-three eleven to three million followers and fan-out starts.", P,
- "C: Forty seconds later she deletes it, and a naive delete job chases three million timelines.", P,
- "C: Wherever an in-flight insert lands after ZREM, post seventy-three eleven stays forever.", P,
- "C: Meanwhile, hydrating fifty post bodies per open from PostgreSQL hits four and a half million SQL reads a second.", P,
- "C: Correctness must live at the single point of hydration, never in the copies."])
+stage("Challenge 3 of 6 · the trace", "A delete chasing copies loses the race; hydration melts SQL", "seq-c3-race", [
+ "C: Trace the delete on V2.", P,
+ "C: At nine p.m., at-ana, with three million followers, posts p-seventy-three eleven,", P,
+ "C: and worker W-four starts Z-ADDing it into three million timelines, page by page.", P,
+ "C: Forty seconds later she deletes it,", P,
+ "C: and a naive delete job, W-nine, starts Z-REMing it from the same three million timelines.", P,
+ "C: But W-four's last pages land after W-nine passed them.", P,
+ "C: Seventy-three eleven stays in those timelines forever.", P,
+ "C: Meanwhile every open hydrates fifty posts from SQL,", P,
+ "C: four and a half million point reads a second: estimate five. Correctness has to live at the single point of hydration, not in the copies."],
+ q=True, red=True, cap="Challenge 3 trace: a delete job races in-flight fan-out; hydration from SQL is 4.5 M reads/s")
 
 stage("Challenge 3 of 6 · the break", "Chasing copies races fan-out; hydrating from SQL melts the store", "del-break", [
  "C: Version two, with both failure points marked.", P,
@@ -267,6 +365,11 @@ stage("Mechanism 3 · at protocol level", "One delete write, one cache invalidat
  "C: The viewer never sees the deleted post, and a background sweeper trims the stale ID from timelines lazily."],
  cap="Delete on the read path: one write hides the post everywhere within 5 seconds")
 
+stage("Challenge 3 of 6 · the data delta", "The post cache, and a short list of what was just removed", "erd-c3", [
+ "C: What this mechanism needs in the store, marked new.", P,
+ "C: The post cache, in Memcached: post colon ID holds the body and the status, with a five-minute TTL as the backstop. Next to it, removed colon recent: the set of post IDs deleted or restricted in the last hour, checked on every hydration. The timelines don't change at all; they were never trusted."],
+ cap="Data delta, challenge 3: post_cache (post bodies with status) and removed:recent")
+
 S(tech(**ST.tech("pcache")), ST.say("pcache"))
 
 push("Two failures on that cache: first, the Kafka cache-invalidation event is delayed or lost. Second, one viral post is in every reader's top fifty, so 90,000 requests a second all hit the single Memcached node owning that post ID.")
@@ -293,18 +396,19 @@ challenge(4, T, "Twice, or never: crashes and scroll shift",
           "You said a duplicate on screen is a bug and a missed close-friend post is worse. Where do duplicates and skipped posts come from when fan-out workers crash and new posts arrive while a user scrolls?",
           ["N: Challenge four enters the feed service at C4 level three: idempotent timeline writes and cursor pagination over a session snapshot."])
 
-S(trace("Challenge 4 of 6 · the trace", "Crashed workers replay batches; offsets shift under new posts", [
-  ("worker W3", "inserts p9 into 1,000 timelines, then " + B("crashes before offset commit")),
-  ("worker W7", "replays uncommitted event: in a list, " + B("1,000 viewers get p9 twice")),
-  ("page 1", "reader opens feed with ?offset=0&limit=50 → sees items 0..49"),
-  ("+12 posts", "12 new posts arrive; ?offset=50 → " + B("12 items repeated, 12 skipped"))],
-  hedge=("Two sources of duplicates", "At-least-once fan-out on write, and shifting offsets on read.")), [
+stage("Challenge 4 of 6 · the trace", "A replay appends twice; an offset repeats and skips", "seq-c4-dupes", [
  "C: Both ways a post repeats or gets skipped.", P,
- "C: Worker three inserts p9 into a thousand timelines and crashes before committing its offset.", P,
- "C: Worker seven replays the batch—duplicating p9 in any plain list.", P,
- "C: On read, a user fetches page one at offset zero.", P,
- "C: Twelve new posts arrive while they read, so offset fifty repeats twelve posts and skips twelve.", P,
- "C: We need idempotent timeline sets and a pinned session cursor."])
+ "C: Worker W-three takes p-nine,", P,
+ "C: appends it to a thousand timelines,", P,
+ "C: and crashes before committing its offset.", P,
+ "C: Kafka delivers p-nine again: at-least-once.", P,
+ "C: W-seven appends it again. In a plain list, a thousand readers now have it twice.", P,
+ "C: On the read side, a reader asks for offset zero,", P,
+ "C: and gets items zero to forty-nine, p-nine twice among them.", P,
+ "C: Twelve new posts land on top while they read.", P,
+ "C: They ask for offset fifty,", P,
+ "C: and get twelve posts they've seen, while twelve others are never shown. We need idempotent writes and a cursor pinned to what the reader saw."],
+ q=True, red=True, cap="Challenge 4 trace: a replayed event appends twice; offset pagination repeats and skips")
 
 stage("C4 level 3 · the feed service", "Inside the feed service: seven components", "comp-feed", [
  "C: Let's open the feed service at C4 level three, because challenges four, five and six all live inside it.", P,
@@ -360,6 +464,11 @@ S(plain("Challenge 4 of 6 · cursor and snapshot in code", "Slice strictly after
   pseudo('def page_feed(v, cur, limit=50):\n  if cur is None:                 # page 1 or refresh\n    cands = merge_filter(v)       # tl + celebs - blocks\n    ranked = rank_deadline(v, cands, 80_ms)\n    redis.setex("sess:" + v, 300, ranked)\n  else:\n    ranked = redis.get("sess:" + v) or rebuild_ranked(v)\n    ranked = [x for x in ranked if (x.s, x.id) < cur]\n  page = ranked[:limit]\n  return hydrate(page), encode(page[-1].s, page[-1].id)', hl=(2, 5, 8))), [
  "C: Here is the paginator in ten lines. Line two: when cursor is empty — page one or pull-to-refresh — we merge, filter, rank under our eighty-millisecond deadline, and store the ranked candidate list in Redis for three hundred seconds on line five. Line eight: on page two and beyond, we load that snapshot and keep only items whose score-and-ID tuple is strictly less than the cursor's tuple, then hydrate fifty."])
 
+stage("Challenge 4 of 6 · the data delta", "A session snapshot per scrolling reader", "erd-c4", [
+ "C: One thing is new in the store.", P,
+ "C: sess colon reader: the two hundred ranked IDs from page one, kept for five minutes. Three kilobytes per scrolling reader. The idempotency needs nothing new: the sorted set from the primer already refuses a second copy of a member."],
+ cap="Data delta, challenge 4: the session snapshot sess:{viewer_id}")
+
 S(tech(**ST.tech("feed")), ST.say("feed"))
 
 push("What if the user scrolls five pages later after their 5-minute session snapshot expired — or what if a close friend posted two seconds ago and the fan-out worker hasn't reached this viewer's timeline yet when page one opens?")
@@ -386,18 +495,17 @@ challenge(5, T, "A shard is lost, and ranking takes 300 ms",
           "Sunday at 8 p.m.: a timeline cache shard holding five million users is lost — and at the same time, a model rollout pushes the ranking service from 70 milliseconds to 300. What do users see, and how do you stop both from cascading into a full outage?",
           ["N: Challenge five tests failure recovery and latency budgets: surviving a cache-shard stampede and a slow external ML dependency at peak."])
 
-S(trace("Challenge 5 of 6 · the trace", "A rebuild wave melts Cassandra; a 300 ms ranker breaks 200 ms", [
-  ("20:00:00", "1 of 100 Redis shards dies: 5 M users' timelines are gone"),
-  ("20:00 → 20:10", "20 % open app: 1,700/s × 200 = " + B("340,000 Cassandra reads/s")),
-  ("20:02:00", "Cassandra p99 jumps 5 ms → 400 ms: " + B("every reader's pull stalls")),
-  ("20:05:00", "ranker push spikes Rank p99 to 300 ms → " + B("feed p99 hits 420 ms"))],
-  hedge=("Cascading failure", "Recovery can kill the primary store, and an unguarded RPC makes its tail yours.")), [
- "C: How two localized faults become a global outage.", P,
- "C: At eight p.m., one of a hundred Redis shards dies, losing five million timelines.", P,
- "C: Seventeen hundred cold opens a second times two hundred followees fires three hundred and forty thousand Cassandra reads a second.", P,
- "C: Cassandra p-ninety-nine jumps to four hundred milliseconds, stalling recovery and catch-up everywhere.", P,
- "C: Five minutes later, a model push spikes Rank p-ninety-nine to three hundred milliseconds, blowing our two-hundred-millisecond budget.", P,
- "C: Both recovery and ranking need hard rate and latency bounds."])
+stage("Challenge 5 of 6 · the trace", "A rebuild wave melts the store; a 300 ms ranker breaks 200 ms", "seq-c5-cascade", [
+ "C: How two local faults become a global outage.", P,
+ "C: At eight p.m., shard thirty-seven dies: five million timelines gone.", P,
+ "C: Seventeen hundred cold opens a second arrive,", P,
+ "C: each misses,", P,
+ "C: and each rebuilds by pulling two hundred followees,", P,
+ "C: three hundred and forty thousand reads a second: estimate six.", P,
+ "C: The store's p-ninety-nine goes from five to four hundred milliseconds, for every reader, not just the five million.", P,
+ "C: And on the same evening a new ranking model answers in three hundred milliseconds.", P,
+ "C: Feed p-ninety-nine reaches four hundred and twenty, then timeouts. Both recovery and ranking need hard bounds."],
+ q=True, red=True, cap="Challenge 5 trace: an unthrottled rebuild wave and a slow ranker turn one lost shard into an outage")
 
 zoom("Challenge 5 of 6 · the break", "Unthrottled rebuilds melt the store; slow ranking blows 200 ms", "resil-break",
      strip(("case", "Naive answer", "“On a cache miss, rebuild from the database; and wait for ranking because quality matters.”"),
@@ -444,6 +552,14 @@ S(plain("Challenge 5 of 6 · the resilient read path in code", "Token-bucket reb
   pseudo('def get_candidates(v):\n  ids = redis.zrevrange("tl:" + v, 0, 500)\n  if not ids:                     # shard miss or 30d\n    if rebuild_limiter.allow():   # 500/s global cap\n      ids = singleflight(v, lambda: pull_all(v, 200))\n      async_backfill("tl:" + v, ids)\n    else:\n      ids = pull_authors(v, top_close_ties=20)\n  return merge_dedupe(ids, pull_celebrities(v))', hl=(3, 4, 8, 9))), [
  "C: Here is the resilient gather in nine lines. Line three: on a timeline cache miss, we ask the global rebuild limiter on line four. If a token is available, singleflight coalesces concurrent requests for that viewer, pulls their two hundred followees, and backfills Redis asynchronously. Line eight: if the token bucket is empty during a shard-loss wave, we pull only their top twenty close ties immediately, then on line nine merge their followed celebrities and pass the set to the eighty-millisecond ranking call."])
 
+api_build("Challenge 5 of 6 · the API delta", "The response says when it degraded", "GET /v1/feed", [
+  ('{"items": [...],\n "next_cursor": "eyJzIjowLjc3fQ",', (), "old"),
+  (' "fallback": true}', ("L2",)),
+  ], [
+ "C: And the read contract gains one field.", P,
+ f"C: fallback: true when ranking timed out or the timeline was served degraded. The client may offer a refresh; and it is what we count. {ps('L2')} is kept by degrading, so the degradation must be visible, or it becomes the silent failure of challenge six."],
+ delta=True)
+
 push("Two pushes: first, what if an entire regional Redis timeline cluster is lost, not just one shard? Second, the ranking team asks for 120 milliseconds for a heavier model that lifts engagement — and what if your fallback rate sits at 30 percent for a week and nobody notices?")
 S(plain("Challenge 5 of 6 · one level deeper", "Cross-region replica or activity warm-up; pre-rank on prefetch; SLI owner on fallback", cards(
   ("grn", "Whole-region timeline loss", "Route timeline reads to an asynchronous cross-region Redis replica (1–2 s stale) while warming the local cluster at 500 rebuilds/s in order of user activity."),
@@ -468,18 +584,16 @@ challenge(6, T, "How would you know it silently got worse?",
           "Every dashboard is green, p99 latency is 140 milliseconds, and the error rate is zero — yet user engagement dropped two percent this week. What broke, and how would you have caught it in five minutes instead of seven days?",
           ["N: Challenge six is observability — always the last challenge. A feed that degrades gracefully can fail silently while every HTTP metric is green."])
 
-S(trace("Challenge 6 of 6 · the trace", "A tier-routing bug drops 30 % of mid-tier creators silently", [
-  ("Mon 10:00", "config push marks " + B("30 % of mid-tier authors (10k–100k) as PULL")),
-  ("Mon 10:01", "workers skip pushing them; " + B("0 errors, lag flat, feed p99 140 ms")),
-  ("Mon 10:05", "merger only pulls > 100k celebrities → " + B("those posts vanish")),
-  ("Mon + 7 d", B("engagement drifts down 2 %; PM asks why"))],
-  hedge=("Why server dashboards missed it", "Every box returned 200 OK; fresh posts per tier were never probed.")), [
- "C: How easily a hybrid feed fails silently.", P,
- "C: Monday at ten, a config push marks thirty percent of mid-tier creators as pull.", P,
- "C: Workers stop pushing their posts—with zero errors, flat lag, and healthy latency.", P,
- "C: On read, the merger only pulls celebrities above a hundred thousand, so those mid-tier posts never appear.", P,
- "C: Dashboards stay green for a week until engagement drops two percent.", P,
- "C: Server uptime never measures whether posts actually reach followers."])
+stage("Challenge 6 of 6 · the trace", "A tier-routing bug drops 30 % of mid-tier authors, silently", "seq-c6-silent", [
+ "C: How a hybrid feed fails silently.", P,
+ "C: Monday at ten, a config push marks thirty percent of mid-tier authors as pull.", P,
+ "C: The tier router stops pushing their posts.", P,
+ "C: Zero errors, flat lag.", P,
+ "C: A follower opens the feed.", P,
+ "C: The merge pulls only authors over a hundred thousand as celebrities, so those mid-tier posts are in neither place.", P,
+ "C: Two hundred OK, in a hundred and forty milliseconds, without them.", P,
+ "C: A week later engagement is down two percent, and every dashboard is green. Server health never measured whether posts reach followers."],
+ q=True, red=True, cap="Challenge 6 trace: mid-tier posts silently stop reaching followers; every server metric is green")
 
 zoom("Challenge 6 of 6 · the fix", "Synthetic tiers measure post-to-visible freshness", "obs-fix",
      strip(("fixb", "Mechanism", "The synthetic prober runs canary authors in all 3 tiers (Push, Mid, Pull) that post every 60 s, and canary followers that poll <code>GET /v1/feed</code> to measure <code>post_to_visible_seconds</code> per tier (SLO: p95 ≤ 5 s)."),

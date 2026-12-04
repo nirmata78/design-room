@@ -1,0 +1,26 @@
+[
+  [
+    "e:author",
+    "e:post",
+    "e:postsdb",
+    "e:reader",
+    "e:feed",
+    "e:graph",
+    "e:ranker",
+    "l:author-post",
+    "l:post-postsdb",
+    "l:reader-feed",
+    "l:feed-graph",
+    "l:feed-ranker"
+  ],
+  [
+    "e:acache",
+    "l:feed-acache"
+  ],
+  [
+    "p:alternate:feed"
+  ],
+  [
+    "p:alternate:acache"
+  ]
+]

@@ -17,6 +17,18 @@ flag: "PK", "FK", "UK", "PK,FK", "IX" or "" — shown as a small badge before th
 Anchors: "l", "r", "t", "b" with an optional fraction ("r:0.3"), or "l:@column" / "r:@column" to land on that column's row
 (a relation should start at the FK row and end at the key it references).
 Layout: place a second row with y=d.below("a", "b", "c"), never a guessed number. A caption wider than its table wraps.
+Progressive physical model (issue #18): a column may carry a fourth element, the stage it belongs to
+(("version", "bigint", "", "C1")), and entity(..., since="C2") puts a whole table in a later stage. Declare the stages in order
+with ERD(..., stages=("3a", "3b", "C1", "C2")): a stage that starts with a digit belongs to that chapter, "C<n>" to challenge n.
+Every table keeps its x, y from the full model, so nothing moves from one stage to the next.
+
+    d.save("svg/erd-3a.svg", upto="3a", order=["trip", "trip.rider_id", ("trip.client_key", "trip.state")])   # build, column by column
+    d.save("svg/erd-c1.svg", upto="C1", reveal="new")      # a delta: earlier stages drawn whole, this stage's columns NEW (yellow)
+    d.save("svg/erd-recap.svg", reveal="none")            # the whole model, once (the recap)
+
+Reveal units: "t:<table>" (header, frame and the columns not listed on their own), "c:<table>.<column>", "r:<i>", notes, legend.
+The sidecar meta records {"canon", "full", "stage", "introduces"}: full is true only for the whole model, so deltas never count
+as redraws; the deck refuses a figure whose stage is later than the slide's chapter and a column introduced twice.
 Gate (2026-11-29): save() refuses tables that overlap or sit closer than GAP px, a column name that runs into its type, a
 caption or table outside the canvas, and a relation anchored at a column that does not exist. The reference-solution
 diagrams stage turns it on (REF_DIAGRAM_GATE=1); ERD(check=True) turns it on anywhere.
@@ -40,8 +52,9 @@ def esc(s): return html.escape(str(s))
 
 
 class ERD:
-    def __init__(self, w, h, size=19, check=None):
+    def __init__(self, w, h, size=19, check=None, stages=("base",)):
         self.w, self.h, self.size = w, h, size
+        self.stages = list(stages); self.specs, self.relspecs, self.notespecs = {}, [], []
         self.ents, self.parts = {}, []
         self.keys, self.rels, self.nnotes = [], [], 0     # reveal plan (2026-11-22): tables, relations, notes
         self.fields, self.kinds, self.problems, self.boxes, self.paths = {}, set(), [], [], []
@@ -58,40 +71,80 @@ class ERD:
             else: cur = (cur + " " + wd).strip()
         return lines + [cur] if cur else lines
 
-    def entity(self, eid, x, y, w, title, fields, kind="table", caption=""):
+    def entity(self, eid, x, y, w, title, fields, kind="table", caption="", since=None, allow_merged=False):
+        """fields: (name, type, flag) or (name, type, flag, stage). since: the stage the whole table appears in."""
         s = self.size; rh = round(s * 1.75); hh = round(s * 2.1)
+        cols = [tuple(f) + (None,) * (4 - len(f)) for f in fields]
+        tst = since or self.stages[0]
+        cols = [(n, t, fl, st or tst) for n, t, fl, st in cols]
+        for n, t, fl, st in cols:
+            if st not in self.stages:
+                self.problems.append(f"table {eid!r}: column {n!r} has stage {st!r}, not one of {self.stages}")
+            elif self.stages.index(st) < self.stages.index(tst):
+                self.problems.append(f"table {eid!r}: column {n!r} (stage {st!r}) is earlier than its table (stage {tst!r})")
+            if len(self.stages) > 1 and not allow_merged and ("," in n or " | " in n):   # staged (issue #18) models only
+                self.problems.append(f"table {eid!r}: {n!r} merges several columns into one row: give each column its own row "
+                                     f"(or entity(..., allow_merged=True) for a deliberate summary)")
         cap_lines = self._wrap(caption, w - 28, s * 0.86) if caption else []
-        h = hh + rh * len(fields) + (round(s * 1.5) + round(s * 1.15) * (len(cap_lines) - 1) if caption else 0) + 6
-        self.ents[eid] = (x, y, w, h); self.fields[eid] = [f[0] for f in fields]; self.kinds.add(kind)
+        h = hh + rh * len(cols) + (round(s * 1.5) + round(s * 1.15) * (len(cap_lines) - 1) if caption else 0) + 6
+        self.ents[eid] = (x, y, w, h); self.fields[eid] = [f[0] for f in cols]; self.kinds.add(kind)
         if len(title) * s * 1.05 * 0.6 > w - 28:
             self.problems.append(f"table {eid!r}: the title {title!r} is wider than the table ({w} px): widen it or shorten the title")
-        p = [f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>',
-             f'<path d="M{x},{y + 8} a8,8 0 0 1 8,-8 h{w - 16} a8,8 0 0 1 8,8 v{hh - 8} h-{w} z" fill="{HEAD[kind]}"/>',
-             f'<text x="{x + 14}" y="{y + hh * 0.68}" font-family="{MONO}" font-size="{s * 1.05:.1f}" font-weight="700" fill="#fff">{esc(title)}</text>']
-        cy = y + hh
-        for i, (name, typ, flag) in enumerate(fields):
-            if i % 2:
-                p.append(f'<rect x="{x + 1}" y="{cy}" width="{w - 2}" height="{rh}" fill="#f8f9fa"/>')
-            tx = x + 14
-            for f in [f for f in flag.split(",") if f]:
-                fg, bg = BADGE.get(f, ("#5f6368", "#f8f9fa"))
-                bw = max(s * 1.9, len(f) * s * 0.84 * 0.62 + 12)     # sized to the flag ("PK desc" fits)
-                p.append(f'<rect x="{tx}" y="{cy + rh * 0.2:.1f}" width="{bw:.1f}" height="{rh * 0.6:.1f}" rx="3" fill="{bg}" stroke="{fg}" stroke-width="0.8"/>')
-                p.append(f'<text x="{tx + bw / 2:.1f}" y="{cy + rh * 0.66:.1f}" text-anchor="middle" font-family="{FONT}" font-size="{s * 0.84:.1f}" font-weight="700" fill="{ink(fg)}">{esc(f)}</text>')
-                tx += bw + 5
-            bold = ' font-weight="700"' if "PK" in flag else ""
+        for name, typ, flag, _ in cols:
+            tx = x + 14 + sum(max(s * 1.9, len(f) * s * 0.84 * 0.62 + 12) + 5 for f in flag.split(",") if f)
             name_x = max(tx, x + 14 + s * 1.9 + 5) + 4
             if name_x + len(name) * s * 0.86 * 0.6 + 18 > x + w - 14 - len(typ) * s * 0.84 * 0.6:
                 self.problems.append(f"table {eid!r}: column {name!r} runs into its type {typ!r}: widen the table "
                                      f"(w={w}) or shorten the name or the type")
-            p.append(f'<text x="{max(tx, x + 14 + s * 1.9 + 5) + 4:.1f}" y="{cy + rh * 0.68:.1f}" font-family="{MONO}" font-size="{s * 0.86:.1f}" fill="#202124"{bold}>{esc(name)}</text>')
-            p.append(f'<text x="{x + w - 14}" y="{cy + rh * 0.68:.1f}" text-anchor="end" font-family="{MONO}" font-size="{s * 0.84:.1f}" fill="#5f6368">{esc(typ)}</text>')
+        self.specs[eid] = dict(title=title, cols=cols, kind=kind, caption=caption, cap_lines=cap_lines, since=tst)
+        self.keys.append(eid)
+
+    def _st(self, st): return self.stages.index(st)
+
+    def _draw_entity(self, eid, upto, newset):
+        """The table as drawn at stage `upto`: only the columns of stages up to it; NEW items tinted yellow."""
+        sp = self.specs[eid]; x, y, w, _ = self.ents[eid]; s = self.size; rh = round(s * 1.75); hh = round(s * 2.1)
+        cols = [c for c in sp["cols"] if self._st(c[3]) <= upto]
+        cap_lines = sp["cap_lines"]
+        h = hh + rh * len(cols) + (round(s * 1.5) + round(s * 1.15) * (len(cap_lines) - 1) if cap_lines else 0) + 6
+        tnew = f"t:{eid}" in newset
+        frame = ("#F9AB00", "3") if tnew else ("#5f6368", "1.4")
+        p = [f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="#ffffff" stroke="{frame[0]}" stroke-width="{frame[1]}"/>',
+             f'<path d="M{x},{y + 8} a8,8 0 0 1 8,-8 h{w - 16} a8,8 0 0 1 8,8 v{hh - 8} h-{w} z" fill="{HEAD[sp["kind"]]}"/>',
+             f'<text x="{x + 14}" y="{y + hh * 0.68}" font-family="{MONO}" font-size="{s * 1.05:.1f}" font-weight="700" fill="#fff">{esc(sp["title"])}</text>']
+        if tnew:
+            p.append(_new_pill(x + w - 14, y + hh * 0.5, s))
+        cy = y + hh
+        for i, (name, typ, flag, _st) in enumerate(cols):
+            q = []
+            cnew = f"c:{eid}.{name}" in newset
+            if cnew:
+                q.append(f'<rect x="{x + 1}" y="{cy}" width="{w - 2}" height="{rh}" fill="#fef7e0"/>')
+                q.append(f'<rect x="{x + 1}" y="{cy}" width="5" height="{rh}" fill="#F9AB00"/>')
+            elif i % 2:
+                q.append(f'<rect x="{x + 1}" y="{cy}" width="{w - 2}" height="{rh}" fill="#f8f9fa"/>')
+            tx = x + 14
+            for f in [f for f in flag.split(",") if f]:
+                fg, bg = BADGE.get(f, ("#5f6368", "#f8f9fa"))
+                bw = max(s * 1.9, len(f) * s * 0.84 * 0.62 + 12)     # sized to the flag ("PK desc" fits)
+                q.append(f'<rect x="{tx}" y="{cy + rh * 0.2:.1f}" width="{bw:.1f}" height="{rh * 0.6:.1f}" rx="3" fill="{bg}" stroke="{fg}" stroke-width="0.8"/>')
+                q.append(f'<text x="{tx + bw / 2:.1f}" y="{cy + rh * 0.66:.1f}" text-anchor="middle" font-family="{FONT}" font-size="{s * 0.84:.1f}" font-weight="700" fill="{ink(fg)}">{esc(f)}</text>')
+                tx += bw + 5
+            bold = ' font-weight="700"' if "PK" in flag else ""
+            q.append(f'<text x="{max(tx, x + 14 + s * 1.9 + 5) + 4:.1f}" y="{cy + rh * 0.68:.1f}" font-family="{MONO}" font-size="{s * 0.86:.1f}" fill="#202124"{bold}>{esc(name)}</text>')
+            q.append(f'<text x="{x + w - 14}" y="{cy + rh * 0.68:.1f}" text-anchor="end" font-family="{MONO}" font-size="{s * 0.84:.1f}" fill="#5f6368">{esc(typ)}</text>')
+            p.append(f'<g data-k="c:{eid}.{name}">' + "".join(q) + "</g>")
             cy += rh
         for i, ln in enumerate(cap_lines):
             p.append(f'<text x="{x + 14}" y="{cy + s * 1.05 + i * round(s * 1.15):.1f}" font-family="{FONT}" font-size="{s * 0.86:.1f}" font-style="italic" fill="#5f6368">{esc(ln)}</text>')
-        self.parts.append(f'<g data-k="t:{eid}">' + "\n".join(p) + "</g>"); self.keys.append(eid)
+        return f'<g data-k="t:{eid}">' + "\n".join(p) + "</g>"
 
-    def anchor(self, eid, side):
+    def _row_y(self, eid, col, upto):
+        s = self.size; x, y, w, h = self.ents[eid]
+        drawn = [c[0] for c in self.specs[eid]["cols"] if self._st(c[3]) <= upto] if upto is not None else self.fields[eid]
+        return y + round(s * 2.1) + round(s * 1.75) * (drawn.index(col) + 0.5)
+
+    def anchor(self, eid, side, upto=None):
         x, y, w, h = self.ents[eid]
         sd, _, fr = side.partition(":")
         if fr.startswith("@"):
@@ -99,33 +152,50 @@ class ERD:
             if col not in self.fields[eid]:
                 self.problems.append(f"relation anchor {eid}:{side}: table {eid!r} has no column {col!r} ({self.fields[eid]})")
                 return (x, y + h / 2) if sd == "l" else (x + w, y + h / 2)
-            s = self.size; row = y + round(s * 2.1) + round(s * 1.75) * (self.fields[eid].index(col) + 0.5)
+            row = self._row_y(eid, col, upto)
             return {"l": (x, row), "r": (x + w, row)}[sd]
         f = float(fr) if fr else 0.5
         return {"l": (x, y + h * f), "r": (x + w, y + h * f), "t": (x + w * f, y), "b": (x + w * f, y + h)}[sd]
 
-    def rel(self, a, b, card_a="1", card_b="N", src="r", dst="l", via=(), label="", at=None, dashed=False):
-        p0, p1 = self.anchor(a, src), self.anchor(b, dst)
+    def rel(self, a, b, card_a="1", card_b="N", src="r", dst="l", via=(), label="", at=None, dashed=False, since=None):
+        """A relation; it appears with the stage of its later end (or `since`), anchored at the columns it joins."""
+        stg = [self.specs[a]["since"], self.specs[b]["since"]]
+        for t, side in ((a, src), (b, dst)):
+            fr = side.partition(":")[2]
+            if fr.startswith("@") and fr[1:] in self.fields[t]:
+                stg.append(next(c[3] for c in self.specs[t]["cols"] if c[0] == fr[1:]))
+        st = since or max(stg, key=self._st)
+        self.relspecs.append(dict(a=a, b=b, card_a=card_a, card_b=card_b, src=src, dst=dst, via=via, label=label, at=at,
+                                  dashed=dashed, since=st))
+        self.paths.append((a, b, self._rel_pts(self.relspecs[-1], None)))
+        self.rels.append((a, b))
+
+    def _rel_pts(self, r, upto):
+        p0, p1 = self.anchor(r["a"], r["src"], upto), self.anchor(r["b"], r["dst"], upto)
+        via = r["via"]
         if via == "elbow":          # one vertical run halfway between the two tables: rows meet at right angles
             mx = (p0[0] + p1[0]) / 2; via = [(mx, p0[1]), (mx, p1[1])] if abs(p0[1] - p1[1]) > 1 else []
-        pts = [p0, *via, p1]
-        self.paths.append((a, b, pts))
+        return [p0, *via, p1]
+
+    def _draw_rel(self, i, r, upto, new):
+        pts = self._rel_pts(r, upto)
         d = "M" + " L".join(f"{px:.1f},{py:.1f}" for px, py in pts)
-        dash = ' stroke-dasharray="7 5"' if dashed else ""
-        p = [f'<path d="{d}" fill="none" stroke="{EDGE}" stroke-width="1.8"{dash}/>']
+        dash = ' stroke-dasharray="7 5"' if r["dashed"] else ""
+        col = "#F9AB00" if new else EDGE
+        p = [f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{2.6 if new else 1.8}"{dash}/>']
         s = self.size
-        for (px, py), (qx, qy), c in ((pts[0], pts[1], card_a), (pts[-1], pts[-2], card_b)):
+        for (px, py), (qx, qy), c in ((pts[0], pts[1], r["card_a"]), (pts[-1], pts[-2], r["card_b"])):
             dx, dy = qx - px, qy - py; n = max((dx * dx + dy * dy) ** 0.5, 1)
             ox, oy = px + dx / n * 16, py + dy / n * 16
             ox += -dy / n * 13; oy += dx / n * 13
             p.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="4" fill="{EDGE}"/>')
             p.append(f'<text x="{ox:.1f}" y="{oy + s * 0.35:.1f}" text-anchor="middle" font-family="{FONT}" font-size="{s * 0.9:.1f}" font-weight="700" fill="#ea4335">{esc(c)}</text>')
-        if label:
-            mx, my = at or ((pts[0][0] + pts[-1][0]) / 2, (pts[0][1] + pts[-1][1]) / 2)
-            tw = len(label) * s * 0.58 + 16
+        if r["label"]:
+            mx, my = r["at"] or ((pts[0][0] + pts[-1][0]) / 2, (pts[0][1] + pts[-1][1]) / 2)
+            tw = len(r["label"]) * s * 0.58 + 16
             p.append(f'<rect x="{mx - tw / 2:.1f}" y="{my - s * 0.8:.1f}" width="{tw:.1f}" height="{s * 1.45:.1f}" rx="4" fill="#ffffff"/>')
-            p.append(f'<text x="{mx:.1f}" y="{my + s * 0.3:.1f}" text-anchor="middle" font-family="{MONO}" font-size="{s * 0.82:.1f}" fill="#202124">{esc(label)}</text>')
-        self.parts.append(f'<g data-k="r:{len(self.rels)}">' + "\n".join(p) + "</g>"); self.rels.append((a, b))
+            p.append(f'<text x="{mx:.1f}" y="{my + s * 0.3:.1f}" text-anchor="middle" font-family="{MONO}" font-size="{s * 0.82:.1f}" fill="#202124">{esc(r["label"])}</text>')
+        return f'<g data-k="r:{i}">' + "\n".join(p) + "</g>"
 
     def legend(self, x=None, y=None, size=None):
         """One line naming what each header colour used on this canvas means (bottom left unless placed)."""
@@ -170,7 +240,7 @@ class ERD:
                 out.append(f"the {k} runs off the {self.w}x{self.h} canvas: raise the canvas height")
         return out
 
-    def note(self, x, y, w, text, size=None, colour="#b06000", bg="#fef7e0", mono=False):
+    def note(self, x, y, w, text, size=None, colour="#b06000", bg="#fef7e0", mono=False, since=None):
         s = size or self.size * 0.95
         words, lines, cur = text.split(), [], ""
         cpl = max(int(w / (s * (0.6 if mono else 0.53))), 10)
@@ -183,7 +253,8 @@ class ERD:
         p = [f'<rect x="{x}" y="{y}" width="{w}" height="{h:.1f}" rx="6" fill="{bg}" stroke="{colour}" stroke-width="1.2"/>']
         for i, ln in enumerate(lines):
             p.append(f'<text x="{x + 14}" y="{y + s * 1.25 + i * s * 1.35:.1f}" font-family="{fam}" font-size="{s:.1f}" fill="#202124">{esc(ln)}</text>')
-        self.parts.append(f'<g data-k="note:{self.nnotes}">' + "\n".join(p) + "</g>"); self.nnotes += 1
+        self.notespecs.append(dict(svg=f'<g data-k="note:{self.nnotes}">' + "\n".join(p) + "</g>", since=since or self.stages[0]))
+        self.nnotes += 1
 
     def text(self, x, y, s, size=16, colour="#5f6368", bold=False, mono=False, anchor="start"):
         fw = ' font-weight="700"' if bold else ""
@@ -193,23 +264,109 @@ class ERD:
         """Escape hatch for one-off shapes (bit cells, byte rulers): raw SVG elements in this canvas."""
         self.parts.append(svg)
 
-    def units(self, order=None):
-        """Reveal plan: one table per step (declaration order, or `order`: ids or tuples of ids drawn together), each
-        relation with the step that draws its second table, notes last. The model builds up as it is narrated."""
-        plan = _plan(order or self.keys, self.keys, [(f"r:{i}", a, b) for i, (a, b) in enumerate(self.rels)],
-                     lambda k: f"t:{k}", self.nnotes)
-        if any(b[0] == "legend" for b in self.boxes):
-            plan[0] = ["legend"] + plan[0]              # the key is on screen with the first table
-        return plan
+    def units(self, order=None, upto=None, reveal="all"):
+        """Reveal plan. reveal="all": one table per step (declaration order, or `order`: table ids, "table.column" ids, or
+        tuples of them drawn together), each relation with the step that shows both of its ends, notes last.
+        reveal="new": only the items of stage `upto` (the delta), in `order` or declaration order. reveal="none": nothing."""
+        upto = len(self.stages) - 1 if upto is None else upto
+        if reveal == "none":
+            return []
+        items = self._items(upto, None if reveal == "all" else upto)
+        tables = [k for k in self.keys if f"t:{k}" in items]
+        cols = [k for k in items if k.startswith("c:")]
+        order = list(order or [])
+        listed = {x for g in order for x in (g if isinstance(g, (tuple, list)) else (g,))}
+        def _drawn(x):
+            return f"t:{x}" in items if "." not in x else (f"c:{x}" in items or f"t:{x.split('.')[0]}" in items)
+        bad = [x for x in listed if not _drawn(x)]
+        if bad:
+            raise SystemExit(f"ERD reveal order names {bad}, not drawn as new at this stage ({self.stages[upto]!r})")
+        order += [k for k in tables if k not in listed]
+        if reveal == "new":       # a new column of an old table is its own step unless listed
+            order += [c[2:] for c in cols if c[2:] not in listed and f"t:{c[2:].split('.')[0]}" not in items]
+        own = {x for g in order for x in (g if isinstance(g, (tuple, list)) else (g,)) if "." in x}
+        shown, done, out = set(), set(), []
+        tables_now = {k for k in self.keys if self._st(self.specs[k]["since"]) <= upto}
+        visible_t = set(tables_now) - {k for k in tables_now if f"t:{k}" in items}
+        visible_c = set()
+        for k in tables_now:
+            for c in self.specs[k]["cols"]:
+                ck = f"c:{k}.{c[0]}"
+                if self._st(c[3]) <= upto and ck not in items: visible_c.add(f"{k}.{c[0]}")
+        rels = [(i, r) for i, r in enumerate(self.relspecs) if f"r:{i}" in items]
+        def ends_ok(r):
+            for t, side in ((r["a"], r["src"]), (r["b"], r["dst"])):
+                if t not in visible_t: return False
+                fr = side.partition(":")[2]
+                if fr.startswith("@") and f"{t}.{fr[1:]}" not in visible_c: return False
+            return True
+        for g in order:
+            g = g if isinstance(g, (tuple, list)) else (g,)
+            step = []
+            for x in g:
+                if "." in x:
+                    step.append(f"c:{x}"); visible_c.add(x)
+                else:
+                    step.append(f"t:{x}"); visible_t.add(x)
+                    visible_c |= {f"{x}.{c[0]}" for c in self.specs[x]["cols"]
+                                  if self._st(c[3]) <= upto and f"{x}.{c[0]}" not in own}
+            for i, r in rels:
+                if i not in done and ends_ok(r): done.add(i); step.append(f"r:{i}")
+            out.append(step)
+        out += [[f"r:{i}"] for i, r in rels if i not in done]
+        out += [[k] for k in items if k.startswith("note:")]
+        if reveal == "all" and any(b[0] == "legend" for b in self.boxes) and out:
+            out[0] = ["legend"] + out[0]              # the key is on screen with the first table
+        return [s for s in out if s]
 
-    def save(self, path, order=None, canon=None):
+    def _items(self, upto, only):
+        """Keys drawn as reveal units: everything up to `upto`, or (only=stage index) just that stage's items."""
+        ok = (lambda st: self._st(st) <= upto) if only is None else (lambda st: self._st(st) == only)
+        items = []
+        for k in self.keys:
+            sp = self.specs[k]
+            if ok(sp["since"]): items.append(f"t:{k}")
+            for c in sp["cols"]:
+                if ok(c[3]) and (only is None or not ok(sp["since"])): items.append(f"c:{k}.{c[0]}")
+        items += [f"r:{i}" for i, r in enumerate(self.relspecs) if ok(r["since"])]
+        items += [f"note:{i}" for i, n in enumerate(self.notespecs) if ok(n["since"])]
+        return items
+
+    def save(self, path, order=None, canon=None, upto=None, reveal="all"):
+        """upto: the last stage drawn (default: the last). reveal: "all" (build it step by step), "new" (a delta: this
+        stage's items revealed and marked NEW, the rest drawn at once), "none" (shown whole: the recap)."""
         if self.check and (bad := self.gate()):
             raise SystemExit(f"ERD gate failed for {pathlib.Path(path).name}:\n  " + "\n  ".join(bad))
-        body = "\n".join(self.parts)
+        if upto is not None and upto not in self.stages:
+            raise SystemExit(f"ERD save {pathlib.Path(path).name}: unknown stage {upto!r} (stages {self.stages})")
+        ui = len(self.stages) - 1 if upto is None else self._st(upto)
+        newset = set(self._items(ui, ui)) if reveal == "new" else set()
+        if reveal == "new" and not newset:
+            raise SystemExit(f"ERD delta {pathlib.Path(path).name}: stage {self.stages[ui]!r} adds nothing (no table, column, "
+                             f"relation or note has since={self.stages[ui]!r}); drop the slide or add what the stage needs")
+        parts = [self._draw_entity(k, ui, newset) for k in self.keys if self._st(self.specs[k]["since"]) <= ui]
+        parts += [self._draw_rel(i, r, ui, f"r:{i}" in newset) for i, r in enumerate(self.relspecs) if self._st(r["since"]) <= ui]
+        parts += [n["svg"] for n in self.notespecs if self._st(n["since"]) <= ui]
+        body = "\n".join(parts + self.parts)
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{self.w}" '
                f'height="{self.h}">\n<rect width="100%" height="100%" fill="#ffffff"/>\n{body}\n</svg>\n')
         open(path, "w", encoding="utf-8").write(svg)
-        _sidecars(path, self.units(order), canon or "erd-physical")
+        plan = self.units(order, ui, reveal)
+        intro = [k for st in plan for k in st if k.startswith("c:")]
+        intro += [f"c:{k[2:]}.{c[0]}" for st in plan for k in st if k.startswith("t:")
+                  for c in self.specs[k[2:]]["cols"] if self._st(c[3]) <= ui and f"c:{k[2:]}.{c[0]}" not in intro
+                  and (reveal != "new" or c[3] == self.stages[ui])]
+        full = ui == len(self.stages) - 1 and reveal != "new"
+        multi = len(self.stages) > 1
+        _sidecars(path, plan, canon or "erd-physical", full=full,
+                  extra=dict(stage=self.stages[ui], introduces=intro) if multi else None)
+
+
+def _new_pill(right, cy, s):
+    w = s * 3.2
+    return (f'<rect x="{right - w:.1f}" y="{cy - s * 0.62:.1f}" width="{w:.1f}" height="{s * 1.24:.1f}" rx="{s * 0.3:.1f}" fill="#F9AB00"/>'
+            f'<text x="{right - w / 2:.1f}" y="{cy + s * 0.32:.1f}" text-anchor="middle" font-family="{FONT}" font-size="{s * 0.78:.1f}" '
+            f'font-weight="800" fill="#202124">NEW</text>')
 
 
 class Chen:
@@ -369,7 +526,7 @@ class Chen:
 
     def note(self, x, y, w, text, size=None, colour="#b06000", bg="#fef7e0"):
         tmp = ERD(self.w, self.h, self.size); tmp.nnotes = self.nnotes; tmp.note(x, y, w, text, size, colour, bg)
-        self.top.extend(tmp.parts); self.nnotes += 1
+        self.top.append(tmp.notespecs[-1]["svg"]); self.nnotes += 1
 
     def text(self, x, y, s, size=16, colour="#5f6368", bold=False, anchor="start"):
         tmp = ERD(self.w, self.h, self.size); tmp.text(x, y, s, size, colour, bold, False, anchor); self.top.extend(tmp.parts)
@@ -421,9 +578,10 @@ def _plan(order, keys, rels, key, nnotes):
     return out + [[f"note:{i}"] for i in range(nnotes)]
 
 
-def _sidecars(path, units, canon):
-    """<name>.steps.json (reveal plan) and <name>.meta.json (which canonical picture this is; check_layout.py counts full redraws)."""
+def _sidecars(path, units, canon, full=True, extra=None):
+    """<name>.steps.json (reveal plan) and <name>.meta.json (which canonical picture this is; check_layout.py counts full redraws;
+    a staged ERD adds its stage and the columns it introduces, which the deck checks against the slide's chapter)."""
     import json
     p = pathlib.Path(path)
     p.with_suffix(".steps.json").write_text(json.dumps(units), encoding="utf-8")
-    p.with_suffix(".meta.json").write_text(json.dumps({"canon": canon, "full": True}), encoding="utf-8")
+    p.with_suffix(".meta.json").write_text(json.dumps({"canon": canon, "full": full, **(extra or {})}), encoding="utf-8")

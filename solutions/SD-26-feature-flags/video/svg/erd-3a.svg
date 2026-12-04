@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 760" width="1600" height="760">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-k="t:fl"><rect x="20" y="24" width="360" height="204" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M20,32 a8,8 0 0 1 8,-8 h344 a8,8 0 0 1 8,8 v38 h-360 z" fill="#4285f4"/>
+<text x="34" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">flag</text>
+<g data-k="c:fl.flag_key"><rect x="34" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="54.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="84.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">flag_key</text><text x="366" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">text</text></g>
+<g data-k="c:fl.kind"><rect x="21" y="108" width="358" height="38" fill="#f8f9fa"/><text x="84.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">kind</text><text x="366" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">enum</text></g>
+<g data-k="c:fl.owner"><text x="84.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">owner</text><text x="366" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">team</text></g>
+<g data-k="c:fl.default"><rect x="21" y="184" width="358" height="38" fill="#f8f9fa"/><text x="84.8" y="209.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">default</text><text x="366" y="209.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">variant</text></g></g>
+<g data-k="t:fv"><rect x="420" y="24" width="400" height="351" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M420,32 a8,8 0 0 1 8,-8 h384 a8,8 0 0 1 8,8 v38 h-400 z" fill="#ea4335"/>
+<text x="434" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">flag_version</text>
+<g data-k="c:fv.flag_key"><rect x="434" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="454.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="484.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">flag_key</text><text x="806" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">text</text></g>
+<g data-k="c:fv.env"><rect x="421" y="108" width="398" height="38" fill="#f8f9fa"/><rect x="434" y="115.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="454.9" y="133.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="484.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">env</text><text x="806" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">text</text></g>
+<g data-k="c:fv.version"><rect x="434" y="153.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="454.9" y="171.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="484.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">version</text><text x="806" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">int</text></g>
+<g data-k="c:fv.rules"><rect x="421" y="184" width="398" height="38" fill="#f8f9fa"/><text x="484.8" y="209.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">rules</text><text x="806" y="209.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">jsonb</text></g>
+<g data-k="c:fv.rollout_bp"><text x="484.8" y="247.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">rollout_bp</text><text x="806" y="247.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">0 … 10,000</text></g>
+<g data-k="c:fv.salt"><rect x="421" y="260" width="398" height="38" fill="#f8f9fa"/><text x="484.8" y="285.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">salt</text><text x="806" y="285.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">text</text></g>
+<g data-k="c:fv.state"><text x="484.8" y="323.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">state</text><text x="806" y="323.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">enum</text></g>
+<text x="434" y="359.1" font-family="Inter, Roboto, sans-serif" font-size="18.9" font-style="italic" fill="#5f6368">immutable: a change is a new row</text></g>
+<g data-k="r:0"><path d="M420.0,89.0 L380.0,89.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="420.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="404.0" y="83.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">N</text>
+<circle cx="380.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="396.0" y="109.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="legend"><rect x="30" y="637.2" width="30.3" height="18.9" rx="3" fill="#4285f4"/>
+<text x="69.7" y="653.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">durable table</text>
+<rect x="225.6328" y="637.2" width="30.3" height="18.9" rx="3" fill="#ea4335"/>
+<text x="265.4" y="653.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">the table the design hinges on</text>
+<rect x="575.6528" y="637.2" width="30.3" height="18.9" rx="3" fill="#202124"/>
+<text x="615.4" y="653.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">in memory or key-value</text>
+<rect x="853.02" y="637.2" width="30.3" height="18.9" rx="3" fill="#5f6368"/>
+<text x="892.8" y="653.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">log, analytics or external</text></g>
+</svg>

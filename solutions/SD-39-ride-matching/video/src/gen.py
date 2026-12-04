@@ -10,15 +10,15 @@ sys.path.insert(0, str(HERE))
 import dsl  # noqa: E402
 
 dsl.META.update(
-    title="SD-39 ride matching: slides", stem="ride-matching-reference",
+    title="SD-39 ride matching: slides", stem="ride-matching-reference", format="derivation-first",
     heading="# SD-39 Nearby / ride matching (geo): reference solution (Staff L6/L7)",
     svg=str(ROOT / "video" / "svg"),
     say="API=A-P-I HTTPS=H-T-T-P-S HTTP=H-T-T-P ID=I-D "
-        "GB=gigabytes MB=megabytes "
+        "MB/s=megabytes_a_second GB=gigabytes MB=megabytes "
         "ETA=E-T-A ETAs=E-T-As H3=H-three PostGIS=Post-G-I-S PostgreSQL=Postgres-Q-L SQL=S-Q-L "
-        "etcd=et-see-dee gRPC=G-R-P-C Kafka=Kahf-kah "
+        "etcd=et-see-dee gRPC=G-R-P-C "
         "202=two-oh-two 200=two-hundred "
-        "SLIs=S-L-Is",
+        "SLIs=S-L-Is UPDATE=update CAS=cass SETNX=set-N-X",
     md=dict(title="SD-39 · Nearby / ride matching (geo) — reference design",
             description="Match riders to nearby moving drivers in seconds: 1.25 million location writes a second in an "
                         "in-memory H3 cell index sharded by city, and 2,100 ride matches a second as fenced conditional "
@@ -36,6 +36,9 @@ dsl.props(
     L3="fresh-positions-only",
 )
 
+dsl.frs(FR1="Report", FR2="Match", FR3="Accept", FR4="Track")
+dsl.consumers(lifecycle="trip lifecycle and analytics")
+
 import ch1, ch2, ch3, ch4, ch5_6  # noqa: E401,E402,F401
 
 n, pages = dsl.write(ROOT / "video")
@@ -43,4 +46,9 @@ md = dsl.write_reference_markdown(ROOT / "SD-39_Ride_Matching_Reference_Design.m
 tot = sum(dsl.words(p) for p in "CIVN")
 print("slides", n, "frames", pages, "words", {p: dsl.words(p) for p in "CIVN"}, "total", tot, "≈ min", round(tot * 0.505 / 60, 1))
 print("by chapter", dsl.words_by_chapter())
+by = {}
+for x in dsl.SL[1:]:
+    c = str(x["chapter"][0]).split(".")[0] if x["chapter"] else "-"
+    by[c] = by.get(c, 0) + 1
+print("slides by chapter", by)
 print("markdown", md.name)

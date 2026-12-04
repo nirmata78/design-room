@@ -1,7 +1,8 @@
 # SD-NN · <Question> — reference-solution outline (six-chapter, C4-first format)
 
-Target level: staff (manager layer as one recap row) · Target length: __ min (40–60) · Word budget: __ (5,500–7,500)
-Worked example: `solutions/SD-03-ad-click-aggregation/video/OUTLINE.md`. Format: `.claude/skills/reference-solution/GUIDELINES.md`.
+Format: derivation-first · Target level: staff (manager layer as one recap row) · Target length: __ min (60–120 typical, hard
+limit 300) · Words: __ (~8,000–15,000 typical)
+Worked example: `solutions/SD-39-ride-matching/video/OUTLINE.md`. Format: `.claude/skills/reference-solution/GUIDELINES.md` (§3.3–§3.5, §4.2).
 
 ## Thesis and hook
 
@@ -15,6 +16,7 @@ Volume per month: · Total over the retention period: · Peak and its cause:
 
 ## 1 · Prompt, clarifying Q&A and C4 context
 
+- **Before you watch** (GUIDELINES §3.7): assumed · explained here (the leaned-on concept, its primer slides, its `theory/` chapter):
 - **What this question grades** (weak · strong): Requirements · Correctness · Trade-offs · Depth · Operations
 - **Clarifying questions** (4–6) and the interviewer's answers, each with what it moves in the design:
 - **FR1 …** :
@@ -22,21 +24,45 @@ Volume per month: · Total over the retention period: · Peak and its cause:
 - **Properties** — safety `S1-<slug>` …, liveness `L1-<slug>` …:
 - **IN / OUT** of scope:
 - **C4 context (L1)**: actors and external systems; which boundaries are `[HTTPS]`, which `[Event]` / `[Batch]`:
+- **Background primer** (2–4 slides, only if a number, the data model or V1 leans on a domain concept): concept · pictures · vocabulary · sources:
 - **The core is N things**:
 
-## 2 · Back-of-the-envelope
+## 2 · Back-of-the-envelope — the causal chain (GUIDELINES §3.3)
 
-| Number | From (scale line) | Arithmetic | Label | The constraint it forces (rules out · requires) |
+5–7 major numbers (write rate, read/request rate, memory, contention when the crux is a race, the derived latency budget, fan-out
+where relevant), each one `estimate()` slide. `Used in` names later anchors: V<n>, C<n> (challenge), R<n> (runner-up), ch<n>.
+
+| Ref | Number | From (scale line) | Arithmetic | Threshold (labelled) | Naive design and how it breaks | Forces | Used in |
+|---|---|---|---|---|---|---|---|
+
+Budget bar (latency or freshness): each stage justified by subtraction from the NFR, and the spare named.
+Summary table (the compact form the recap sheet reuses): number · arithmetic · decision.
+
+## 3 · API contracts and the data model, derived (GUIDELINES §3.4, §3.5)
+
+### 3.1 Journeys → API (one journey per core FR)
+
+| Journey (FR) | Actor steps (what is known at each) | Endpoint and why (NFR or number) | Fields, each with its tag | Cut aloud |
 |---|---|---|---|---|
 
-Budget bar (latency or freshness): stages and the spare.
+| Field | Needed by (FR / property / consumer) | Introduced in (3.1 / challenge n, NEW) |
+|---|---|---|
 
-## 3 · API contracts and the data model
+Closing slide: the table of all interfaces.
 
-| Endpoint / event | Serves | Idempotency key · status codes | What the response says |
+### 3.2 Entities and names
+
+Conceptual (Chen): entities (identity only) · relationships with cardinality · which cardinality is the protected property:
+Naming and boundaries (one slide per non-obvious split: hot vs cold, mutable vs static, contended vs not, owner, store):
+
+### 3.3 Physical model, column group by column group
+
+Stages (`ERD(stages=…)`): `3a 3b … C1 C2 …`
+
+| Step | Slide / figure | Adds (≤ 3 columns or one table) | Because (use case, transition, idempotency rule, failure) |
 |---|---|---|---|
 
-Physical tables (key, partition key, indexes), in build order: · Lifecycle (state machine), if the core entity has one:
+Lifecycle (state machine) with only what the FRs need; the timers arrive in the challenge that needs them:
 
 ## 4 · The design, driven by challenges
 
@@ -46,10 +72,11 @@ Technology cards shown with V1 (from `stack.json`):
 
 ### Challenges
 
-Each: the interviewer's question · the case (trace) · the break (container view or component zoom, `views.json` key) · the
-mechanism (property protected → how → rules out → costs) · the fix one level down (what is written, what it covers and does not,
-why this tool and not the one under it) · the Rejected line · the version it produces (V2, V3 … or "zoom only") · the push and the
-second fix · "if asked, I'd say" · the bridge to the next.
+Each: the interviewer's question · the case (trace) · the break (container view or component zoom, `views.json` key) · the options
+matrix (where the choice is made) · the runner-ups (below) · the mechanism (property protected → how → rules out → costs) · the
+fix one level down (what is written, what it covers and does not, why this tool and not the one under it) · the ERD delta and API
+delta it needs · the Rejected line · the version it produces (V2, V3 … or "zoom only") · the push and the second fix · "if asked,
+I'd say" · the bridge to the next. Mark the crux (and whether it is a race).
 
 #### Challenge 1 · <title>
 #### Challenge 2 · <title>
@@ -57,6 +84,11 @@ second fix · "if asked, I'd say" · the bridge to the next.
 #### Challenge 4 · <title>
 #### Challenge 5 · <title>
 #### Challenge 6 · How would you know it is broken?   (observability, always last)
+
+### Runner-ups (GUIDELINES §4.2: the crux, and any contested pick; ≤ 2 per challenge, ≤ 4 in all)
+
+| Id | Challenge | Rival | Whiteboard view (`from` + `runner_up`) | How it works (`how_seq`) | Where it breaks (`breaks_seq`) | Number (`number_ref`) | The pick keeps / adds |
+|---|---|---|---|---|---|---|---|
 
 ## 5 · When you don't need all this
 
@@ -77,6 +109,7 @@ Final view badges (alias → mechanism) · the mistakes table · follow-up quest
 | <zoom keys> | comp-<container> | keep + breaks / fix (rest dimmed) | ch4, via zoom() |
 | recap | containers | badges | ch6 |
 | alt | exported | alternate | ch5 |
+| ru-<name> | exported (or a filter of the master) | runner_up | ch4, the crux challenge |
 
 ## Canon check
 
@@ -85,11 +118,13 @@ Final view badges (alias → mechanism) · the mistakes table · follow-up quest
 
 ## Budget
 
+Guidance, not caps: never cut a derivation step to save minutes.
+
 | Chapter | Minutes | Words | Logical slides |
 |---|---|---|---|
-| 1 · Prompt + context | 4–6 | | |
-| 2 · Estimates | 4–5 | | |
-| 3 · API + data | 4–5 | | |
-| 4 · Design + challenges | 22–32 | | |
-| 5 · Alternate | 2–3 | | |
-| 6 · Recap | 3–4 | | |
+| 1 · Prompt + context | 6–8 | | |
+| 2 · Estimates | 10–14 | | |
+| 3 · API + data (3.1 · 3.2 · 3.3) | 20–28 | | |
+| 4 · Design + challenges (incl. runner-ups) | 40–65 | | |
+| 5 · Alternate | 3–5 | | |
+| 6 · Recap | 5–7 | | |

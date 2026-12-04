@@ -37,6 +37,9 @@ workspace "SD-39 · Nearby / ride matching (geo)" "Match riders to nearby moving
             log   = container "Location log" "1 s breadcrumb batches." "Kafka" "Queue"
             probe = container "Probe riders" "Synthetic driver + rider trips." "Go" "App"
 
+            # challenge 1 only: runner-up R1, a Redis lock per driver taken by stateless API pods
+            lock    = container "Lock store" "lock:driver, TTL 15 s." "Redis" "Database"
+
             # chapter 5 only: the single-database PostGIS alternate path
             mono    = container "Ride service" "Locations, requests, claims." "Go" "App"
             postgis = container "PostGIS store" "GiST index + SKIP LOCKED." "PostGIS" "Database"
@@ -58,7 +61,9 @@ workspace "SD-39 · Nearby / ride matching (geo)" "Match riders to nearby moving
         rm.api -> rm.geo "Nearest driver" "gRPC"
         rm.api -> rm.gw "Pushes offer" "gRPC"
         # V1 and V2+:
-        rm.api -> rm.trips "Trip row" "SQL"
+        rm.api -> rm.trips "Trip + claim" "SQL"
+        # challenge 1, runner-up R1 only:
+        rm.api -> rm.lock "SET NX PX" "Redis"
         # V2+ (Matcher owns matching and claims):
         rm.api -> rm.match "Enqueues ride" "gRPC"
         rm.match -> rm.geo "k-ring lookup" "gRPC"
@@ -117,6 +122,14 @@ workspace "SD-39 · Nearby / ride matching (geo)" "Match riders to nearby moving
         container rm "alt" "Ride matching — the PostGIS alternate" {
             include rider driver rm.mono rm.postgis
             autoLayout lr 200 80
+        }
+
+        # The whiteboard for challenge 1's runner-ups: the master view plus the one box only runner-up R1 has (a Redis lock
+        # store), in a free grid cell. R1 and R2 are derived from it or from the master in views.json, so every box stays
+        # where the viewer already saw it and only the runner-up's boxes change colour (GUIDELINES §4.2).
+        container rm "board" "Ride matching — the whiteboard for challenge 1" {
+            include rider driver eta life rm.api rm.gw rm.geo rm.match rm.trips rm.log rm.probe rm.lock
+            autoLayout tb 80 30
         }
 
         component rm.match "comp-match" "Matcher — components" {

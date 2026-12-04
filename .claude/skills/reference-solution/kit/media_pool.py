@@ -20,7 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import tts_cached as tc
 bv = tc.bv
 
-BUILD = dict(mode="sidecar", max_minutes=90, res=1080, gap_scale=1.3, want_srt=False, dissolve=0.3, chapter_gap=0.0,
+BUILD = dict(mode="sidecar", max_minutes=300, res=1080, gap_scale=1.3, want_srt=False, dissolve=0.3, chapter_gap=0.0,
              reveal_fade=0.4)
 
 _tag = threading.local()

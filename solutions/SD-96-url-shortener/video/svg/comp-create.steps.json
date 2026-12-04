@@ -1,0 +1,32 @@
+[
+  [
+    "e:api",
+    "e:owner",
+    "e:limit",
+    "l:owner-api",
+    "l:api-limit"
+  ],
+  [
+    "e:gen",
+    "e:holder",
+    "e:alloc",
+    "l:api-gen",
+    "l:gen-holder",
+    "l:holder-alloc"
+  ],
+  [
+    "e:writer",
+    "e:store",
+    "l:api-writer",
+    "l:writer-store"
+  ],
+  [
+    "e:tkd",
+    "e:edge",
+    "e:events",
+    "l:api-tkd",
+    "l:tkd-store",
+    "l:tkd-events",
+    "l:tkd-edge"
+  ]
+]

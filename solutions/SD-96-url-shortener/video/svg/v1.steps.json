@@ -1,0 +1,25 @@
+[
+  [
+    "e:user"
+  ],
+  [
+    "e:redirect",
+    "l:user-redirect"
+  ],
+  [
+    "e:cache",
+    "l:redirect-cache"
+  ],
+  [
+    "e:store",
+    "l:redirect-store"
+  ],
+  [
+    "e:owner"
+  ],
+  [
+    "e:create",
+    "l:owner-create",
+    "l:create-store"
+  ]
+]

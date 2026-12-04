@@ -1,0 +1,125 @@
+{
+  "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+  "thesis": "Decide in memory, lease the budget to where traffic lands, and know exactly how wrong you can be.",
+  "kpis": [
+    [
+      "1 M/s",
+      "requests, average"
+    ],
+    [
+      "3 M/s",
+      "top of the hour"
+    ],
+    [
+      "≤ 1 ms",
+      "added at p99"
+    ],
+    [
+      "99.99 %",
+      "API availability"
+    ],
+    [
+      "100 k/s",
+      "on one key"
+    ]
+  ],
+  "api": [
+    [
+      "RPC",
+      "allow(customer, endpoint, cost)",
+      "allowed, remaining, reset · in process, ~2 µs"
+    ],
+    [
+      "GET",
+      "any call → 429",
+      "RateLimit-* headers · Retry-After · decision_id"
+    ],
+    [
+      "PUT",
+      "/v1/policies/{customer}/{endpoint}",
+      "If-Match version → 202 · starts in shadow"
+    ]
+  ],
+  "math": [
+    [
+      "~1.2 ms p99",
+      "one in-zone round trip; 70–150 ms cross-region",
+      "no call on the hot path"
+    ],
+    [
+      "2 / server / min",
+      "1,000/min ÷ 500 servers",
+      "shares follow demand: leases"
+    ],
+    [
+      "5,000 updates/s",
+      "500 servers × 10 syncs/s vs 100 k/s raw",
+      "aggregate locally, sync every 100 ms"
+    ]
+  ],
+  "data": [
+    [
+      "leases",
+      "Quota service",
+      "per key: admitted, asked, valid until",
+      true
+    ],
+    [
+      "policies",
+      "SQL",
+      "versioned; If-Match",
+      false
+    ],
+    [
+      "decisions",
+      "Columnar store",
+      "every 429 + 1 % of allows, 30 days",
+      false
+    ]
+  ],
+  "tradeoffs": [
+    [
+      "Local buckets + leases by demand",
+      "a central counter per request",
+      "1.2 ms on every call"
+    ],
+    [
+      "Regional budgets, re-split every 2 s",
+      "exact global count",
+      "70–150 ms cross-region"
+    ]
+  ],
+  "guardrail": [
+    "Silent-failure SLI",
+    "false-limit rate from decision IDs, plus a sync-age alert"
+  ],
+  "paths": {
+    "write": {
+      "label": "Sync: demand up, leases down, every 100 ms",
+      "legs": [
+        "api->quota",
+        "quota->peer",
+        "api->dlog",
+        "dlog->dstore"
+      ]
+    },
+    "read": {
+      "label": "Request: decide in memory, then serve",
+      "legs": [
+        "cli->api",
+        "api->store",
+        "api->be"
+      ]
+    }
+  },
+  "crux": {
+    "label": "Crux: lease the budget, never ask per call",
+    "elements": [
+      "quota"
+    ],
+    "edges": [
+      "api-quota"
+    ],
+    "math": 2
+  }
+}

@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "C1", "introduces": ["c:ox.event_id", "c:ox.post_id", "c:ox.type", "c:ox.created_at", "c:tc.tl:{viewer_id}", "c:tc.celeb:{author_id}"]}
