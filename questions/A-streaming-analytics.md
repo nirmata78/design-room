@@ -1,6 +1,6 @@
 # Archetype A · Ingest, streaming & real-time analytics
 
-**SD-01 – SD-07, plus SD-97.** Interviewer: slice with `grep -n '^### SD-0n' questions/A-streaming-analytics.md`
+**SD-01 – SD-07, plus SD-97 and SD-101.** Interviewer: slice with `grep -n '^### SD-0n' questions/A-streaming-analytics.md`
 then Read with `offset`. Do not read this file whole.
 
 **What this archetype tests as a family:** whether they put a durable buffer between producers and
@@ -416,3 +416,49 @@ at low zoom, makes reconnect idempotent and order-preserving per device, separat
 can say which part reuses SD-03, SD-39 and SD-29.
 
 **Reference solution:** [`solutions/SD-97-fleet-telemetry/`](../solutions/SD-97-fleet-telemetry/) (booklet and compact video).
+
+### SD-101 · Universal reporting: permission-aware dashboards over a work graph   [T2 · MS G]
+
+**Read aloud:** *"Design universal reporting for a work-management product: people build their own charts and dashboards
+over tasks, custom fields, projects and portfolios across their whole organisation, on web, desktop and mobile, and other
+product teams embed the same charts in their own pages."*
+
+**Generic form.** Asked by work-management and collaboration SaaS companies (Asana-, Jira-, Monday-class) and by any
+product with "dashboards over our own data": the CRM, the help desk, the ticket tracker. It is SD-03's hot/cold split
+read the other way round (a change stream feeding a store built for scans) plus SD-27's permission graph, on one board.
+It is often run as a 35-minute round with check-ins: *"does this match where you'd like to go deeper?"* is graded.
+
+**Crux.** **A chart is a query, and it must run inside the viewer's permissions.** Two people opening the same shared
+dashboard can see different numbers; a result computed or cached once per chart leaks the count, the group labels and the
+drill-down of tasks one of them cannot see. The permission scope has to be compiled *into* the query and *into* the cache
+key (scope fingerprint plus a data epoch), never applied after aggregation.
+
+**Numbers if asked:** 150 k organisations, 5 B tasks, 3 B task changes a month (≈ 1,150/s, ≈ 5 k/s at the Monday peak);
+1.3 B chart loads a month (≈ 500/s, ≈ 4,000/s on Monday at 9 a.m.); the largest organisation holds 40 M tasks and 400 k
+projects; a task sits in 1.3 projects on average; about six custom-field values a task; charts over two years of history.
+Targets: project chart p95 < 800 ms, org-wide < 2.5 s; a task edit visible in a project chart within 5 s, org-wide within
+15 s and labelled; zero leakage of private work, counts and labels included.
+
+**Listen for:** reads moved off the transactional store: **change data capture → a durable log → a columnar store**
+partitioned by organisation · a **declarative chart spec** (entity, filters, group-by, metric, time) separated from how it
+is drawn, so dashboards, embedded widgets, mobile and an assistant all compile through **one** engine · the viewer's
+**scope compiled to a compact predicate** (org-visible, teams, explicit private memberships, assignee) and **pushed into
+the WHERE clause** · a **result cache keyed by (org, spec hash, scope fingerprint, data epoch)** · **multi-homing**: a task
+in three projects counted once (distinct by task ID), and **the drill-down list built from the same predicate** as the bar
+· history as **validity intervals** (a transition log), not daily snapshots · freshness by **epochs pushed to open
+dashboards** for small scopes, **bounded staleness, labelled**, for org-wide ones · per-tenant cost guards and caps.
+
+**Probes:** *"Two VPs open the same dashboard URL; one is in a private project. Walk me through what each sees."* ·
+*"Monday 9 a.m., 4,000 chart loads a second. Where does that land?"* · *"A task is in three projects of one portfolio. How
+many times is it counted, and what does the drill-down show?"* · *"How many tasks were open on 1 October?"* · *(curveball)*
+*"Now a VP types 'overdue Q4 launch tasks by department, highlight blockers'. How does your design draw that, safely?"* ·
+*(EM bar)* *"How would you know you leaked a number, before a customer tells you? How does this split across two teams?"*
+
+**Weak / Strong / Exceptional.** *Weak* — GROUP BY on the transactional database, or one pre-aggregated result per
+chart, cached by chart ID; filters applied in the client. *Strong* — CDC into a columnar store, a spec compiled per viewer
+with the scope pushed into the query, distinct counts across projects, a scope-aware cache. *Exceptional* — sizes the
+scope predicate and the history (intervals vs snapshots), makes the drill-down and the bar one predicate, separates
+project-level freshness from org-level bounded staleness, has the assistant emit the spec (never SQL) through the same
+engine, and tests "no leakage" with canaries of known answers.
+
+**Reference solution:** [`solutions/SD-101-universal-reporting/`](../solutions/SD-101-universal-reporting/).

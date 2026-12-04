@@ -1,0 +1,31 @@
+[
+  [
+    "e:user",
+    "e:valid",
+    "l:user-valid"
+  ],
+  [
+    "e:compile",
+    "e:scope",
+    "e:acl",
+    "l:valid-compile",
+    "l:compile-scope",
+    "l:scope-acl"
+  ],
+  [
+    "e:guard",
+    "e:keyer",
+    "l:compile-guard",
+    "l:guard-keyer"
+  ],
+  [
+    "e:exec",
+    "e:olap",
+    "l:keyer-exec",
+    "l:exec-olap"
+  ],
+  [
+    "e:verify",
+    "l:verify-compile"
+  ]
+]

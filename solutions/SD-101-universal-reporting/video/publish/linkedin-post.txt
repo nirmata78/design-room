@@ -1,0 +1,21 @@
+Two VPs open the same dashboard. One must see 214, the other 200. Cache it by chart ID and you've leaked.
+
+I've published a 69-minute reference solution for permission-aware reporting at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, on 124 numbered slides.
+
+The idea that unlocks it: a chart is a query, not a document. One declarative spec, compiled by one engine, with the viewer's scope inside the WHERE clause and inside the cache key, so results are shared per visibility, never per chart.
+
+What it goes into:
+→ Monday 9 a.m.: 2,000 viewers become ~20 computations
+→ One task in three projects, and a bar that must equal its list
+→ An assistant that writes chart specs, never SQL
+→ Proving you never leaked a number
+
+Best on a second pass: pause after each question and answer it first.
+
+▶ [YouTube link: rerun publish_kit.py with --youtube-url]
+
+It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.
+
+Where does your reporting stack apply permissions: before or after the GROUP BY?
+
+#SystemDesign #SoftwareEngineering #DistributedSystems

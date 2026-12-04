@@ -1,0 +1,128 @@
+{
+ "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+ "thesis": "A chart is a query: compile it inside the viewer's scope, cache it per visibility.",
+ "kpis": [
+  [
+   "5 B",
+   "tasks charted"
+  ],
+  [
+   "4,000/s",
+   "chart loads at peak"
+  ],
+  [
+   "2.5 s",
+   "org-wide chart, p95"
+  ],
+  [
+   "5 s",
+   "edit to open chart"
+  ],
+  [
+   "0",
+   "leaked counts or labels"
+  ]
+ ],
+ "api": [
+  [
+   "POST",
+   "/v1/charts:query",
+   "spec · min_epoch → rows, as_of, drill"
+  ],
+  [
+   "POST",
+   "/v1/charts:drill",
+   "drill token → the tasks behind the bar"
+  ],
+  [
+   "GET",
+   "/v1/catalog",
+   "fields by ID, per viewer"
+  ]
+ ],
+ "math": [
+  [
+   "480 KB → 3 KB",
+   "60 k visible projects × 8 B",
+   "scope compiled into the WHERE"
+  ],
+  [
+   "16,000 → 160",
+   "2,000 viewers × 8 charts, ~20 scopes",
+   "cache keyed by scope fingerprint"
+  ],
+  [
+   "3.7 T → 72 B rows",
+   "daily snapshots vs one row per change",
+   "history as intervals"
+  ]
+ ],
+ "data": [
+  [
+   "task",
+   "ClickHouse",
+   "one row per task; distinct counts over memberships",
+   true
+  ],
+  [
+   "chart_result",
+   "Redis",
+   "key = org + spec + scope fingerprint + epoch",
+   false
+  ],
+  [
+   "row changes",
+   "Kafka",
+   "binlog via CDC; epochs for the live hub",
+   false
+  ]
+ ],
+ "tradeoffs": [
+  [
+   "Scope compiled into the query",
+   "row-level security per viewer",
+   "no shareable cache key"
+  ],
+  [
+   "Signals pushed, clients refetch",
+   "polling every chart",
+   "5 s budget spent waiting"
+  ]
+ ],
+ "guardrail": [
+  "Silent-failure SLI",
+  "leak canaries with known answers catch a fast, correct-looking 200"
+ ],
+ "paths": {
+  "write": {
+   "label": "Edit → binlog → copy → epoch",
+   "legs": [
+    "oltp->log",
+    "log->ingest",
+    "ingest->olap",
+    "log->live",
+    "live->user"
+   ]
+  },
+  "read": {
+   "label": "Chart: spec → scope → cache → store",
+   "legs": [
+    "user->api",
+    "api->acl",
+    "api->cache",
+    "api->olap"
+   ]
+  }
+ },
+ "crux": {
+  "label": "Crux: the scope inside every query and key",
+  "elements": [
+   "api",
+   "acl"
+  ],
+  "edges": [
+   "api-acl"
+  ],
+  "math": 1
+ }
+}

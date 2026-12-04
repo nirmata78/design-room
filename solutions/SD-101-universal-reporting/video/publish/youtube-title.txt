@@ -1,0 +1,6 @@
+Permission-Aware Dashboards System Design: Staff-Level Reference Solution (Reporting, CDC, Caching)
+
+A/B alternatives:
+Design Universal Reporting: Same Dashboard, Different Numbers (Staff System Design)
+System Design Interview: Permission-Aware Charts Over 5 Billion Tasks
+Cache Per Visibility, Never Per Chart: Reporting Platform System Design (Staff L6/L7)

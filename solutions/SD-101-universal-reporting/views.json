@@ -1,0 +1,413 @@
+{
+ "_doc": "Every C4 picture of SD-101, drawn by c4-diagrams from workspace.dsl. Each exported view has a grid; derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view.",
+ "views": {
+  "c4-context": {
+   "slot": "stage",
+   "box": [
+    380,
+    170
+   ],
+   "grid": [
+    " .    user    .  ",
+    "surf  rep    acl ",
+    " .    oltp   .  "
+   ],
+   "steps": [
+    "user",
+    "rep",
+    "surf",
+    "acl",
+    "oltp"
+   ]
+  },
+  "containers": {
+   "slot": "stage",
+   "box": [
+    236,
+    176
+   ],
+   "grid": [
+    "agent  user   .      live   .   ",
+    "surf   api    cache  .      .   ",
+    "acl    olap   ingest log    oltp"
+   ]
+  },
+  "alt": {
+   "slot": "stage",
+   "box": [
+    360,
+    170
+   ],
+   "grid": [
+    "user  api   oltp",
+    " .    acl   .   "
+   ],
+   "alternate": [
+    "oltp"
+   ]
+  },
+  "comp-query": {
+   "slot": "stage",
+   "box": [
+    260,
+    150
+   ],
+   "grid": [
+    "user  valid   compile  guard   .  ",
+    " .    acl     scope    keyer   .  ",
+    " .     .      verify   exec   olap"
+   ],
+   "steps": [
+    [
+     "user",
+     "valid"
+    ],
+    [
+     "compile",
+     "scope",
+     "acl"
+    ],
+    [
+     "guard",
+     "keyer"
+    ],
+    [
+     "exec",
+     "olap"
+    ],
+    [
+     "verify"
+    ]
+   ]
+  },
+  "comp-ingest": {
+   "slot": "stage",
+   "box": [
+    290,
+    156
+   ],
+   "grid": [
+    "log   src     flat   ver ",
+    " .    epoch   sink   hist",
+    " .    .       olap   .   "
+   ],
+   "steps": [
+    [
+     "log",
+     "src"
+    ],
+    [
+     "flat"
+    ],
+    [
+     "ver",
+     "hist"
+    ],
+    [
+     "sink",
+     "olap"
+    ],
+    [
+     "epoch"
+    ]
+   ]
+  },
+  "v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "agent",
+    "live",
+    "cache"
+   ],
+   "steps": [
+    "oltp",
+    "log",
+    "ingest",
+    "olap",
+    "api",
+    "acl",
+    "user",
+    "surf"
+   ]
+  },
+  "flow-v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "agent",
+    "live",
+    "cache"
+   ],
+   "flow": [
+    "oltp->log",
+    "ingest->log",
+    "ingest->olap",
+    "user->api",
+    "api->acl",
+    "api->olap"
+   ]
+  },
+  "v1-break": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "agent",
+    "live",
+    "cache"
+   ],
+   "breaks": [
+    "olap"
+   ]
+  },
+  "ru-inlist": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "agent",
+    "live",
+    "cache"
+   ],
+   "steps": [
+    [
+     "oltp",
+     "log",
+     "ingest",
+     "olap",
+     "api",
+     "acl",
+     "user",
+     "surf"
+    ]
+   ],
+   "runner_up": [
+    "api",
+    "olap"
+   ]
+  },
+  "ru-rls": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "agent",
+    "live",
+    "cache"
+   ],
+   "steps": [
+    [
+     "oltp",
+     "log",
+     "ingest",
+     "olap",
+     "api",
+     "acl",
+     "user",
+     "surf"
+    ]
+   ],
+   "runner_up": [
+    "olap",
+    "acl"
+   ]
+  },
+  "v2": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "agent",
+    "live"
+   ],
+   "new": [
+    "cache"
+   ]
+  },
+  "v3": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "agent"
+   ],
+   "new": [
+    "live"
+   ]
+  },
+  "v4": {
+   "from": "containers",
+   "slot": "stage",
+   "new": [
+    "agent"
+   ]
+  },
+  "recap": {
+   "from": "containers",
+   "slot": "stage",
+   "badges": {
+    "api": "M1 scope in WHERE",
+    "cache": "M2 scope-keyed",
+    "olap": "M3 distinct, intervals",
+    "live": "M4 epochs",
+    "agent": "M5 spec, not SQL"
+   }
+  },
+  "recap-query": {
+   "from": "comp-query",
+   "slot": "stage",
+   "badges": {
+    "valid": "catalog-checked",
+    "compile": "scope in WHERE",
+    "scope": "versioned scope",
+    "guard": "per-org caps",
+    "keyer": "scope fingerprint",
+    "exec": "single-flight",
+    "verify": "leak canaries"
+   }
+  },
+  "recap-ingest": {
+   "from": "comp-ingest",
+   "slot": "stage",
+   "badges": {
+    "flat": "one row per task",
+    "ver": "position wins",
+    "hist": "intervals",
+    "sink": "per-org batches",
+    "epoch": "epochs"
+   }
+  },
+  "scope-break": {
+   "from": "comp-query",
+   "slot": "stage",
+   "keep": [
+    "valid",
+    "compile",
+    "exec"
+   ],
+   "breaks": [
+    "compile"
+   ]
+  },
+  "scope-fix": {
+   "from": "comp-query",
+   "slot": "stage",
+   "keep": [
+    "compile",
+    "scope",
+    "acl"
+   ],
+   "fix": [
+    "compile",
+    "scope"
+   ]
+  },
+  "revoke-fix": {
+   "from": "comp-query",
+   "slot": "stage",
+   "keep": [
+    "scope",
+    "acl",
+    "keyer"
+   ],
+   "fix": [
+    "scope",
+    "keyer"
+   ]
+  },
+  "key-fix": {
+   "from": "comp-query",
+   "slot": "stage",
+   "keep": [
+    "guard",
+    "keyer",
+    "exec"
+   ],
+   "fix": [
+    "keyer",
+    "exec"
+   ]
+  },
+  "guard-fix": {
+   "from": "comp-query",
+   "slot": "stage",
+   "keep": [
+    "compile",
+    "guard",
+    "exec"
+   ],
+   "fix": [
+    "guard"
+   ]
+  },
+  "agent-fix": {
+   "from": "comp-query",
+   "slot": "stage",
+   "keep": [
+    "valid",
+    "compile",
+    "scope"
+   ],
+   "fix": [
+    "valid"
+   ]
+  },
+  "canary-fix": {
+   "from": "comp-query",
+   "slot": "stage",
+   "keep": [
+    "verify",
+    "compile",
+    "exec"
+   ],
+   "fix": [
+    "verify"
+   ]
+  },
+  "homing-break": {
+   "from": "comp-query",
+   "slot": "stage",
+   "keep": [
+    "compile",
+    "keyer",
+    "exec"
+   ],
+   "breaks": [
+    "compile"
+   ]
+  },
+  "homing-fix": {
+   "from": "comp-query",
+   "slot": "stage",
+   "keep": [
+    "compile",
+    "keyer",
+    "exec"
+   ],
+   "fix": [
+    "compile",
+    "exec"
+   ]
+  },
+  "hist-fix": {
+   "from": "comp-ingest",
+   "slot": "stage",
+   "keep": [
+    "ver",
+    "hist",
+    "sink"
+   ],
+   "fix": [
+    "hist"
+   ]
+  },
+  "fresh-break": {
+   "from": "comp-ingest",
+   "slot": "stage",
+   "keep": [
+    "sink",
+    "epoch",
+    "log"
+   ],
+   "breaks": [
+    "epoch"
+   ]
+  }
+ }
+}
