@@ -1,0 +1,25 @@
+[
+  [
+    "e:oltp",
+    "e:log",
+    "e:ingest",
+    "e:olap",
+    "e:api",
+    "e:acl",
+    "e:user",
+    "e:surf",
+    "l:user-api",
+    "l:surf-api",
+    "l:api-acl",
+    "l:api-olap",
+    "l:oltp-log",
+    "l:ingest-log",
+    "l:ingest-olap"
+  ],
+  [
+    "p:alternate:api"
+  ],
+  [
+    "p:alternate:olap"
+  ]
+]

@@ -1,0 +1,29 @@
+[
+  [
+    "e:log",
+    "e:src",
+    "l:src-log"
+  ],
+  [
+    "e:flat",
+    "l:src-flat"
+  ],
+  [
+    "e:ver",
+    "e:hist",
+    "l:flat-ver",
+    "l:ver-hist"
+  ],
+  [
+    "e:sink",
+    "e:olap",
+    "l:ver-sink",
+    "l:hist-sink",
+    "l:sink-olap"
+  ],
+  [
+    "e:epoch",
+    "l:sink-epoch",
+    "l:epoch-log"
+  ]
+]

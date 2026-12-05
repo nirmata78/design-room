@@ -1,4 +1,4 @@
-# Question Bank — 96 system-design questions
+# Question Bank — 102 system-design questions
 
 The index. Cue sheets live in `questions/<LETTER>-<archetype>.md`, one file per archetype, each
 question anchored as `### SD-nn`.
@@ -13,7 +13,7 @@ question anchored as `### SD-nn`.
 **Candidates: don't read the cue sheets before a round** — they contain the answer. This index is safe.
 
 **Reference solutions** — full stage-by-stage answer keys — exist for the rows marked
-**solution**: SD-02, SD-03, SD-08, SD-09, SD-11, SD-12, SD-15, SD-24, SD-25, SD-26, SD-39, SD-44, SD-47 ([index](solutions/README.md)). Run the round first,
+**solution**: SD-02, SD-03, SD-08, SD-09, SD-11, SD-12, SD-15, SD-24, SD-25, SD-26, SD-39, SD-44, SD-47, SD-101 ([index](solutions/README.md)). Run the round first,
 read the solution after. The building blocks they rely on are in [Theory](theory/README.md).
 
 ## How the bank is organised — four ways to slice it
@@ -27,7 +27,7 @@ read the solution after. The building blocks they rely on are in [Theory](theory
 
 **Tiers.** **T1** = full cue sheet: crux, clarification numbers, checklist, phase-by-phase probe
 ladder, curveball, weak/strong/exceptional, traps. **T2** = compact sheet: prompt, numbers,
-checklist, five probes, three bands — enough to run a complete round. **41 T1, 56 T2.**
+checklist, five probes, three bands — enough to run a complete round. **45 T1, 57 T2.**
 
 **Asked by** — where the question shows up: **G** Google · **M** Meta · **A** Amazon · **MS** Microsoft ·
 **N** Netflix · **U** Uber/Lyft/DoorDash-class · **FT** fintech (payment companies, neobanks, issuers,
@@ -52,6 +52,7 @@ minutes (`levels.md` §3).
 | SD-06 | A/B experiment platform | 2 | Build | data | St EM SEM | M★ G N | assignment consistency, metric pipelines, guardrails |
 | SD-07 | Event-driven platform / durable log (Kafka-like) | 2 | Build | infra data | Sr St Pr | G A MS | partitioning, delivery semantics, consumer groups |
 | SD-97 | Device telemetry & live location map (fleet tracking) — combines SD-03, SD-39, SD-29 · [**solution**](solutions/SD-97-fleet-telemetry/SD-97_Fleet_Telemetry_Reference_Design.md) · [**reference video**](solutions/SD-97-fleet-telemetry/video/README.md) | 2 | Build | mobility infra | Sr St EM | G U A | latest-state vs history, geo cells, reconnect flush, backpressure |
+| SD-101 | Universal reporting: permission-aware dashboards over a work graph (Asana-style) · [**solution**](solutions/SD-101-universal-reporting/SD-101_Universal_Reporting_Reference_Design.md) · [**reference video**](solutions/SD-101-universal-reporting/video/README.md) | 2 | Build | saas data | Sr St EM | MS G | scope compiled into the query and the cache key, CDC to a columnar store, multi-homing, history as intervals, chart spec as a platform |
 
 ## B · Social, feed & content → [`questions/B-social-feed-content.md`](questions/B-social-feed-content.md)
 
@@ -78,6 +79,7 @@ minutes (`levels.md` §3).
 | SD-21 | Data warehouse / batch analytics platform | 2 | Build | data | St EM SEM | A G N | columnar storage, partitioning, orchestration, cost |
 | SD-22 | Change data capture & replication pipeline | 2 | Build | data | St EM | A MS N | log-based CDC, schema evolution, ordering, backfill |
 | SD-23 | Multi-tenant SaaS platform isolation | 2 | Build | saas | St EM SEM | MS★ A G | noisy neighbours, quotas, cells, per-tenant data |
+| SD-102 | Reactive multi-platform object sync engine (Work Graph / local-first state sync) | 1 | Build | saas infra | St Pr EM | G MS | local store + optimistic mutation queue, declarative projections, CDC invalidation with cursors, fingerprinted deltas, permission eviction, brokers split from loaders |
 | SD-96 | URL shortener · [**solution**](solutions/SD-96-url-shortener/SD-96_URL_Shortener_Reference_Design.md) · [video](solutions/SD-96-url-shortener/video/README.md) | 1 | Build | general | Sr St EM | G M A MS | code generation, read-heavy redirect, hot keys, 301 vs 302, async analytics, takedowns |
 
 ## D · Infrastructure & control planes → [`questions/D-infrastructure-control-planes.md`](questions/D-infrastructure-control-planes.md)
@@ -223,7 +225,7 @@ thing being tested. Full ladder in [`levels.md`](levels.md).
 | **SEM** | SD-56★ SD-59★ SD-60 SD-90 SD-92 | SD-23 SD-32 SD-63 SD-68 SD-79 SD-85 SD-88 |
 | **Dir** | SD-89★ SD-91★ SD-90 SD-92 SD-62 SD-60 | SD-57 SD-83 |
 
-Questions tagged per level: **Sr** 32 · **St** 83 · **Pr** 25 · **EM** 61 · **SEM** 24 · **Dir** 8.
+Questions tagged per level: **Sr** 37 · **St** 91 · **Pr** 27 · **EM** 68 · **SEM** 25 · **Dir** 8.
 
 ## Browse by domain
 
@@ -242,15 +244,15 @@ bar on your home domain).
 | `media` | SD-01 SD-02 SD-10 SD-11 SD-51 SD-52 SD-53 SD-54 | moving bytes cheaply — egress dominates |
 | `search` | SD-36 SD-37 SD-38 SD-67 | precomputation under a latency budget |
 | `mobility` | SD-39 SD-40 SD-49 SD-97 | geo indexing, matching under contention |
-| `saas` | SD-17 SD-18 SD-19 SD-23 SD-27 SD-50 SD-89 SD-99 | tenancy, isolation, collaboration |
-| `infra` | SD-04 SD-05 SD-07 SD-15 SD-16 SD-17 SD-20 SD-24 SD-25 SD-26 SD-27 SD-28 SD-29 SD-30 SD-31 SD-32 SD-33 SD-34 SD-35 SD-53 SD-66 SD-92 SD-94 SD-97 SD-98 SD-99 SD-100 | control plane vs data plane, blast radius |
-| `data` | SD-01 SD-03 SD-04 SD-06 SD-07 SD-21 SD-22 SD-54 SD-69 SD-74 SD-93 | event time, exactly-once accounting, lineage |
+| `saas` | SD-17 SD-18 SD-19 SD-23 SD-27 SD-50 SD-89 SD-99 SD-101 SD-102 | tenancy, isolation, collaboration |
+| `infra` | SD-04 SD-05 SD-07 SD-15 SD-16 SD-17 SD-20 SD-24 SD-25 SD-26 SD-27 SD-28 SD-29 SD-30 SD-31 SD-32 SD-33 SD-34 SD-35 SD-53 SD-66 SD-92 SD-94 SD-97 SD-98 SD-99 SD-100 SD-102 | control plane vs data plane, blast radius |
+| `data` | SD-01 SD-03 SD-04 SD-06 SD-07 SD-21 SD-22 SD-54 SD-69 SD-74 SD-93 SD-101 | event time, exactly-once accounting, lineage |
 
 ## Browse by kind
 
 - **Review** (6) — **Inverted** — the interviewer presents an artifact with planted defects and you review it. Rules: top of `H-em-specific-rounds.md`. SD-55 · SD-57 · SD-58 · SD-61 · SD-84 · SD-87
 - **Strategy** (12) — Decide, sequence, invest — the "design" is a plan, a recommendation or an org shape. SD-56 · SD-59 · SD-60 · SD-62 · SD-83 · SD-85 · SD-86 · SD-88 · SD-89 · SD-90 · SD-91 · SD-92
-- **Build** (75) — Classic "design X". Every other question.
+- **Build** (84) — Classic "design X". Every other question.
 
 ---
 
@@ -303,7 +305,7 @@ the next question should load that dimension hard:
 
 1. Build the sheet with `Cue-Sheet-Template.md`.
 2. Append it to the right archetype file as `### SD-nn · Title   [T1 · G★ M]`. **IDs are global and
-   monotonic** — take the next free number (currently **SD-101**) even if it lands in an older
+   monotonic** — take the next free number (currently **SD-103**) even if it lands in an older
    archetype; the archetype file's header lists its ranges.
 3. Add a row here with Kind, Domain and Levels.
 4. Open a pull request — see `CONTRIBUTING.md`.

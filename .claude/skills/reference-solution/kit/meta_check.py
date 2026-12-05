@@ -20,6 +20,7 @@ from textforms import written
 REQUIRED = {"": ["mp4", "youtube", "linkedin", "thumbnail"],
             "youtube": ["title", "tags", "description_top", "description_bottom", "playlist"],
             "linkedin": ["post", "first_comment"], "thumbnail": ["kicker", "title", "sub"]}
+PUBLISHED_STRINGS = ("url", "video_id", "uploaded_at", "spec_version", "engine_version", "narration_hash", "visual_hash")
 WORST_SECONDS, WORST_MINUTES = 59 * 60 + 59, 60      # timestamp "59:59" on every chapter line, a two-digit {DURATION}
 
 
@@ -45,10 +46,37 @@ def check_say(tokens, spoken):
             errs.append(f"META['say'] gives {word!r} twice ({seen[word]!r} and {spelled!r}): the last one silently wins")
         seen[word] = spelled
     text = "\n".join(spoken)
-    unused = [w for w in seen if not re.search(rf"\b{re.escape(w)}\b", text)]
+    unused = [w for w in seen if w not in text or not re.search(rf"\b{re.escape(w)}\b", text)]
     if unused:
         warns.append(f"META['say'] keys no spoken line contains: {', '.join(unused)}")
     return errs, warns, len(seen)
+
+
+def shape_errors(m) -> list:
+    missing = [f"{sec}.{k}".lstrip(".") for sec, keys in REQUIRED.items() for k in keys
+               if not isinstance(m.get(sec, {}) if sec else m, dict) or k not in (m.get(sec, {}) if sec else m)]
+    return [f"meta.json is missing: {', '.join(missing)}"] if missing else []
+
+
+def published_errors(m) -> list:
+    """youtube.published, written by `ref_solution.py record-upload` (issue #21), when present."""
+    y = m.get("youtube") if isinstance(m.get("youtube"), dict) else {}
+    p = y.get("published")
+    if not p:
+        return []
+    if not isinstance(p, dict):
+        return ["youtube.published must be an object"]
+    errs = [f"youtube.published.{k} must be a non-empty string" for k in PUBLISHED_STRINGS
+            if not isinstance(p.get(k), str) or not p[k]]
+    if isinstance(p.get("uploaded_at"), str) and not re.fullmatch(r"\d{4}-\d\d-\d\d", p["uploaded_at"]):
+        errs.append("youtube.published.uploaded_at must be YYYY-MM-DD")
+    if not isinstance(p.get("content_rev"), int):
+        errs.append("youtube.published.content_rev must be a number")
+    if not isinstance(p.get("previous", []), list) or not all(isinstance(x, dict) and x.get("url") for x in p.get("previous", [])):
+        errs.append("youtube.published.previous must be a list of earlier uploads, each with a url")
+    if m.get("youtube_url") and p.get("url") and m["youtube_url"] != p["url"]:
+        errs.append("youtube_url and youtube.published.url differ")
+    return errs
 
 
 def check(sol: pathlib.Path, stem: str):
@@ -67,10 +95,11 @@ def check(sol: pathlib.Path, stem: str):
         m = json.loads(meta.read_text(encoding="utf-8"))
     except json.JSONDecodeError as ex:
         return errs + [f"meta.json is not valid JSON: {ex}"], warns, info
-    missing = [f"{sec}.{k}".lstrip(".") for sec, keys in REQUIRED.items() for k in keys
-               if not isinstance(m.get(sec, {}) if sec else m, dict) or k not in (m.get(sec, {}) if sec else m)]
-    if missing:
-        return errs + [f"meta.json is missing: {', '.join(missing)}"], warns, info
+    if shape := shape_errors(m):
+        return errs + shape, warns, info
+    errs += published_errors(m)
+    if isinstance(m["linkedin"], dict) and m["linkedin"].get("document"):
+        warns.append("linkedin.document is retired (the written design is Markdown only): remove it from meta.json")
     if m["mp4"] != f"{stem}.mp4":
         errs.append(f"meta.json mp4 is {m['mp4']!r}; the video stage writes '{stem}.mp4'")
     deck = v / "publish" / "deck.json"

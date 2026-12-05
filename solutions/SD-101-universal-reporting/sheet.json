@@ -1,0 +1,213 @@
+{
+ "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-101). Short forms of chapters 1-4; front picture video/svg/recap.svg.",
+ "id": "SD-101",
+ "title": "Universal reporting",
+ "level": "Staff L6/L7",
+ "thesis": "A chart is a query, not a document. Compile one spec inside the viewer's permissions, against a scan-shaped copy of the work graph, and cache the answer per visibility, never per chart.",
+ "scale": [
+  [
+   "3 B · 1.3 B",
+   "task changes · chart loads a month"
+  ],
+  [
+   "5 B tasks",
+   "in the work graph; 2 years charted"
+  ],
+  [
+   "4,000/s",
+   "chart loads, Monday 9 a.m."
+  ],
+  [
+   "40 M tasks",
+   "the largest org; 400 k projects"
+  ]
+ ],
+ "fr": [
+  [
+   "FR1 Build",
+   "charts over tasks, projects, portfolios and custom fields; dashboards (web, desktop)"
+  ],
+  [
+   "FR2 View",
+   "chart by chart, inside the viewer's permissions, on any device"
+  ],
+  [
+   "FR3 Drill down",
+   "a bar opens exactly the tasks behind its number"
+  ],
+  [
+   "FR4 History · FR5 Embed",
+   "burn-ups over 2 years; other teams render widgets from the same spec"
+  ]
+ ],
+ "out": "task editing (the work graph's OLTP), defining the permission model, scheduled exports, the LLM itself.",
+ "nfr": [
+  [
+   "800 ms · 2.5 s",
+   "chart p95: project · org-wide"
+  ],
+  [
+   "5 s · 15 s",
+   "fresh after an edit: project · org-wide, labelled"
+  ],
+  [
+   "4,000/s",
+   "chart loads at peak; 99.9 % reads; task editing never slowed"
+  ],
+  [
+   "0 leaks",
+   "counts, labels and drill-down lists included"
+  ]
+ ],
+ "estimates": [
+  [
+   "4,000/s vs 5 k/s",
+   "1.3 B ÷ 2.6 M s × 8 · 3 B ÷ 2.6 M s × 4",
+   "a scan-shaped copy; one CDC pipeline"
+  ],
+  [
+   "240 MB · 0.4 s",
+   "40 M × 3 cols × 2 B on a 16-core node",
+   "share results; big orgs on own shards"
+  ],
+  [
+   "480 KB → 3 KB",
+   "60 k of 400 k projects × 8 B",
+   "compile the scope to a predicate"
+  ],
+  [
+   "16,000 → 160",
+   "2,000 viewers × 8 charts, ~20 scopes",
+   "cache key includes the scope"
+  ],
+  [
+   "+30 %",
+   "1.3 projects a task, summed per project",
+   "count distinct tasks"
+  ],
+  [
+   "3.7 T → 72 B rows",
+   "5 B × 730 days · 3 B × 24 months",
+   "history as intervals"
+  ],
+  [
+   "5 s budget",
+   "5 − 0.6 − 1.2 − 0.5 − 1.1 = 1.6 s spare",
+   "push a signal, refetch; never poll"
+  ]
+ ],
+ "api": [
+  [
+   "POST /v1/charts:query",
+   "spec + min_epoch → rows, as_of, stale_s, drill; ETag / 304; 429",
+   "FR2 FR5"
+  ],
+  [
+   "POST /v1/charts:drill",
+   "drill token + bucket → tasks; count = the bar",
+   "FR3"
+  ],
+  [
+   "PUT /v1/dashboards/{id}",
+   "layout + specs; If-Match → 412 if stale",
+   "FR1"
+  ],
+  [
+   "GET /v1/catalog",
+   "entities, fields, metrics this viewer may use",
+   "FR1 FR5"
+  ],
+  [
+   "WS /v1/live",
+   "“dirty, epoch e”, never data",
+   "FR2"
+  ]
+ ],
+ "view": "recap",
+ "v1": "Work graph → Debezium → Kafka → Flink ingester → ClickHouse; one query service compiles every spec with the viewer's scope. Correct, recomputed per viewer.",
+ "challenges": [
+  [
+   "same dashboard, two VPs",
+   "a result per chart leaks a count and a label",
+   "<b>scope compiled into the WHERE</b>; versioned, in every key",
+   "V1"
+  ],
+  [
+   "Monday 9 a.m.",
+   "2,000 viewers × 8 org-wide charts",
+   "<b>cache by org + spec + scope fingerprint + epoch</b>; single-flight; cost guard",
+   "V2"
+  ],
+  [
+   "one task, three projects",
+   "sums say 14, the list says 11",
+   "<b>distinct by task</b> via memberships; never sum cached project charts; drill token",
+   "V2"
+  ],
+  [
+   "I moved it; the chart didn't",
+   "nothing tells an open dashboard",
+   "<b>epochs pushed, clients refetch</b> with min_epoch; org-wide 15 s, labelled",
+   "V3"
+  ],
+  [
+   "ask it in English",
+   "model SQL skips the scope",
+   "<b>the model emits a spec</b>, validated, run by the same engine",
+   "V4"
+  ],
+  [
+   "how would you know it leaked?",
+   "a leak is a fast 200",
+   "<b>leak canaries</b>, shadow re-checks, invariant tests in CI",
+   "V4"
+  ]
+ ],
+ "back": {
+  "component": "recap-query",
+  "component_title": "query service",
+  "erd": "erd-physical",
+  "contracts": [
+   [
+    "The chart spec (FR2, FR5): what to measure, not how to draw",
+    "{\"entity\": \"task\",\n \"filter\": [[\"portfolio\", \"in\", [9001]],\n            [\"due_on\", \"<\", \"today\"]],\n \"group_by\": [\"field:1207\"],\n \"metric\": {\"count\": \"distinct task\"}}"
+   ],
+   [
+    "The scope predicate (M1), ANDed with the spec's filters",
+    "p.visibility = 'org' OR p.team_id IN (≈ 40 teams)\nOR p.id IN (≈ 300 private projects) OR t.assignee = viewer"
+   ],
+   [
+    "The cache key (M2)",
+    "hash(org, spec_hash, scope_fp, epoch)\nscope_fp = hash(teams, private ids, scope version)\nepoch    = project position | org 15 s bucket"
+   ],
+   [
+    "One predicate for the bar and its list (M3)",
+    "bar:   SELECT uniqExact(task_gid) … WHERE pred AND dept = b\nlist:  SELECT task_gid, name   … WHERE pred AND dept = b"
+   ]
+  ],
+  "ops": {
+   "sli": "<b>leak canaries</b>: outside users see 0, inside see their count, every minute (page on any miss or silence) · <b>CDC lag</b> p99 &lt; 5 s",
+   "cost": "ClickHouse nodes for the big orgs: track <b>scans per cache miss</b> and node-s per org; levers: coarser org epochs, per-org caps",
+   "rollout": "new compiler versions shadow-run against the old on sampled specs; canaries gate every deploy; per-org kill switch for the assistant",
+   "org": "two seams: <b>platform</b> (spec, compiler, scope, store) · <b>experience</b> (dashboards, assistant); contract: the spec and the catalog"
+  }
+ },
+ "ask": [
+  "Who views how much? (PM ≤ 5 k tasks · exec 40 M)",
+  "How fresh? (project 5 s · org-wide 15 s, labelled)",
+  "Is a count or a label data? (yes: zero leakage)"
+ ],
+ "traps": [
+  "Compute once, filter after: the counts already leaked",
+  "A cache or CDN keyed by chart ID: scope in the key"
+ ],
+ "crux": {
+  "estimates": [
+   3,
+   4
+  ],
+  "challenges": [
+   1
+  ]
+ }
+}

@@ -1,0 +1,252 @@
+{
+ "_doc": "Single source for SD-101's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py.",
+ "stack": [
+  {
+   "id": "query",
+   "heading": "Query service: a stateless Go compiler of chart specs",
+   "kicker": "Technology · query service",
+   "title": "One engine: every chart, widget and assistant request compiles here",
+   "pick": "A stateless Go service, 3 pools per region",
+   "why": "The single place a spec becomes SQL, so the viewer's scope, the cost guard and the cache key are applied once, for every caller.",
+   "how": "Validate the spec against the catalog, resolve the viewer's scope, compile spec + scope to one parameterised SQL statement, estimate its cost, look up the result by key, run it on a miss. Interactive, embedded-widget and export pools are separate.",
+   "detail": "The spec is data, not a capability: a forged or edited spec still runs under the caller's scope. The compiler is the only code that writes SQL; product teams add entities and metrics as catalog entries, not as queries.",
+   "rejected": [
+    [
+     "Per-team GraphQL resolvers with their own SQL",
+     "Every team re-implements scope; one forgotten filter is a leak, and there is no one place to test it."
+    ],
+    [
+     "A BI tool on the store, queried directly",
+     "It knows tables, not the viewer's teams and private projects; scope would live in the client."
+    ]
+   ],
+   "summary": [
+    "Query service",
+    "Go, one compiler for every caller",
+    "per-team resolvers, a BI tool",
+    "scope applied in exactly one place"
+   ],
+   "course": "design-room theory, chapter 3 (storage and partitioning) and chapter 8 (overload control)"
+  },
+  {
+   "id": "log",
+   "heading": "Change log: Debezium change capture into Kafka",
+   "kicker": "Technology · change log",
+   "title": "Change data capture: the binlog, not the application, is the source",
+   "pick": "Debezium on the MySQL binlog, into Kafka",
+   "why": "Every committed change, in commit order per shard, with before and after images, without touching the task-editing code path.",
+   "how": "One Debezium connector per MySQL shard reads the binlog and produces each row change to Kafka, keyed by org and task ID, so one task's changes stay in order. Each record carries the binlog position; the topic keeps 7 days for replays.",
+   "detail": "5 k changes a second at peak is small for Kafka: 24 partitions per region is plenty. A full re-snapshot of a shard is a Debezium snapshot replayed through the same ingester.",
+   "rejected": [
+    [
+     "Dual writes from the application",
+     "A write that reaches MySQL but not the second system is a silent difference, forever."
+    ],
+    [
+     "Polling updated_at",
+     "It misses deletes and rows updated twice between polls, and scans the OLTP every few seconds."
+    ]
+   ],
+   "summary": [
+    "Change log",
+    "Debezium + Kafka, keyed by task",
+    "dual writes, polling",
+    "every commit, in order, with before and after"
+   ],
+   "course": "design-room theory, chapter 6 (messaging and streams: logs, ordering, the outbox)"
+  },
+  {
+   "id": "ingest",
+   "heading": "Ingester: Flink, keyed by task",
+   "kicker": "Technology · ingester",
+   "title": "Flink: flatten, version, close intervals, publish epochs",
+   "pick": "Apache Flink, keyed by org and task ID",
+   "why": "Small keyed state per task (the open interval's start), checkpoints that hold state and offsets together, and per-org batching into the store.",
+   "how": "Each change becomes one task row, its membership rows and its typed field rows, all stamped with the binlog position as the version. The interval writer closes the previous state and opens the new one. Rows are batched per org every second; after a commit, the epoch publisher emits the org's and projects' new positions.",
+   "detail": "A replayed change carries the same binlog position, so it rewrites the same rows: ReplacingMergeTree keeps the highest version. Debezium before-images give the previous state, so the interval writer needs only the open interval's start in state.",
+   "rejected": [
+    [
+     "The Kafka Connect ClickHouse sink alone",
+     "It copies rows; it cannot split memberships and fields, close intervals or publish epochs."
+    ],
+    [
+     "Spark micro-batches",
+     "A few seconds per batch eats most of the 5 s freshness budget."
+    ]
+   ],
+   "summary": [
+    "Ingester",
+    "Flink, keyed by task",
+    "Connect sink alone, Spark",
+    "flattens, versions and closes intervals in 1 s"
+   ],
+   "course": "design-room theory, chapter 6 (streams) and chapter 7 (idempotency)"
+  },
+  {
+   "id": "olap",
+   "heading": "Analytics store: ClickHouse, partitioned by org",
+   "kicker": "Technology · analytics store",
+   "title": "ClickHouse: columns, sorted by org, replaced by version",
+   "pick": "ClickHouse, ordered by (org, …), large orgs on their own shards",
+   "why": "Scans 40 M rows of three columns in a fraction of a second, exact distinct counts and joins, and upserts by version.",
+   "how": "ReplacingMergeTree tables ordered by org first, so a query reads only its org's granules; the largest orgs get dedicated shards. Two replicas per shard, one cluster per residency region.",
+   "detail": "Exact counts matter: a bar and its drill-down list must agree to the task. Membership and field tables are joined by task ID; the compiler emits semi-joins so a multi-homed task is counted once.",
+   "rejected": [
+    [
+     "Elasticsearch or OpenSearch",
+     "Fast filters, but distinct counts are approximate and joins to memberships are not native: the bar and the list drift."
+    ],
+    [
+     "Druid or Pinot",
+     "Built for append-only events and pre-aggregation; task rows are updated, and memberships need joins."
+    ]
+   ],
+   "summary": [
+    "Analytics store",
+    "ClickHouse, by org",
+    "OpenSearch, Druid/Pinot",
+    "exact distinct counts, joins, upserts by version"
+   ],
+   "course": "design-room theory, chapter 3 (choosing a store from the access pattern)"
+  },
+  {
+   "id": "cache",
+   "heading": "Result cache: Redis, keyed by scope",
+   "kicker": "Technology · result cache",
+   "title": "Redis: one entry per org, spec, scope and epoch",
+   "pick": "Redis cluster, per region",
+   "why": "Shared across every query-service pod, so one exec dashboard computed once serves every viewer with the same scope.",
+   "how": "Key = hash(org, spec hash, scope fingerprint, epoch bucket); value = the chart's rows, as_of and drill token, a few KB. TTL 10 minutes; a scope change makes a new key, so the old entry is unreachable, not invalidated.",
+   "detail": "Misses for one key are coalesced: the first request computes, the rest wait on it (single-flight in the executor).",
+   "rejected": [
+    [
+     "A CDN on the chart URL",
+     "The URL is the same for both VPs; a shared edge copy serves one viewer's answer to the other."
+    ],
+    [
+     "Only an in-process cache",
+     "200 pods, 200 cold copies: the hit rate collapses exactly when the big org opens its dashboard."
+    ]
+   ],
+   "summary": [
+    "Result cache",
+    "Redis, scope-keyed",
+    "CDN on the URL, in-process only",
+    "shared hits without sharing secrets"
+   ],
+   "course": "design-room theory, chapter 5 (caching: keys, stampedes, hit-ratio economics)"
+  },
+  {
+   "id": "live",
+   "heading": "Live hub: a WebSocket fan-out of chart-dirty signals",
+   "kicker": "Technology · live hub",
+   "title": "A signal, not the data: open dashboards refetch",
+   "pick": "A Go WebSocket tier, subscriptions by org and project",
+   "why": "Tells an open dashboard that its inputs moved, without computing anything per subscriber.",
+   "how": "Clients subscribe with the projects and org their charts read. The hub consumes epochs from Kafka and sends 'dirty, epoch e' to matching sockets: per project at once, per org at most every 15 s, with jitter. The client refetches through the query service.",
+   "detail": "No numbers travel on the socket, so the hub needs no scope logic: what the client then sees is decided by the query service, as always.",
+   "rejected": [
+    [
+     "Clients polling every 5 s",
+     "Every open dashboard re-asks forever: ten times the load, and still up to 5 s late."
+    ],
+    [
+     "Pushing chart data on the socket",
+     "Every subscriber needs its own scoped result: the hub becomes a second query engine, and a second place to leak."
+    ]
+   ],
+   "summary": [
+    "Live hub",
+    "WebSocket, dirty signals",
+    "polling, pushing data",
+    "fresh in seconds, no second engine"
+   ],
+   "course": "design-room theory, chapter 9 (real-time and connections)"
+  },
+  {
+   "id": "agent",
+   "heading": "Chart assistant: a hosted model that writes specs",
+   "kicker": "Technology · chart assistant",
+   "title": "The model proposes a spec; the engine decides the numbers",
+   "pick": "A hosted LLM with schema-constrained output",
+   "why": "It turns English into a spec the user can see and edit; the numbers still come from the one engine, inside the viewer's scope.",
+   "how": "The prompt carries the viewer's catalog: the fields, values, projects and metrics they may use. Output is constrained to the spec's JSON schema, validated by the spec validator, then run like any chart.",
+   "detail": "Ambiguous references (two 'Q4 launch' projects) come back as a question, not a guess.",
+   "rejected": [
+    [
+     "Text-to-SQL",
+     "SQL skips the compiler: no scope, no cost guard, no drill-down, nothing to validate against."
+    ],
+    [
+     "The model computing from task rows",
+     "Rows leave the viewer's scope into a prompt, and the arithmetic is a guess."
+    ]
+   ],
+   "summary": [
+    "Chart assistant",
+    "hosted LLM, spec output",
+    "text-to-SQL",
+    "the model never sees or computes numbers"
+   ],
+   "course": "design-room theory, chapter 8 (blast radius)"
+  }
+ ],
+ "challenges": {
+  "1": {
+   "rejected": [
+    "Filtering after aggregation, or in the client",
+    "the hidden tasks are already inside the counts, the totals and the group labels."
+   ],
+   "runner_ups": [
+    {
+     "id": "R1",
+     "name": "Pass the visible project IDs",
+     "view": "ru-inlist",
+     "how_title": "Ask for the list, put it in an IN clause",
+     "breaks_at": "Correct, but 480 KB in every statement and key",
+     "number_ref": "E-scope",
+     "number_text": "60 k visible projects × 8 B = 480 KB a query; × 4,000/s ≈ 1.9 GB/s",
+     "keeps_title": "What the pick keeps from R1, and what it adds",
+     "winner_keeps": "The filter **inside** the query, before any `GROUP BY`: a hidden task never enters a count.",
+     "winner_adds": "The list is **compiled**: org-visible ∨ ~40 teams ∨ ~300 private projects ∨ assigned to me: ~3 KB, stable as projects are created, and small enough to fingerprint.",
+     "how_seq": "seq-ru1-how",
+     "breaks_seq": "seq-ru1-breaks"
+    },
+    {
+     "id": "R2",
+     "name": "Row-level security in the store",
+     "view": "ru-rls",
+     "how_title": "A role per viewer; the store applies the policy",
+     "breaks_at": "Correct, but the scope is invisible to the cache",
+     "number_ref": "E-sharing",
+     "number_text": "2,000 viewers of one dashboard fall into ~20 scopes; a hidden scope can't be keyed: 2,000 computations",
+     "keeps_title": "What the pick keeps from R2, and what it adds",
+     "winner_keeps": "Enforcement **below** aggregation, in a place no caller can skip.",
+     "winner_adds": "The predicate is **explicit**: one compiler writes it, so it has a fingerprint to key the cache by, it versions with the permission service, and it needs no role or policy sync per viewer.",
+     "how_seq": "seq-ru2-how",
+     "breaks_seq": "seq-ru2-breaks"
+    }
+   ]
+  },
+  "2": [
+   "Caching by chart ID, or a CDN on the chart URL",
+   "two viewers with different scope share one answer: the leak, now cached."
+  ],
+  "3": [
+   "Summing per-project counts for a portfolio",
+   "a task in three projects is counted three times: about 30 % over."
+  ],
+  "4": [
+   "Polling every open chart every 5 s",
+   "thousands of queries a second for unchanged numbers, and still up to 5 s late."
+  ],
+  "5": [
+   "Text-to-SQL",
+   "the SQL bypasses the compiler, so neither scope nor the cost guard is applied, and nothing can validate it."
+  ],
+  "6": [
+   "Uptime and latency dashboards",
+   "a leak is a fast, correct-looking 200; only canaries with known answers see it."
+  ]
+ }
+}

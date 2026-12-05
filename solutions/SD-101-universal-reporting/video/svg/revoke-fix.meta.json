@@ -1,0 +1,45 @@
+{
+  "key": "revoke-fix",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:user",
+    "e:acl",
+    "e:valid",
+    "e:compile",
+    "e:scope",
+    "e:guard",
+    "e:keyer",
+    "e:exec",
+    "e:verify",
+    "e:olap"
+  ],
+  "edge_keys": [
+    "l:user-valid",
+    "l:valid-compile",
+    "l:compile-scope",
+    "l:scope-acl",
+    "l:compile-guard",
+    "l:guard-keyer",
+    "l:keyer-exec",
+    "l:exec-olap",
+    "l:verify-compile"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-query",
+  "full": false,
+  "source": "comp-query",
+  "overflow": [],
+  "renderer": "native"
+}
