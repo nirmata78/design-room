@@ -29,6 +29,11 @@ Stages (each prints one JSON object on stdout and exits 0 on "ok"):
                clean, for many solutions, with one report (batch.py)
     all        diagrams → deck → markdown → video → publish → clean   (--no-video stops after markdown)
 
+The one command (2026-12-05):
+    up SD-NN […] [--wait] [--retry] [--no-video]   audit, rebuild what is stale and queue the video for a detached render
+               worker; "needs_authoring" lists the gaps an agent has to close first. Without an id: the render queue.
+               Everything below is what `up` is made of.
+
 Fleet maintenance (issue #21; VERSION.json, MIGRATIONS.md):
     audit      [SD-NN …] | --all   classify every solution (UP_TO_DATE · RENDER_ONLY · PATCH_AUTHOR · RECUT_AUTHOR) and its
                YouTube status; read-only, JSON on stdout, table on stderr (--table: on stdout) · --tier · --youtube ·
@@ -53,7 +58,7 @@ tts/ lines/ master/ frames/ segments/ — deleting the folder only costs time.
 """
 from __future__ import annotations
 
-import argparse, json, os, pathlib, re, shutil, subprocess, sys, time
+import argparse, contextlib, json, os, pathlib, re, shutil, subprocess, sys, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 SKILL = HERE.parent
@@ -531,6 +536,27 @@ def run_fleet(a) -> int:
     return rc
 
 
+# ── up: the one command ────────────────────────────────────────────────────────────────────────────────────────────
+WRITES = {"diagrams", "deck", "markdown", "meta-check", "sheet", "social", "social-check", "video", "publish", "clean", "author", "all"}
+
+
+def run_up(a) -> int:
+    import up
+    if not a.solutions:
+        print(json.dumps(up.overview(), indent=2, ensure_ascii=False))
+        return 0
+    results = []
+    for name in a.solutions:
+        sol = find_solution(name)
+        results.append(up.up(sol, a) if sol else
+                       out("needs_authoring", "up", id=name, tier="NEW",
+                           remedy="No solution folder yet: author it (SKILL.md steps 0–7), then run up again."))
+    ok = all(r["status"] in ("ok", "rendering") for r in results)
+    res = results[0] if len(results) == 1 else out("ok" if ok else "up_incomplete", "up", solutions=results)
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0 if ok else 1
+
+
 def job_count(s: str) -> int:
     if s.lower() == "auto":
         return 0
@@ -542,7 +568,7 @@ def job_count(s: str) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("stage", choices=[*STAGES, "author", "all", "batch", *FLEET])
+    ap.add_argument("stage", choices=["up", *STAGES, "author", "all", "batch", *FLEET, "render-worker"])
     ap.add_argument("solutions", nargs="*", metavar="solution", help="SD-NN or a path; batch takes several")
     ap.add_argument("--all-ready", action="store_true", help="batch: every six-chapter solution that has publish/meta.json")
     ap.add_argument("--changed", action="store_true",
@@ -577,21 +603,33 @@ def main() -> int:
     ap.add_argument("--uploaded-at", default="", help="record-upload: YYYY-MM-DD (default today)")
     ap.add_argument("--dry-run", action="store_true", help="sync-indexes: report, write nothing")
     ap.add_argument("--all-fresh", action="store_true", help="stamp-build: every solution that is already authored and built")
+    ap.add_argument("--wait", action="store_true", help="up: block until the queued render is finished")
+    ap.add_argument("--retry", action="store_true", help="up: queue again a version that failed to render")
     a = ap.parse_intermixed_args()
     if a.stage != "batch" and (a.all_ready or a.changed or a.jobs or a.keep_going or a.stale_render or
-                               (len(a.solutions) > 1 and a.stage not in FLEET)):
+                               (len(a.solutions) > 1 and a.stage not in [*FLEET, "up"])):
         ap.error("several solutions, --all-ready, --changed, --stale-render, --jobs and --keep-going belong to the batch stage")
     a.solution = a.solutions[0] if a.solutions else ""
     if a.verbose:
         os.environ["REF_VERBOSE"] = "1"
+    sys.modules.setdefault("ref_solution", sys.modules[__name__])          # batch.py and up.py reuse these stage functions
     if a.stage == "doctor":
         print(json.dumps(st_doctor(None, a), indent=2)); return 0
     if a.stage == "batch":
-        sys.modules.setdefault("ref_solution", sys.modules[__name__])      # batch.py reuses these stage functions
-        import batch
-        res, rc = batch.run_batch(a)
+        import batch, up
+        with up.render_lock() as mine:
+            if mine or os.environ.get("REF_RENDER_LOCKED"):
+                res, rc = batch.run_batch(a)
+            else:
+                res, rc = out("render_busy", "batch", remedy="The render worker is busy: `ref_solution.py up` shows the queue."), 1
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return rc
+    if a.stage == "render-worker":
+        import up
+        up.worker()
+        return 0
+    if a.stage == "up":
+        return run_up(a)
     if a.stage in FLEET:
         return run_fleet(a)
     if a.tier or a.fail_below:
@@ -600,6 +638,11 @@ def main() -> int:
     if not sol:
         print(json.dumps(out("solution_not_found", a.stage, remedy="Pass SD-NN or a path to solutions/SD-NN-<slug>/.")))
         return 2
+    if a.stage in WRITES:
+        import up
+        if up.rendering_now(sol) and not os.environ.get("REF_RENDER_LOCKED"):
+            print(json.dumps(out("render_busy", a.stage, remedy=f"{sol.name} is being rendered: wait (`up {sol.name} --wait`).")))
+            return 1
     seq = {"all": ["diagrams", "deck", "markdown", "sheet"] + ([] if a.no_video else ["video", "publish"]) + ["clean"],
            "author": AUTHOR}.get(a.stage, [a.stage])
     if a.log != "off" and (a.log or ("video" in seq)):
@@ -608,6 +651,18 @@ def main() -> int:
         LOG["fh"] = open(lp, "w", encoding="utf-8")
         LOG["path"] = lp
         log_line(f"ref_solution {a.stage} {sol.name}")
+    slot = contextlib.nullcontext(True)
+    if "video" in seq and not os.environ.get("REF_RENDER_LOCKED"):
+        import up
+        slot = up.render_lock()
+    with slot as mine:
+        if not mine:
+            print(json.dumps(out("render_busy", a.stage, remedy="Another render holds the slot: `ref_solution.py up` shows the queue.")))
+            return 1
+        return run_sequence(a, sol, seq)
+
+
+def run_sequence(a, sol, seq) -> int:
     results = []
     for s in seq:
         t0 = time.time()

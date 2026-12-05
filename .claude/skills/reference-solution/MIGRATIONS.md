@@ -1,13 +1,14 @@
 # Migrations — how an older solution reaches the current spec
 
 The machine registry is `VERSION.json`; the detectors are in `kit/audit.py`; the recipes are below, one `### <ID>` per
-capability. `tests/test_version_sync.py` fails when the three drift. Start with `python3 .claude/skills/reference-solution/scripts/ref_solution.py audit SD-NN --recipes`.
+capability. `tests/test_version_sync.py` fails when the three drift. One solution: `ref_solution.py up SD-NN` does what its tier
+needs. To read the gaps without changing anything: `python3 .claude/skills/reference-solution/scripts/ref_solution.py audit SD-NN --recipes`.
 
 | Tier | Meaning | Who |
 |---|---|---|
-| `RECUT_AUTHOR` | a capability that needs new structure is missing | AI agent, Phase 1 |
-| `PATCH_AUTHOR` | a surgical, local gap | AI agent, Phase 1 |
-| `RENDER_ONLY` | sources are current; an output or the video is stale | a terminal: `refresh-assets`, `batch` |
+| `RECUT_AUTHOR` | a capability that needs new structure is missing | AI agent, then `up` |
+| `PATCH_AUTHOR` | a surgical, local gap | AI agent, then `up` |
+| `RENDER_ONLY` | sources are current; an output or the video is stale | `up` alone: no AI tokens |
 | `UP_TO_DATE` | nothing to do | — |
 
 ## Changelog
@@ -218,6 +219,6 @@ When feedback changes the standard, one commit does all of it:
 
 **Files to read.** None.
 
-**Procedure.** From a terminal: `python3 .claude/skills/reference-solution/scripts/ref_solution.py batch SD-NN` (or `batch --stale-render`). For an MP4 already rendered from these sources, `python3 .claude/skills/reference-solution/scripts/ref_solution.py stamp-build SD-NN` seeds the receipt without encoding.
+**Procedure.** Run `python3 .claude/skills/reference-solution/scripts/ref_solution.py up SD-NN` (a fleet: `batch --stale-render`). For an MP4 already rendered from these sources, `python3 .claude/skills/reference-solution/scripts/ref_solution.py stamp-build SD-NN` seeds the receipt without encoding.
 
 **Verification.** `python3 .claude/skills/reference-solution/scripts/ref_solution.py audit SD-NN`

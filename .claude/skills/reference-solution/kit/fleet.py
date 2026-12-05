@@ -40,7 +40,7 @@ def plan_item(root, r, isolated) -> dict:
         f"Read {SKILL_REL}/SKILL.md and GUIDELINES.md first. Fix exactly the failing capabilities below; change nothing else.",
         "The repository is public: write generic content only; never read or copy profile.md, private/, sessions/ or Progress-Log.md.",
         "Write only inside: " + ", ".join(owned) + ("  (shared indexes are synced afterwards by the coordinator)" if isolated else ""),
-        "This is Phase 1 only: never run video, batch, publish or all, and never commit or push.",
+        "Authoring only: never run up, video, batch, publish or all (rendering is queued by the coordinator), and never commit or push.",
         f"Finish when both pass: `{verify}` and `{check}`.",
         *[f"\n## {f['id']} ({f['tier']})\nFound: {f['detail']}\n\n{f['recipe']}" for f in failing]])
     return dict(id=r["id"], solution_dir=sdir, tier=r["tier"], era=r["era"], failing_capabilities=failing, files_to_read=files,
