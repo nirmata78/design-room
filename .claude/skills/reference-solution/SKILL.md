@@ -19,6 +19,18 @@ This is **authoring work, not an interview session**: the repository's `CLAUDE.m
 confidentiality rules do: the repository is public, so write generic content only and never copy anything from `profile.md`,
 `private/`, `sessions/` or `Progress-Log.md` into a tracked file.
 
+## Step 0 of every run on an existing folder: audit it
+
+**Spec version: 3.0** (`VERSION.json`; recipes in `MIGRATIONS.md`). `/reference-solution SD-NN` on a folder that exists, and
+`/reference-solution upgrade SD-NN`, start with `$R audit SD-NN --recipes` and branch on the tier:
+
+| Tier | Do |
+|---|---|
+| `UP_TO_DATE` | Say so, with the YouTube action if any. Change nothing unless the author asks for a content change |
+| `RENDER_ONLY` | No authoring: give the commands (`refresh-assets SD-NN`, `batch SD-NN`) |
+| `PATCH_AUTHOR` | Apply only the recipes of the failing capabilities, then `$R author SD-NN` and audit again |
+| `RECUT_AUTHOR` | The full run below, following the recipe's note for the solution's era |
+
 ## Two phases (issue #13)
 
 | | **Phase 1 · Authoring** | **Phase 2 · Batch rendering** |
@@ -64,6 +76,9 @@ kit/                                             everything the build imports �
   social_card.py                                           the animated social card (social.json + recap view → video/publish/social-card.gif)
   frames_pool.py media_pool.py                             batch: the shared Chromium pool; the shared TTS, ffmpeg and encode pools
   video.css deck.css build-video.sh                        the theme; the per-solution entry point to copy into video/
+VERSION.json · MIGRATIONS.md                     spec and engine versions, the capability registry; one recipe per capability
+kit/build_state.py audit.py fleet.py             build receipts (video/publish/build.json), the audit, the fleet stages
+scripts/upgrade_fleet.sh                         one fresh agent session per solution that needs authoring, with hard post-checks
 tests/                                           deck gates: pdf-kit/.venv/bin/python -m pytest .claude/skills/reference-solution/tests
 ```
 
@@ -187,7 +202,7 @@ their results; anything skipped; the path of the Markdown design; and the Phase 
 
 ```bash
 R=.claude/skills/reference-solution/scripts/ref_solution.py
-python3 $R batch SD-03 SD-25 SD-26      # or --all-ready (every six-chapter solution) · --changed (changed since origin/main)
+python3 $R batch SD-03 SD-25 SD-26      # or --all-ready · --changed (since origin/main) · --stale-render (receipt R03)
 .claude/skills/reference-solution/scripts/render_batch.sh --all-ready          # the same, as a wrapper
 ```
 
@@ -231,6 +246,40 @@ when asked): eight frames sampled across the length and one mid-crossfade, read 
 on 20 excerpts; fix mispronunciations in `theory/video/say.py` (or `META["say"]`) and re-render (only changed lines
 re-voice); **look at the thumbnail**. Then put the length and chapter times into `$V/README.md` and `solutions/VIDEOS.md`.
 Everything stays inside the repository: never `~/Movies`, Google Drive or any cloud folder. Never upload or post.
+
+## Fleet maintenance (issue #21)
+
+```bash
+R=.claude/skills/reference-solution/scripts/ref_solution.py
+python3 $R audit --all --table                 # every solution's tier and YouTube status, under a second, read-only
+python3 $R refresh-assets --stale              # stale SVGs, Markdown, sheet, card: no AI, no TTS
+python3 $R batch --stale-render                # render only what has a missing or stale video receipt
+python3 $R stamp-build --all-fresh             # seed build.json for what is already rendered from the current sources
+.claude/skills/reference-solution/scripts/upgrade_fleet.sh --tier patch --dry-run     # then without --dry-run
+python3 $R sync-indexes --all                  # after parallel authoring: VIDEOS.md cells; index links checked
+```
+
+**Receipts.** `author`, `sheet`, `social`, `video`, `publish`, `refresh-assets` and `batch` write
+`video/publish/build.json` (tracked): commit it with the outputs it describes. The MP4 is gitignored, so this receipt is
+how a render stays visible in git. After a batch render passes QA, any other `.mp4` in that `video/` folder (and its
+captions) is removed.
+
+**Parallel authoring** (Antigravity / Gemini subagents, or any multi-agent run): `$R upgrade-plan --isolated`, one worker
+per `SD-NN` writing only inside its folder and finishing with `author SD-NN --isolated`; the coordinator then runs
+`sync-indexes --all` and `audit --all`.
+
+**YouTube.** An MP4 cannot be replaced in place. `$R audit --youtube` says what to do:
+
+| Status | Action |
+|---|---|
+| `unpublished` | upload MP4, `.srt`, thumbnail; add to the playlist (clean title, never v1/v2); `record-upload SD-NN --youtube-url <URL>` |
+| `current` | nothing |
+| `stale_minor` | keep the URL; update captions, thumbnail or description in Studio if they changed |
+| `stale_major` | re-render, upload as new, take the old video's playlist slot, set the old one Unlisted with "Updated walkthrough: <NEW_URL> · Playlist: <PLAYLIST_URL>", then `record-upload … --disposition unlisted_redirect` |
+
+`record-upload` runs only when the author says the upload happened; an agent never uploads.
+
+**Changing the skill itself:** follow the Skill Evolution Protocol in `MIGRATIONS.md`.
 
 ## Partial runs
 

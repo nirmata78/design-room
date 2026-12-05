@@ -1,0 +1,25 @@
+{
+  "solution_id": "SD-26",
+  "spec_version": "3.0",
+  "engine_version": "2.2",
+  "hashes": {
+    "c4": "51b56d1176ae",
+    "deck_md": "ed8439c50ef0",
+    "sheet": "200996fff2ca",
+    "social": "302674e95cab",
+    "narration": "4c727c49ccaf",
+    "visual": "a903c64a8f86",
+    "kit_video": "bfe0c5003c11"
+  },
+  "phase1": {
+    "slides": 157,
+    "frames": 653,
+    "svgs": 59,
+    "words": 11174
+  },
+  "social_gif": {
+    "social_hash": "302674e95cab",
+    "engine_version": "2.2",
+    "bytes": 2103282
+  }
+}

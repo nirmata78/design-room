@@ -15,6 +15,8 @@ from __future__ import annotations
 import json, os, pathlib, re, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
+import audit
+import build_state
 import ref_solution as rs
 
 KIT, REPO, PY, paths = rs.KIT, rs.REPO, rs.PY, rs.paths
@@ -63,7 +65,15 @@ def changed_solutions() -> list[pathlib.Path]:
     return [s for s in ready if any(f.startswith(f"solutions/{s.name}/") for f in files)]
 
 
-def select(args: list[str], all_ready: bool, changed: bool):
+def audit_needs_video_render(sol: pathlib.Path) -> bool:
+    return any(f["id"] == "R03_VIDEO_RENDER_FRESH" for f in audit.audit_solution(sol)["failing_capabilities"])
+
+
+def stale_render_solutions() -> list[pathlib.Path]:
+    return [s for s in ready_solutions() if audit_needs_video_render(s)]
+
+
+def select(args: list[str], all_ready: bool, changed: bool, stale_render: bool = False):
     """(solutions, names that matched nothing)."""
     found, unknown = [], []
     for name in args:
@@ -76,6 +86,8 @@ def select(args: list[str], all_ready: bool, changed: bool):
         found += ready_solutions()
     if changed:
         found += changed_solutions()
+    if stale_render:
+        found += stale_render_solutions()
     return list(dict.fromkeys(found)), unknown
 
 
@@ -86,7 +98,7 @@ def sid(sol: pathlib.Path) -> str:
 
 # ── stage A ────────────────────────────────────────────────────────────────────────────────────────────────────────
 def gate_pass(sol, a) -> dict:
-    t0, info = time.time(), {}
+    t0, info = time.time(), {"inputs": build_state.video_inputs(sol)}        # before anything renders
     for name, stage in (("diagrams", rs.st_diagrams), ("markdown", rs.st_markdown), ("sheet", rs.st_sheet),
                         ("meta-check", rs.st_meta_check)):
         r = stage(sol, a)                              # st_markdown runs gen.py once: it writes the deck, script and .md
@@ -94,6 +106,18 @@ def gate_pass(sol, a) -> dict:
             return {**r, "stage": name}
         info.update({k: r[k] for k in ("chapters", "warnings") if name == "meta-check" and k in r})
     return {"status": "ok", "seconds": round(time.time() - t0, 1), **info}
+
+
+def drop_stray_mp4s(sol: pathlib.Path, keep: pathlib.Path) -> list[str]:
+    """One MP4 per solution: after a render passed QA, an earlier cut under another name goes, with its caption files."""
+    gone = []
+    for p in sorted((sol / "video").glob("*.mp4")):
+        if p.name != keep.name:
+            for f in (p, p.with_suffix(".srt"), p.with_suffix(".vtt")):
+                if f.exists():
+                    f.unlink()
+                    gone.append(f.name)
+    return gone
 
 
 # ── the pool processes ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -169,7 +193,7 @@ def qa(mp4: pathlib.Path, chapters: int | None) -> tuple[list[str], list[str], d
     return fails, warns, dict(minutes=round(dur / 60, 1), mb=round(mp4.stat().st_size / 1e6), chapters=len(d["chapters"]))
 
 
-def finish(sol, a, row) -> None:
+def finish(sol, a, row, inputs=None) -> None:
     mp4 = sol / "video" / f"{rs.stem_of(sol)}.mp4"
     row["mp4"] = str(mp4.relative_to(REPO)) if mp4.is_relative_to(REPO) else str(mp4)
     r = rs.st_publish(sol, a)
@@ -182,6 +206,9 @@ def finish(sol, a, row) -> None:
         row.update(status="qa_failed", failed_stage="qa", qa_failures=fails,
                    remedy="The video was built but failed a check; intermediates are kept. Fix the cause and re-run.")
         return
+    row["chapter_marks"] = rs.stamp_video(sol, inputs or build_state.video_inputs(sol), mp4)
+    if gone := drop_stray_mp4s(sol, mp4):
+        row["removed_stray"] = gone
     if not a.keep_intermediates:
         rs.st_clean(sol, a)
 
@@ -202,7 +229,7 @@ def table(rows: list[dict]) -> str:
 # ── the run ────────────────────────────────────────────────────────────────────────────────────────────────────────
 def run_batch(a) -> tuple[dict, int]:
     try:
-        sols, unknown = select(a.solutions, a.all_ready, a.changed)
+        sols, unknown = select(a.solutions, a.all_ready, a.changed, getattr(a, "stale_render", False))
     except subprocess.CalledProcessError as ex:
         return rs.out("missing_dependency", "batch", log=(ex.stderr or str(ex))[-500:],
                       remedy="--changed compares with origin/main: run git fetch, or name the solutions."), 2
@@ -213,7 +240,9 @@ def run_batch(a) -> tuple[dict, int]:
     if not sols:
         if a.changed:
             return rs.out("ok", "batch", solutions=[], note="no ready solution has changed"), 0
-        return rs.out("solution_not_found", "batch", remedy="Pass SD-NN ids, --all-ready or --changed."), 2
+        if getattr(a, "stale_render", False):
+            return rs.out("ok", "batch", solutions=[], note="no ready solution has a missing or stale render"), 0
+        return rs.out("solution_not_found", "batch", remedy="Pass SD-NN ids, --all-ready, --changed or --stale-render."), 2
     ids = [sid(s) for s in sols]
     if len(set(ids)) != len(ids):
         return rs.out("solution_not_found", "batch", remedy=f"Two folders share an id: {ids}."), 2
@@ -230,6 +259,7 @@ def run_batch(a) -> tuple[dict, int]:
     logpath = logdir / f"batch-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}.log"
     rows = {sid(s): dict(id=sid(s), solution=s.name, status="ok") for s in sols}
     by_id = {sid(s): s for s in sols}
+    inputs: dict = {}
     stages, t_all = {}, time.time()
 
     def alive():
@@ -248,6 +278,7 @@ def run_batch(a) -> tuple[dict, int]:
             for i, r in zip(rows, ex.map(lambda s: gate_pass(s, a), sols)):
                 if r["status"] == "ok":
                     rows[i]["chapters"] = r.get("chapters")
+                    inputs[i] = r["inputs"]
                     say(f"  [{i}] diagrams, Markdown and meta-check ok in {r['seconds']} s", fh)
                 else:
                     drop(i, r["status"], r["stage"], remedy=r.get("remedy"), log=r.get("log"), failures=r.get("failures"),
@@ -300,7 +331,7 @@ def run_batch(a) -> tuple[dict, int]:
             with ThreadPoolExecutor(max_workers=2) as ex:           # the thumbnail is a Chromium launch: two at a time
                 def safe(i):
                     try:
-                        finish(by_id[i], a, rows[i])
+                        finish(by_id[i], a, rows[i], inputs.get(i))
                     except Exception as ex_:                        # the report must survive any one solution
                         drop(i, "publish_failed", "finish", log=f"{type(ex_).__name__}: {ex_}")
                 list(ex.map(safe, alive()))

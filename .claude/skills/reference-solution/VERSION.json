@@ -1,0 +1,137 @@
+{
+  "$comment": "Canonical version and capability registry for reference-solution. Validated against kit/audit.py and MIGRATIONS.md by tests/test_version_sync.py.",
+  "spec_version": "3.0",
+  "engine_version": "2.2",
+  "youtube_playlist": {
+    "title": "System design reference solutions · design-room",
+    "url": ""
+  },
+  "epochs": {
+    "0.x": "Pre-gen.py mock-round videos (system-design-video skill)",
+    "1.0": "2026-11-22..25 ten-chapter format with per-solution src/dsl.py and c4svg/PlantUML",
+    "2.0": "2026-11-28 six-chapter C4-first challenge-driven format (issue #5)",
+    "2.1": "2026-11-29 two-sided A4 recap sheet v1 and component recap badges (issue #17)",
+    "3.0": "2026-12-01..05 derivation-first format, prerequisite primers, sheet v2 recall/ops, and animated social card (issue #18)"
+  },
+  "capabilities": {
+    "C01_SIX_CHAPTER_WORKSPACE": {
+      "since_spec": "2.0",
+      "tier": "recut",
+      "affects": ["diagrams", "deck", "markdown", "video"],
+      "files_touched": ["workspace.dsl", "views.json", "stack.json", "video/OUTLINE.md", "video/diagrams.py", "video/src/gen.py"],
+      "summary": "Six-chapter C4 workspace (workspace.dsl + views.json) and video/src/gen.py importing shared kit/dsl.py with no local src/dsl.py or legacy diagrams/ duplicates."
+    },
+    "C02_DERIVATION_SPEC_OPT_IN": {
+      "since_spec": "3.0",
+      "tier": "recut",
+      "affects": ["deck", "markdown", "video"],
+      "files_touched": ["video/OUTLINE.md", "video/src/gen.py"],
+      "summary": "OUTLINE.md declares Format: derivation-first with sections (Causal chain, 3.1 Journeys, 3.2 Entities, 3.3 Physical, Runner-ups) and gen.py sets spec_version >= 3.0 / format='derivation-first'."
+    },
+    "C03_CAUSAL_ESTIMATES": {
+      "since_spec": "3.0",
+      "tier": "recut",
+      "affects": ["deck", "markdown", "video"],
+      "files_touched": ["video/src/ch2.py"],
+      "summary": "Chapter 2 defines 5–7 major numbers via dsl.estimate() (4 beats + forward-resolving used_in), including kind='budget' and kind='contention' when a crux challenge has race=True."
+    },
+    "C04_JOURNEY_API_BUILD": {
+      "since_spec": "3.0",
+      "tier": "recut",
+      "affects": ["diagrams", "deck", "markdown", "video"],
+      "files_touched": ["video/diagrams.py", "video/src/gen.py", "video/src/ch3.py", "video/src/ch4.py"],
+      "summary": "Chapter 3.1 derives contracts from per-FR journey sequences using dsl.api_build() with declared frs()/props()/consumers() tags and API deltas in challenges."
+    },
+    "C05_CONCEPTUAL_AND_STAGED_ERD": {
+      "since_spec": "3.0",
+      "tier": "recut",
+      "affects": ["diagrams", "deck", "markdown", "video"],
+      "files_touched": ["video/diagrams.py", "video/src/ch3.py", "video/src/ch4.py"],
+      "summary": "diagrams.py builds a conceptual erdsvg.Chen model plus a staged erdsvg.ERD(..., stages=...) revealed column-group by column-group with challenge deltas (no premature columns)."
+    },
+    "C06_CRUX_RUNNER_UPS": {
+      "since_spec": "3.0",
+      "tier": "recut",
+      "affects": ["diagrams", "deck", "markdown", "video"],
+      "files_touched": ["workspace.dsl", "views.json", "stack.json", "video/diagrams.py", "video/src/ch4.py"],
+      "summary": "At least one challenge is marked crux=True and deep-dives 1–2 runner-ups on the V1 whiteboard ('from' view + runner_up, how_seq and breaks_seq sequences, resolvable number_ref) before mech_slide()."
+    },
+    "C07_SEQUENCES_FOR_EXCHANGES": {
+      "since_spec": "3.0",
+      "tier": "recut",
+      "affects": ["diagrams", "deck", "markdown", "video"],
+      "files_touched": ["video/diagrams.py", "video/src/ch4.py"],
+      "summary": "Every multi-participant exchange is a seqsvg sequence diagram; any remaining dsl.trace() call carries an explicit why_table justification."
+    },
+    "C08_BEFORE_YOU_WATCH_PRIMER": {
+      "since_spec": "3.0",
+      "tier": "patch",
+      "affects": ["deck", "markdown", "video"],
+      "files_touched": ["video/src/ch1.py"],
+      "summary": "Chapter 1 opens with a 'Before you watch' slide (Assumed vs Explained here) and includes 'Background ·' primer slides before first use when a domain concept is leaned on."
+    },
+    "C09_RECAP_COMPONENT_BADGES": {
+      "since_spec": "2.1",
+      "tier": "patch",
+      "affects": ["diagrams", "deck", "markdown", "video"],
+      "files_touched": ["views.json", "video/src/ch5_6.py"],
+      "summary": "Every C4 component view opened in Chapter 4 reappears in Chapter 6 as a badged recap-<comp> view."
+    },
+    "C10_SHEET_CORE": {
+      "since_spec": "2.1",
+      "tier": "patch",
+      "affects": ["sheet"],
+      "files_touched": ["sheet.json"],
+      "summary": "sheet.json exists and satisfies core front/back sections (id, title, thesis, view, v1, scale, fr, nfr, estimates, api, challenges, back.component, back.erd, back.contracts)."
+    },
+    "C11_SHEET_V2_RECALL_OPS": {
+      "since_spec": "3.0",
+      "tier": "patch",
+      "affects": ["sheet"],
+      "files_touched": ["sheet.json"],
+      "summary": "sheet.json includes recall & EM/ops sections without warnings: ask (3), traps (2), crux ({estimates, challenges}), and back.ops ({sli, cost, rollout, org})."
+    },
+    "C12_SOCIAL_CARD_SPEC": {
+      "since_spec": "3.0",
+      "tier": "patch",
+      "affects": ["social"],
+      "files_touched": ["social.json"],
+      "summary": "social.json exists, conforms to schemas/social-card.schema.json, and all write/read legs and crux elements/edges resolve against the recap C4 view."
+    },
+    "C13_PUBLISH_META_CLEAN": {
+      "since_spec": "2.0",
+      "tier": "patch",
+      "affects": ["publish"],
+      "files_touched": ["video/publish/meta.json", "video/src/gen.py"],
+      "summary": "video/publish/meta.json passes meta_check.py with 0 errors, 0 unused META['say'] warnings, and no retired linkedin.document.pdf field."
+    },
+    "C14_SHARED_INDEX_SYNC": {
+      "since_spec": "2.0",
+      "tier": "patch",
+      "affects": ["indexes"],
+      "files_touched": ["Question-Bank.md", "solutions/README.md", "solutions/VIDEOS.md"],
+      "summary": "Question-Bank.md, solutions/README.md, and solutions/VIDEOS.md link to SD-NN-<slug>/SD-NN_<Title>_Reference_Design.md (no stale links to retired standalone solutions/SD-NN-*.md)."
+    },
+    "R01_PHASE1_ARTIFACTS_FRESH": {
+      "since_spec": "2.0",
+      "tier": "render",
+      "affects": ["diagrams", "markdown", "sheet"],
+      "files_touched": ["video/svg/", "SD-*_Reference_Design.md", "video/publish/recap-sheet.png", "video/publish/recap-sheet-back.png", "video/publish/build.json"],
+      "summary": "Tracked Phase-1 outputs (SVGs, Reference_Design.md, recap-sheet PNGs) exist and match current source + kit hashes in video/publish/build.json."
+    },
+    "R02_SOCIAL_GIF_FRESH": {
+      "since_spec": "3.0",
+      "tier": "render",
+      "affects": ["social"],
+      "files_touched": ["video/publish/social-card.gif", "video/publish/build.json"],
+      "summary": "Tracked video/publish/social-card.gif exists (< 8 MB) and matches current social.json + workspace.dsl + views.json + social_card.py hash in build.json."
+    },
+    "R03_VIDEO_RENDER_FRESH": {
+      "since_spec": "2.0",
+      "tier": "render",
+      "affects": ["video", "publish"],
+      "files_touched": ["video/publish/build.json", "video/publish/thumbnail.png", "video/publish/youtube.md", "solutions/VIDEOS.md"],
+      "summary": "Phase-2 video receipt in build.json exists and matches current narration_hash + visual_hash + kit_video_hash (and if local <stem>.mp4 exists, it is not older than sources and single-MP4 clean)."
+    }
+  }
+}

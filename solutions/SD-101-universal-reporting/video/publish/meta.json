@@ -59,10 +59,6 @@
    "Where does your reporting stack apply permissions: before or after the GROUP BY?",
    "#SystemDesign #SoftwareEngineering #DistributedSystems"
   ],
-  "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-101-universal-reporting/SD-101_Universal_Reporting_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room",
-  "document": {
-   "pdf": "../../SD-101_Universal_Reporting_Reference_Design.pdf",
-   "title": "Universal reporting: a Staff-level reference design"
-  }
+  "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-101-universal-reporting/SD-101_Universal_Reporting_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room"
  }
 }

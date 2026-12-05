@@ -111,7 +111,7 @@ def main():
     m = json.loads(mpath.read_text(encoding="utf-8"))
     if a.youtube_url:
         m["youtube_url"] = a.youtube_url; mpath.write_text(json.dumps(m, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    url = m.get("youtube_url") or PENDING
+    url = m.get("youtube_url") or (m["youtube"].get("published") or {}).get("url") or PENDING
     mp4 = vid / m["mp4"]; ch, dur = chapters(mp4)
     # logical numbered slides, written by dsl.write(): the frames are gone after `clean`, and count reveal steps, not slides
     deck = pub / "deck.json"
