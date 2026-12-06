@@ -1,0 +1,6 @@
+Chat & Messaging System Design: Staff Reference Solution (100M WebSockets, Raft, Groups)
+
+A/B alternatives:
+Design WhatsApp / Discord Chat at 100M WebSockets: Mailbox First, Socket Second (Staff L6/L7)
+Chat System Design Interview: Ordering, 1,000-Member Groups, Receipts & 500k Reconnect Storms
+Why Chat Breaks Naive WebSockets: Staff-Level Messaging Architecture (SD-09)

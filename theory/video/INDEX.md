@@ -82,18 +82,18 @@ Task videos cite these rows instead of teaching the concept again.
 | STO-13 | Garbage collection of orphans | B | 7 | 7.14 Garbage collection of orphans | 34:33 |
 | STO-14 | Choosing a data model | A | 7 | 7.8 Choosing a data model | 20:02 |
 | STO-15 | Indexing basics | A | 7 | 7.9 Indexing basics | 25:36 |
-| STO-16 | Backups and snapshots | B | 7 | 7.15 Backups and snapshots | 36:01 |
+| STO-16 | Backups and snapshots | B | 7 | 7.15 Backups and snapshots | 36:00 |
 | DS-01 | Bloom / cuckoo filter | A | 7 | 7.6 Bloom and cuckoo filters | 15:43 |
 | DS-07 | Skip list / sorted set | B | 7 | 7.3 Skip lists | 7:29 |
 | TXN-01 | Isolation levels and anomalies | A | 8 | 8.1 Isolation levels and anomalies | 2:12 |
-| TXN-02 | Optimistic concurrency / conditional writes | A | 8 | 8.2 Optimistic concurrency and conditional writes | 5:58 |
+| TXN-02 | Optimistic concurrency / conditional writes | A | 8 | 8.2 Optimistic concurrency and conditional writes | 5:57 |
 | TXN-03 | Pessimistic locking | A | 8 | 8.3 Pessimistic locking | 8:41 |
 | TXN-04 | Snapshot reads | B | 8 | 8.4 Snapshot reads | 11:25 |
 | TXN-05 | Two-phase commit | A | 8 | 8.5 Two-phase commit | 13:07 |
 | TXN-06 | Two-phase commit over consensus groups | B | 8 | 8.6 Two-phase commit over consensus groups | 16:39 |
 | TXN-08 | Sagas | A | 8 | 8.7 Sagas | 18:20 |
-| TXN-09 | Idempotency keys and dedup tables | A | 8 | 8.8 Idempotency keys and dedup tables | 21:18 |
-| TXN-10 | Reservation pattern | A | 8 | 8.9 The reservation pattern | 24:05 |
+| TXN-09 | Idempotency keys and dedup tables | A | 8 | 8.8 Idempotency keys and dedup tables | 21:17 |
+| TXN-10 | Reservation pattern | A | 8 | 8.9 The reservation pattern | 24:04 |
 | TXN-12 | Escrow / split counters | B | 8 | 8.10 Escrow and split counters | 26:49 |
 | CAC-01 | Caching patterns | A | 9 | 9.1 Caching patterns | 2:13 |
 | CAC-02 | Eviction policies | A | 9 | 9.3 Eviction policies | 7:44 |
@@ -127,18 +127,18 @@ Task videos cite these rows instead of teaching the concept again.
 | NET-02 | L4 vs L7 load balancing | A | 11 | 11.2 L4 versus L7 load balancing | 5:16 |
 | NET-03 | Health checks and draining | A | 11 | 11.3 Health checks and draining | 7:31 |
 | NET-04 | API gateway / reverse proxy | A | 11 | 11.4 The API gateway | 9:19 |
-| NET-07 | RPC semantics | A | 11 | 11.5 RPC semantics | 12:13 |
-| NET-08 | Polling, long polling, SSE, WebSocket | A | 11 | 11.6 Polling, long polling, SSE and WebSocket | 15:10 |
-| NET-09 | Persistent-connection tiers | B | 11 | 11.7 Persistent-connection tiers | 18:03 |
-| API-01 | API style | A | 11 | 11.8 API style | 19:49 |
-| API-02 | Pagination | A | 11 | 11.9 Pagination | 22:23 |
-| API-03 | Idempotent writes | A | 11 | 11.10 Idempotent writes | 24:53 |
-| API-04 | Versioning and compatibility | B | 11 | 11.11 Versioning and compatibility | 27:05 |
-| API-05 | Long-running operations | B | 11 | 11.12 Long-running operations | 28:33 |
-| API-06 | Resumable and multipart upload | B | 11 | 11.13 Resumable and multipart upload | 30:04 |
-| API-07 | Conditional requests | B | 11 | 11.14 Conditional requests | 31:32 |
-| API-08 | Error and throttling contract | A | 11 | 11.15 The error and throttling contract | 33:00 |
-| DS-05 | Trie / radix tree / FST | B | 11 | 11.16 Tries, radix trees and FSTs | 35:43 |
+| NET-07 | RPC semantics | A | 11 | 11.5 RPC semantics | 12:14 |
+| NET-08 | Polling, long polling, SSE, WebSocket | A | 11 | 11.6 Polling, long polling, SSE and WebSocket | 15:12 |
+| NET-09 | Persistent-connection tiers | B | 11 | 11.7 Persistent-connection tiers | 18:04 |
+| API-01 | API style | A | 11 | 11.8 API style | 19:50 |
+| API-02 | Pagination | A | 11 | 11.9 Pagination | 22:24 |
+| API-03 | Idempotent writes | A | 11 | 11.10 Idempotent writes | 24:54 |
+| API-04 | Versioning and compatibility | B | 11 | 11.11 Versioning and compatibility | 27:07 |
+| API-05 | Long-running operations | B | 11 | 11.12 Long-running operations | 28:35 |
+| API-06 | Resumable and multipart upload | B | 11 | 11.13 Resumable and multipart upload | 30:06 |
+| API-07 | Conditional requests | B | 11 | 11.14 Conditional requests | 31:34 |
+| API-08 | Error and throttling contract | A | 11 | 11.15 The error and throttling contract | 33:02 |
+| DS-05 | Trie / radix tree / FST | B | 11 | 11.16 Tries, radix trees and FSTs | 35:45 |
 | RL-01 | Token bucket | A | 12 | 12.1 The token bucket | 2:09 |
 | RL-03 | Window counters | A | 12 | 12.2 Window counters | 5:20 |
 | RL-04 | Distributed enforcement | A | 12 | 12.3 Distributed enforcement | 7:50 |
@@ -160,17 +160,17 @@ Task videos cite these rows instead of teaching the concept again.
 | REL-10 | Thundering herds | A | 13 | 13.10 Thundering herds | 22:45 |
 | REL-11 | Reconciliation and invariant audits | A | 13 | 13.11 Reconciliation and invariant audits | 25:14 |
 | REL-12 | Dependency hygiene | B | 13 | 13.12 Dependency hygiene | 27:44 |
-| REL-13 | Capacity and autoscaling | B | 13 | 13.13 Capacity and autoscaling | 29:12 |
-| REL-14 | Disaster recovery | B | 13 | 13.14 Disaster recovery | 30:36 |
+| REL-13 | Capacity and autoscaling | B | 13 | 13.13 Capacity and autoscaling | 29:13 |
+| REL-14 | Disaster recovery | B | 13 | 13.14 Disaster recovery | 30:37 |
 | OBS-01 | Metric model and cardinality | B | 14 | 14.3 The metric model and cardinality | 5:18 |
 | OBS-02 | Percentiles and sketches | A | 14 | 14.4 Percentiles and sketches | 6:52 |
-| OBS-03 | Push vs pull collection | B | 14 | 14.5 Push versus pull collection | 10:18 |
+| OBS-03 | Push vs pull collection | B | 14 | 14.5 Push versus pull collection | 10:19 |
 | OBS-04 | Roll-ups and retention | B | 14 | 14.6 Roll-ups and retention | 11:40 |
 | OBS-05 | Alerting | A | 14 | 14.8 Alerting | 14:45 |
 | OBS-06 | Logging pipelines | B | 14 | 14.7 Logging pipelines | 13:05 |
 | OBS-08 | SLI, SLO, error budget | A | 14 | 14.2 SLI, SLO and error budget | 3:36 |
 | OBS-09 | Golden signals | A | 14 | 14.1 The four golden signals | 2:09 |
-| STO-06 | Columnar storage | B | 14 | 14.9 Columnar storage | 17:41 |
+| STO-06 | Columnar storage | B | 14 | 14.9 Columnar storage | 17:42 |
 | STO-07 | Time-series compression | B | 14 | 14.10 Time-series compression | 19:12 |
 | DS-06 | Inverted index | B | 14 | 14.11 The inverted index from label to series | 20:51 |
 | SCH-01 | Desired state and reconciliation | A | 15 | 15.2 Desired state and reconciliation | 5:25 |
@@ -183,23 +183,23 @@ Task videos cite these rows instead of teaching the concept again.
 | OPS-04 | Control plane vs data plane | A | 15 | 15.1 Control plane versus data plane | 2:16 |
 | DS-08 | Heaps and timing wheels | B | 15 | 15.7 Heaps and timing wheels | 14:51 |
 | SEC-01 | Authentication | A | 16 | 16.1 Authentication | 2:25 |
-| SEC-04 | Tenant isolation | A | 16 | 16.2 Tenant isolation | 6:17 |
-| SEC-07 | Abuse resistance | B | 16 | 16.3 Abuse resistance | 8:38 |
-| OPS-01 | Progressive rollout | A | 16 | 16.4 Progressive rollout | 9:58 |
-| OPS-02 | Online migration | A | 16 | 16.5 Online migration | 11:33 |
-| OPS-03 | Version skew | B | 16 | 16.6 Version skew | 14:42 |
-| OPS-05 | Background vs foreground work | A | 16 | 16.7 Background versus foreground work | 16:06 |
-| OPS-07 | Kill switches and safe limits | A | 16 | 16.8 Kill switches and safe limits | 18:27 |
-| OPS-08 | Testing distributed systems | B | 16 | 16.9 Testing distributed systems | 20:43 |
-| OPS-09 | Multi-region operation | A | 16 | 16.10 Multi-region operation | 22:33 |
-| OPS-10 | Cost and efficiency ownership | B | 16 | 16.11 Cost and efficiency ownership | 25:05 |
-| EM-01 | Scope and phases | A | 16 | 16.12 Scope and phases | 26:27 |
-| EM-02 | Team shape | A | 16 | 16.13 Team shape | 28:17 |
-| EM-03 | Build, reuse or buy | A | 16 | 16.14 Build, reuse or buy | 30:04 |
-| EM-04 | Risk register | A | 16 | 16.15 The risk register | 31:47 |
-| EM-05 | SLOs as a contract | A | 16 | 16.16 SLOs as a contract | 33:16 |
-| EM-06 | Client adoption and migration | B | 16 | 16.17 Client adoption and migration | 35:02 |
-| EM-07 | Operational readiness | A | 16 | 16.18 Operational readiness | 36:15 |
+| SEC-04 | Tenant isolation | A | 16 | 16.2 Tenant isolation | 6:20 |
+| SEC-07 | Abuse resistance | B | 16 | 16.3 Abuse resistance | 8:42 |
+| OPS-01 | Progressive rollout | A | 16 | 16.4 Progressive rollout | 10:02 |
+| OPS-02 | Online migration | A | 16 | 16.5 Online migration | 11:37 |
+| OPS-03 | Version skew | B | 16 | 16.6 Version skew | 14:45 |
+| OPS-05 | Background vs foreground work | A | 16 | 16.7 Background versus foreground work | 16:09 |
+| OPS-07 | Kill switches and safe limits | A | 16 | 16.8 Kill switches and safe limits | 18:31 |
+| OPS-08 | Testing distributed systems | B | 16 | 16.9 Testing distributed systems | 20:47 |
+| OPS-09 | Multi-region operation | A | 16 | 16.10 Multi-region operation | 22:36 |
+| OPS-10 | Cost and efficiency ownership | B | 16 | 16.11 Cost and efficiency ownership | 25:08 |
+| EM-01 | Scope and phases | A | 16 | 16.12 Scope and phases | 26:30 |
+| EM-02 | Team shape | A | 16 | 16.13 Team shape | 28:20 |
+| EM-03 | Build, reuse or buy | A | 16 | 16.14 Build, reuse or buy | 30:07 |
+| EM-04 | Risk register | A | 16 | 16.15 The risk register | 31:50 |
+| EM-05 | SLOs as a contract | A | 16 | 16.16 SLOs as a contract | 33:19 |
+| EM-06 | Client adoption and migration | B | 16 | 16.17 Client adoption and migration | 35:05 |
+| EM-07 | Operational readiness | A | 16 | 16.18 Operational readiness | 36:19 |
 | BLK-01 | DNS and anycast front door | block | 17 | 17.1 The front door | 1:48 |
 | BLK-02 | L4 load balancer | block | 17 | 17.1 The front door | 1:48 |
 | BLK-03 | L7 proxy / API gateway | block | 17 | 17.1 The front door | 1:48 |
@@ -222,3 +222,50 @@ Task videos cite these rows instead of teaching the concept again.
 | BLK-22 | Cluster manager | block | 17 | 17.5 Platforms and backends | 9:16 |
 | BLK-24 | Config / feature-flag service | block | 17 | 17.5 Platforms and backends | 9:16 |
 | BLK-26 | Tracing and logging backends | block | 17 | 17.5 Platforms and backends | 9:16 |
+| GEO-01 | Spatial keys | A | 18 | 18.1 Four ways to index space | 1:44 |
+| GEO-02 | Hexagon grids and H3 | A | 18 | 18.1 Four ways to index space | 1:44 |
+| GEO-03 | Cell size from arithmetic | A | 18 | 18.2 Choosing the cell size | 4:15 |
+| GEO-04 | The in-memory location index | A | 18 | 18.3 The index itself | 5:36 |
+| GEO-05 | The database crossover for location | B | 18 | 18.4 When you do not need it | 7:33 |
+| FEED-01 | Pull and push feeds | A | 19 | 19.1 The two pure answers | 1:35 |
+| FEED-02 | The hybrid line | A | 19 | 19.2 Where the line sits | 3:03 |
+| FEED-03 | Timelines as sorted sets | A | 19 | 19.3 What a timeline is, physically | 4:58 |
+| FEED-04 | The feed read path | A | 19 | 19.4 The read path | 6:46 |
+| FEED-05 | Post-to-visible measurement | A | 19 | 19.5 Knowing it works, and when not to build it | 8:08 |
+| FEED-06 | The pull-on-open crossover | B | 19 | 19.5 Knowing it works, and when not to build it | 8:08 |
+| FLAG-01 | Local flag evaluation | A | 20 | 20.1 Evaluate in the process | 1:48 |
+| FLAG-02 | Sticky percentage bucketing | A | 20 | 20.2 Sticky percentages | 3:00 |
+| FLAG-03 | Versioned delta delivery | A | 20 | 20.3 Delivery | 4:16 |
+| FLAG-04 | Static stability of configuration | A | 20 | 20.4 Static stability and phones | 6:10 |
+| FLAG-05 | Flags on phones | B | 20 | 20.4 Static stability and phones | 6:10 |
+| FLAG-06 | A flag change as a deploy | A | 20 | 20.5 A flag change is a deploy | 7:39 |
+| FLAG-07 | Delivery measured at receivers | A | 20 | 20.5 A flag change is a deploy | 7:39 |
+| FLAG-08 | The files-in-a-repository crossover | B | 20 | 20.6 When you do not need it | 8:59 |
+| CODE-01 | Code space and fill | A | 21 | 21.1 The code space | 1:34 |
+| CODE-02 | Code generation | A | 21 | 21.2 Making codes | 2:29 |
+| CODE-03 | Range leases and keyed permutation | A | 21 | 21.2 Making codes | 2:29 |
+| CODE-04 | Redirect statuses and layers | A | 21 | 21.3 The redirect on the wire | 4:30 |
+| CODE-05 | The hot link | A | 21 | 21.4 The hot key and the takedown | 5:37 |
+| CODE-06 | Withdrawal from every copy | A | 21 | 21.4 The hot key and the takedown | 5:37 |
+| CODE-07 | Click counting | B | 21 | 21.5 Counting, and drills | 6:55 |
+| SYNC-01 | Optimistic overlay and rebase | A | 22 | 22.1 The overlay | 1:38 |
+| SYNC-02 | Named mutations | A | 22 | 22.2 Mutations, not rows | 2:32 |
+| SYNC-03 | Ordered feed and cursor | A | 22 | 22.3 One feed and a cursor | 4:13 |
+| SYNC-04 | Partial replicas and fan-out by key | A | 22 | 22.4 Partial replicas and fan-out | 5:11 |
+| SYNC-05 | Revocation as eviction | A | 22 | 22.5 Revocation is a write | 6:33 |
+| SYNC-06 | Brokers and loaders | A | 22 | 22.6 Operating it, and drills | 7:50 |
+| TIME-01 | Lambda, Kappa and one code run twice | A | 23 | 23.1 Lambda, Kappa, and one code run twice | 1:24 |
+| TIME-02 | Event, server and processing time | A | 23 | 23.2 Three clocks | 2:26 |
+| TIME-03 | Watermarks and firings | A | 23 | 23.3 Watermarks and firings | 3:44 |
+| TIME-04 | Closing beyond allowed lateness | A | 23 | 23.3 Watermarks and firings | 3:44 |
+| TIME-05 | The exactly-once boundary | A | 23 | 23.4 Exactly once, precisely | 5:18 |
+| TIME-06 | Skew in streams | B | 23 | 23.5 Skew, and drills | 6:39 |
+| COL-01 | Row and column layout | A | 24 | 24.1 Rows and columns | 1:31 |
+| COL-02 | Parquet row groups and statistics | A | 24 | 24.1 Rows and columns | 1:31 |
+| COL-03 | Small files and compaction | A | 24 | 24.1 Rows and columns | 1:31 |
+| COL-04 | Partition pruning | A | 24 | 24.1 Rows and columns | 1:31 |
+| COL-05 | Why files are not a table | A | 24 | 24.2 Files are not a table | 3:44 |
+| COL-06 | Table formats and snapshots | A | 24 | 24.2 Files are not a table | 3:44 |
+| COL-07 | Write-audit-publish | A | 24 | 24.3 Write, audit, publish | 5:30 |
+| COL-08 | Reproducible builds and backfills | A | 24 | 24.3 Write, audit, publish | 5:30 |
+| COL-09 | Completeness watermarks | A | 24 | 24.3 Write, audit, publish | 5:30 |

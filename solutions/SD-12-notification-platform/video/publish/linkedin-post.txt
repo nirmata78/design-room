@@ -1,20 +1,20 @@
 Calling Twilio is 20 lines of code. Stopping 20 teams from buzzing a user at 3 a.m. is the platform.
 
-I've published a 86-minute Staff-level reference solution for a Notification & Push Platform (SD-12), run like a real round: one C4 container diagram evolving through six interviewer challenges across 118 slides.
+I've published a 92-minute Staff-level reference solution for a Notification & Push Platform (SD-12), run like a real round: one C4 container diagram evolving through six interviewer challenges across 171 slides.
 
-The core insight: governance is the product, and 2% SMS volume is 97% of the dollar bill. Intake, policy evaluation, priority lanes, and closed-loop provider receipts each have a distinct job.
+The core insight: governance is the product, and 2% of the volume (SMS) is 97% of the bill. Intake, the policy decision, priority lanes and provider receipts each have a distinct job.
 
 What it goes into:
-→ One atomic Redis Lua check on {user_id} for 72h dedup, consent, local quiet hours, and daily caps
-→ Keeping a 400M marketing blast from adding 1 ms to a password reset
-→ Halting 320M queued campaign jobs in < 2 s (and what you can vs cannot recall after send)
-→ Why falling back to SMS on a push HTTP timeout duplicates sends and burns $500k in 30 minutes
+→ One atomic step per user for duplicates, consent, quiet hours and daily caps, and why two obvious rivals lose
+→ Keeping a 400M marketing blast out of the way of a password reset
+→ Stopping a campaign within 5 seconds, and being honest about what cannot be recalled
+→ Why SMS fallback on a push timeout duplicates sends and can cost $270k in a 30-minute outage
 
 Best on a second pass: pause after each question and answer it first.
 
 ▶ [YouTube link: rerun publish_kit.py with --youtube-url]
 
-Scripted walkthrough with synthetic voices, built from design-room, my open-source system design simulator.
+If your SMS vendor answers “queued” to every call while one country gets no login codes, what alerts you in two minutes?
 
 If an SMS aggregator returns 100% HTTP 201 while German users get zero login codes, what alerts you in two minutes?
 

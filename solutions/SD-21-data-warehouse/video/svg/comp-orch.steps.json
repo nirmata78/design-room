@@ -1,0 +1,30 @@
+[
+  [
+    "e:specs",
+    "e:planner",
+    "l:planner-specs"
+  ],
+  [
+    "e:sched",
+    "e:catalog",
+    "e:gate",
+    "l:gate-catalog",
+    "l:sched-planner",
+    "l:sched-catalog",
+    "l:sched-gate"
+  ],
+  [
+    "e:pools",
+    "e:spark",
+    "l:sched-pools",
+    "l:pools-spark"
+  ],
+  [
+    "e:bplan",
+    "e:runs",
+    "l:pools-runs",
+    "l:bplan-planner",
+    "l:bplan-pools",
+    "l:bplan-runs"
+  ]
+]

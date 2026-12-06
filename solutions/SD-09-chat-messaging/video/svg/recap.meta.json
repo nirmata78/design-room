@@ -1,0 +1,50 @@
+{
+  "key": "recap",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:sender",
+    "e:recip",
+    "e:push",
+    "e:gw",
+    "e:msg",
+    "e:store",
+    "e:log",
+    "e:dlv",
+    "e:reg",
+    "e:rcpt",
+    "e:probe"
+  ],
+  "edge_keys": [
+    "l:sender-gw",
+    "l:recip-gw",
+    "l:gw-msg",
+    "l:gw-reg",
+    "l:msg-store",
+    "l:msg-log",
+    "l:dlv-log",
+    "l:dlv-reg",
+    "l:dlv-gw",
+    "l:dlv-push",
+    "l:gw-rcpt",
+    "l:rcpt-store",
+    "l:probe-gw"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:containers",
+  "full": false,
+  "source": "containers",
+  "overflow": [],
+  "renderer": "native"
+}

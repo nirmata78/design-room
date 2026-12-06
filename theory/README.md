@@ -1,6 +1,6 @@
 # Theory — the building blocks under every round
 
-Thirteen short chapters covering what system-design interviews actually test. They are written for the
+Sixteen short chapters covering what system-design interviews actually test. They are written for the
 moment an interviewer asks *"why?"* or *"what is that?"* — **mechanisms, trade-offs and the numbers
 that change decisions**, not product tours. The [reference solutions](../solutions/README.md) link
 into these pages instead of re-teaching.
@@ -20,13 +20,18 @@ into these pages instead of re-teaching.
 | 11 | [Feeds and fan-out](11-feeds-and-fan-out.md) | push vs pull, the derived hybrid line, timelines as sorted sets of IDs, hydration, cursors |
 | 12 | [Feature flags and config delivery](12-feature-flags-and-config-delivery.md) | local evaluation, sticky hash bucketing, versioned delta streams, static stability, guarded rollouts |
 | 13 | [Short codes and redirects](13-short-codes-and-redirects.md) | base-62 code space, the key as the authority, counter ranges and keyed shuffles, 301 vs 302, hot keys, takedowns through every copy |
+| 14 | [Local-first sync](14-local-first-sync.md) | the optimistic overlay and rebase, named mutations, one ordered feed and a cursor, partial replicas, revocation as eviction |
+| 15 | [Stream processing and time](15-stream-processing-time.md) | bounded vs unbounded, Lambda vs Kappa vs one code run twice, event/server/processing time, clamping, watermarks and firings, exactly-once precisely |
+| 16 | [Columnar storage and table formats](16-columnar-storage-and-table-formats.md) | rows vs columns, Parquet row groups and min/max pruning, partitions, small files, Iceberg snapshots and the catalog swap, write-audit-publish, reproducible backfills, completeness watermarks |
 
 ## Concept → where it is decisive
 
 | Concept | Chapter | Decisive in |
 |---|---|---|
+| One aggregation run twice, event time clamped, watermarks, dedup by a source-minted ID | 15, 6, 7 | [SD-03 Ad click aggregation](../solutions/SD-03-ad-click-aggregation/SD-03_Ad_Click_Aggregation_Reference_Design.md) |
 | Fan-out on write vs read, the hybrid line, timelines as sorted sets | 11, 5, 6 | [SD-08 News feed](../solutions/SD-08-news-feed/SD-08_News_Feed_Reference_Design.md) |
 | Flags evaluated in process, delivered as versioned deltas, a kill faster than any cache | 12, 9, 8 | [SD-26 Feature flags](../solutions/SD-26-feature-flags/SD-26_Feature_Flags_Reference_Design.md) |
+| Query-shaped replicas, mutations rebased on the server's order, access as data evicted by scope | 14, 9, 6 | [SD-102 Object sync engine](../solutions/SD-102-object-sync-engine/SD-102_Object_Sync_Engine_Reference_Design.md) |
 | Store-before-deliver, cursors, sequence numbers | 6, 9 | [SD-09 Chat](../solutions/SD-09-chat-messaging.md) |
 | Quorums, consensus, PACELC, conflict resolution | 4 | [SD-15 Distributed KV store](../solutions/SD-15-distributed-kv-store.md) |
 | Token bucket, local vs shared state, fail-open | 8 | [SD-25 Rate limiter](../solutions/SD-25-rate-limiter/SD-25_Rate_Limiter_Reference_Design.md) |
@@ -44,5 +49,5 @@ into these pages instead of re-teaching.
 3. **Before a loop**, re-read the *Traps* at the end of each chapter — they are the claims that break
    under a follow-up question.
 
-**Video course.** [`video/`](video/README.md) is a seventeen-part narrated course, about 7¾ hours, that takes the
-concepts behind these chapters to Staff depth; its `INDEX.md` maps each concept to a part and a timestamp.
+**Video course.** [`video/`](video/README.md) is a twenty-four-part narrated course that takes the
+concepts behind these chapters to Staff depth (parts 18 to 24 follow chapters 10 to 16); its `INDEX.md` maps each concept to a part and a timestamp.

@@ -1,2014 +1,1358 @@
 ---
-title: "SD-09 · Chat and Messaging for a Billion Users"
-subtitle: "A reference solution for a system design round at the Staff bar, explained down to every term"
-author: "design-room reference solution · practise with the simulator first"
-date: "2 November 2026"
-documentclass: article
-fontsize: 10pt
-geometry: a4paper,top=0.7in,bottom=0.75in,left=0.75in,right=0.75in
-colorlinks: true
-linkcolor: blue
-urlcolor: blue
-toc: true
-toc-depth: 2
-numbersections: false
+layout: reference-solution
+title: "SD-09 · Chat / messaging (1:1 and groups) — reference design"
+description: "Design a 1:1 and group messaging system for a billion users and 100 million concurrent WebSockets: a durable sequenced conversation log with multi-Raft per-conversation ordering and dedup-before-numbering, per-device cursors unifying online push and offline sync, Kafka fan-out, aggregated group receipts, jittered reconnects, and synthetic end-to-end probes — a Staff-level system design answer, driven by challenges."
+question_id: SD-09
+level: "Staff L6/L7"
+tags: [messaging, chat, websockets, raft, scylladb, kafka, c4]
 ---
 
-\newpage
-
-# How to read this document
-
-This is the **long answer key for question `SD-09`** in
-[design-room](https://github.com/nirmata78/design-room), an open-source system design interview
-simulator, and the written companion to its mock-round video. It shows how a strong Staff candidate
-(L6/L7) runs the round: what to say, what to draw, and **when**. A short stage-by-stage version
-[lives in the repository](https://nirmata78.github.io/design-room/solutions/SD-09-chat-messaging.html).
-This one adds the **why** behind every line, so you can defend each choice when the interviewer asks
-*"why?"*, *"what is that?"* or *"what happens when it dies?"*.
-
-**The document has three layers, and you'll read them differently:**
-
-1. **Part I, the system in pictures.** Read it first. It explains what a person using the app
-   experiences, what happens to one message millisecond by millisecond, and where the load lands.
-   There's no interview script in it, only understanding.
-2. **Part II, the round stage by stage.** This is what you do in the room. Each stage has a time
-   budget, the words to say, what to draw, and boxes that explain every term.
-3. **Part III, the internals.** How WebSockets, Raft, wide-column storage, Kafka and change data
-   capture, Redis, and the phone push services actually work, at the depth a round reaches when you
-   name a tool and the interviewer asks how it works.
-
-**The coloured boxes:**
-
-::: {.key title="Top-3 number"}
-One of the three back-of-the-envelope numbers worth computing out loud in the round. In a real
-interview you have time for two or three calculations, not ten.
-:::
-
-::: why
-Explains a term or a decision in plain words. This is for you, not for the interviewer.
-:::
-
-> Words you can say in the room, nearly verbatim.
-
-::: warn
-A trap: something weak candidates do, or a claim that breaks under a follow-up question.
-:::
-
-::: load
-What this part of the system sees at peak, with numbers.
-:::
-
-**Practise in three passes.** (1) Read Part I and Part II once, end to end. (2) Close the document
-and run the [simulator](https://github.com/nirmata78/design-room) cold:
-`Read CLAUDE.md. Mock me: SD-09, Meta, staff, full round.`
-(3) Debrief against the Stage 12 self-check, then reread only the sections where you fell short.
-**Don't memorise numbers.** Memorise *the order of the argument* and how to rebuild each number in
-twenty seconds.
-
-**About the numbers.** The scale figures in Stage 1 are the simulator's cue sheet. Everything derived
-from them is back-of-the-envelope arithmetic, and any planning assumption (sockets per host,
-operations per Redis node, how often a phone reconnects) is labelled as one. They are not any
-company's real figures, and this is not any company's actual design.
-
-**The prompt as the interviewer reads it:**
-*"Design a messaging system: one-to-one and group chats, for a billion users, with delivery and read
-receipts and support for clients that go offline."*
-
-::: {.key title="The one-sentence insight to land by minute 12"}
-**Start from the mailbox, not the socket.** A message is **durably stored in its conversation log,
-with a sequence number from the server, before anything is acknowledged**. Every device then catches
-up by **cursor**: "everything after number 1,234". Pushing over a WebSocket is an optimisation that
-delivers early, so online, offline and multi-device become one code path.
-:::
-
-::: why
-**Why is this the insight?** Most candidates start with the connection: "Alice's socket, a server,
-Bob's socket". Then they add a *pending* table for when Bob is offline, a retry for when the push
-fails, a second copy for Bob's laptop. Each case is a separate path, and each path has its own way to
-lose or duplicate a message. Start from the log instead and those cases disappear. There's one
-question every device asks, *"what comes after my number?"*, and a device that was offline for a month
-asks it the same way as one that was offline for a second. The socket only shortens the wait.
-:::
-
-\newpage
-
-# Part I — The system in pictures
-
-## Vocabulary you need first
-
-Every term used later in the document, grouped by where it lives. When a word in Part II makes you
-ask "what is that?", the answer is here.
-
-**The product**
-
-| Term | Meaning |
-|-------|-----------------------------------------------------|
-| **Conversation** | One chat: two people, or a group of up to 1,000. Everything in this design is partitioned by `conv_id` |
-| **Device** | One installed app on one phone, laptop or tablet. A user has up to five, and they must converge |
-| **One tick / sent** | The server has durably stored the message. Nothing more |
-| **Two ticks / delivered** | A recipient's **app has stored** the message. It doesn't mean anyone saw it |
-| **Read** | The recipient opened the conversation and the message was on screen |
-| **Receipt** | The delivered or read signal that travels back to other people. A flow of its own, potentially larger than the messages |
-| **Presence** | "Online now" or "last seen". A product feature with weak needs, and **a different thing from routing**, which must be right. Out of scope here (SD-13) |
-
-**The log and its numbers**
-
-| Term | Meaning |
-|--------|----------------------------------------------------|
-| **Conversation log** | Every message of one conversation, in order. The source of truth. Devices only hold caches of it |
-| **Sequence number (`seq`)** | Assigned by the server, per conversation, with **no gaps**: 1, 2, 3 and so on. Its order is *the* order |
-| **Cursor** | One device's position in one conversation: "I have everything up to N". Delivered and read each have one |
-| **Client message ID (`clientMsgId`)** | A unique ID the phone picks once for a message, and reuses on every retry. It's what makes a retry harmless |
-| **ACK** | The server's answer to `SEND`: "stored, here's your number". **An ACK is not a receipt**: it says nothing about any recipient |
-| **Dedup table** | `(conv_id, client_msg_id) -> seq`, kept 14 days. Finds a retry and returns the original number |
-| **Gap** | A device has N and receives N+2. Because numbers have no gaps, this proves N+1 exists and is missing |
-| **Tier** | `SMALL` (up to about 32 members) or `LARGE`. Decides how receipts and offline wake-ups behave |
-| **Inbox index** | Per user: *which conversations changed*, and when. Not the messages themselves. It tells sync where to look |
-
-**Connections**
-
-| Term | Meaning |
-|---------|---------------------------------------------------|
-| **WebSocket** | A long-lived, two-way connection that starts as an HTTP request. Appendix A |
-| **Gateway** | A server that holds open WebSockets and has no business logic. It's sized by socket count |
-| **Session registry** | In-memory map of device to gateway. Hot, small, and allowed to be slightly stale |
-| **Heartbeat** | A small "still here" frame every 30 s or so. It keeps the connection and mobile network mappings alive and detects dead sockets |
-| **Frame** | One message on a WebSocket: `SEND`, `ACK`, `MSG`, `DELIVERED`, `READ`, `SYNC`, `SYNC_PAGE`, `LIVE` |
-| **Jitter** | A random delay before retrying, so a million clients don't retry in the same second |
-| **TLS resumption** | A returning client reuses earlier session keys, skipping the expensive part of the handshake |
-| **Drain** | Asking a gateway's clients to move away gradually before restarting it |
-| **Thundering herd / reconnect storm** | Everyone reconnecting at once after a failure, overloading whatever they reconnect to |
-| **Admission control** | Refusing or delaying work beyond capacity on purpose: here, *"sync later"* |
-
-**The data layer**
-
-| Term | Meaning |
-|--------|----------------------------------------------------|
-| **Wide-column store** | A table organised by a **partition key** (which replicas hold the row) and a **clustering key** (the sorted order inside). Appendix C |
-| **Bucket** | `seq` divided by about a million, added to the partition key so a ten-year group doesn't become one unbounded partition |
-| **Raft** | A consensus protocol. A leader appends to a replicated log, and an entry counts once a majority has it. Appendix B |
-| **Raft group** | One leader and its followers, replicating one shard of the keyspace. We run about a thousand |
-| **Term** | Raft's election counter. A leader from an old term is refused by everyone: this is **fencing** |
-| **Quorum / majority** | More than half the replicas: 2 of 3 |
-| **LSM tree** | The storage engine shape behind most wide-column stores: writes go to a log and memory, then sorted files. Appendix C |
-| **Erasure coding** | Storing data as fragments plus parity. About 1.5× the data instead of 3× for three copies, with slower reads |
-
-**Messaging**
-
-| Term | Meaning |
-|-------|-----------------------------------------------------|
-| **Kafka-class log** | A durable, ordered, replayable log. Producers append, consumer groups read at their own pace. Appendix D |
-| **Partition (of a topic)** | Order is guaranteed only inside a partition, so every event is keyed by `conv_id` |
-| **CDC** (change data capture) | A connector reads the store's commit log and publishes each committed row |
-| **Outbox pattern** | Writing an event to a table in the same transaction as the data, for a relay to publish. We don't need one here, and Stage 4 says why |
-| **Dual write** | Writing the store, then publishing separately. A crash between the two loses the event |
-| **At-least-once** | Something may arrive more than once, never zero times. The receiver must be **idempotent** |
-| **Upsert** | Insert, or overwrite if present. Upserting by `(conv_id, seq)` makes a repeated message a no-op |
-| **Coalescing** | Merging many updates to one key into one write |
-
-**Phones and reliability**
-
-| Term | Meaning |
-|-----------|-------------------------------------------------|
-| **APNs / FCM** | Apple's and Google's push services, the only way to wake a sleeping phone. Best-effort. Appendix F |
-| **Collapse key** | Tells a push service that a newer notification replaces an older one |
-| **p99** | 99% of requests are faster than this |
-| **SLO / SLI** | A target we commit to, and the measurement behind it |
-| **Probe device** | A synthetic client that sends and receives real messages all day to measure the system from outside |
-| **E2E** (end-to-end encryption) | Only devices hold the keys. The server stores ciphertext it can't read |
-
-\newpage
-
-## What a person experiences
-
-Before any architecture, here is the product from the user's side. Every box later exists to make
-one of these moments true.
-
-![One message's life on the sender's screen. Every state after SENT is a cursor comparison, not a stored record per message.](diagrams/sd09-message-states.svg)
-
-**Step by step, with what the screen shows:**
-
-1. **Alice types "See you there" and taps send.** The message appears at once with a clock icon. The
-   app has written it to its own database with a fresh `clientMsgId`, so it survives the app being
-   killed. It is *pending*, and it sits at the bottom of the chat without a place in the order yet.
-2. **A moment later, the ACK arrives** with `seq = 1234`: about 25 ms inside our system, plus the phone's own network. One tick. The message slots into place in
-   the order. If someone else's message got 1233 and arrived on Alice's screen afterwards, it now
-   sorts above hers, and everyone in the chat sees the same order.
-3. **Bob's phone is asleep.** A notification appears: *"Alice: See you there"*. That notification is a
-   hint, not the delivery. Nothing about the message depends on it.
-4. **Bob opens the app.** It connects, sends its cursor for each conversation, and receives everything
-   it missed, in order. It stores the messages and tells the server: *delivered up to 1234*. Alice
-   sees two ticks.
-5. **Bob reads the chat.** The app sends *read up to 1234*, and in a small chat Alice sees that too.
-6. **Bob's laptop opens an hour later.** Its cursor is older than the phone's. Same question, same
-   code, a slightly longer answer. Bob's read state follows from the phone, so the laptop doesn't show
-   the conversation as unread.
-
-And in a group of 1,000:
-
-7. **Nobody gets 999 delivery and read events per message.** The tick stays simple, and *"read by 412
-   of 1,000"* is computed only when someone opens message info.
-
-## The same story as one device's states
-
-The device's side of the protocol is a small state machine. It's the clearest way to answer *"what
-happens if the socket drops right here?"*: every failure sends the device back to a state that knows
-what to do.
-
-![The life of one device. There is no special offline mode: being offline only means the cursor is further behind when SYNCING starts.](diagrams/sd09-device-states.svg)
-
-::: why
-**Why is REGISTERED before SYNCING?** Because of a race Stage 6.7 walks through. A device registers
-first, then reads. A message arriving during the read gets pushed too, and arrives twice, which is
-harmless. The other order loses it. **Why does BACKOFF_SYNC keep the socket open?** The expensive part
-of a reconnect has already been paid. If only sync is overloaded, new messages still arrive as pushes
-while the device waits its turn.
-:::
-
-## Socket first against mailbox first
-
-![The central contrast. On the left, two code paths and a crash window between them. On the right, one path: the sender appends to the log, and every device reads it.](video/svg/socket-vs-mailbox.svg){width=100%}
-
-![What a cursor buys. One gap-free log, three devices of one person, one question each. Offline is simply a cursor that's further behind.](video/svg/log-cursors.svg){width=92%}
-
-## One message, millisecond by millisecond
-
-This is how the system behaves when Alice sends to Bob, who is online on a phone. The clock starts
-at the gateway. The budget comes from Stage 4, and the rows after the ACK don't delay the ACK.
-
-| Time | What happens | Who feels it |
-|------|----------------------------------|--------------------|
-| **0 ms** | The `SEND` frame reaches a gateway (the phone's own uplink comes on top) | One gateway thread |
-| **~10 ms** | Gateway has routed it by `conv_id` to the partition leader | Message service |
-| **~12 ms** | Leader checks dedup, assigns `seq = 1234`, appends one Raft entry | The conversation's partition |
-| **~25 ms** | A follower confirms, so a majority has it: committed. **ACK leaves** | Alice sees one tick shortly after |
-| **~50 ms** | The commit stream publishes `MessageStored` | Message log |
-| **~125 ms** | A delivery worker consumes it, reads members and sessions | Registry |
-| **~135 ms** | Worker hands a batch to Bob's gateway, with a 200 ms deadline | Gateway |
-| **~235 ms** | Frame reaches Bob's phone over the mobile network | Bob sees the message |
-| **~250 ms+** | Phone stores it and sends `DELIVERED`; the receipt service forwards the cursor | Alice sees two ticks |
-
-## Where the load lands
-
-The single most useful picture for the round. **Two different scaling dimensions**: the connection
-tier is sized by *sockets*, whether anyone is talking or not, and the message path is sized by
-*messages*. Mixing them up is the commonest sizing mistake.
-
-![Load map at peak. Red is the only part that must be strictly correct. Every figure is derived in Stage 2, including the planning assumptions behind it.](diagrams/sd09-load-map.svg)
-
-::: load
-**Read the arrows.** 3.3 M heartbeats a second stop at the first box. 1 M sends become 1 M commits,
-and those are the only writes that carry the guarantee. Everything downstream, pushes, inbox entries
-and cursors, is rebuildable and may lag. So the system has a small strict core and a large forgiving
-shell, and overload should always be shed from the shell.
-:::
-
-\newpage
-
-# Part II — The round, stage by stage
-
-**The clock** (a 45–60-minute round; simulator pace `realtime` or `hour`):
-
-| Minutes | Stage | On the whiteboard |
-|---------|---------------------------------|------------------|
-| 0:00–0:06 | **Stage 1** Clarify requirements | Requirements list + "out of scope" box |
-| 0:06–0:11 | **Stage 2** Back-of-the-envelope (two numbers, maybe three) | Three lines of arithmetic |
-| 0:11–0:17 | **Stage 3** API and data model | Four frames, four tables |
-| 0:17–0:27 | **Stage 4** High-level design + walk-through | Two container views |
-| 0:27–0:45 | **Stage 6** Deep dives, **Stage 7** new requirements as they arrive | Changes marked on the diagram |
-| 0:45–0:54 | **Stages 8–9** Failure modes, SLOs, cost | Short list |
-| When asked | **Stage 10** The EM layer (auxiliary at Staff) | Team split, phasing |
-| 0:54–0:56 | **Stage 11** The close | — |
-| 0:56–0:60 | Your question | — |
-
-Stage 5 (tool choices) has no slot. The interviewer can ask it at any time, and you answer inline.
-
-**At the Staff bar you pick the deep dives** (`levels.md`). Don't wait to be asked. Say which two
-you'd go into and why: the sequencer and the sync protocol, because that's where the guarantees live.
-
-# Stage 1: Clarify requirements · 0:00–0:06
-
-Ask **six or seven questions, not fifteen**. Each one changes the design, so say why you're asking.
-The interviewer's answers below come from the simulator's cue sheet.
-
-| I ask | Interviewer answers | Why it matters to the design |
-|--------------|--------------|-------------------------------|
-| Users, and how many connected at once? | 1 B users, 100 M connected | The connection tier is a cost of its own |
-| Message rate? | About 1 M messages/s at peak | Log and storage sizing |
-| Group size? | Up to 1,000 | Fan-out model; the receipt trap |
-| Devices per user? | Up to 5, and they all converge | Every device needs its own position |
-| **Which is worse: losing a message, or showing one twice?** | Neither is acceptable, and order must be the same for everyone | Durable write + idempotent send + one authority for order |
-| Receipts? | Sent, delivered, read | A second message flow |
-| History? | Full, for years, searchable by the user | Storage tiering, and a search index |
-| Encryption? | Assume not end to end, but tell me what it would change | Server-side search against E2E is a real trade-off |
-| Media? | Out of scope, text only | Removes the object store and CDN from the round |
-
-::: why
-**Why each question, in more depth.**
-
-**Connected users.** One billion accounts tells you about storage. A hundred million *connected* tells
-you about memory: those sockets exist whether anyone is talking or not. A different number gives a
-different fleet.
-
-**Group size.** With a limit of 5, copying a message into each member's inbox is fine. With 1,000 it
-costs 1,000 writes per message. The answer decides the storage model.
-
-**Devices.** If each user has one device, one "delivered" flag per user would do. With five, each
-device must catch up independently, so a device, not a user, owns a cursor.
-
-**Losing or duplicating.** It's a trick question, and asking it is the point. Guarding against loss
-alone suggests retries; retries cause duplicates. Guarding against duplicates alone suggests "send
-once"; that loses messages. *Neither* forces both a durable write and idempotency, which is the
-spine of the design.
-
-**Encryption.** If the answer were "yes", server-side search would disappear and the server couldn't
-read bodies. You want that said before you draw a search box.
-:::
-
-**Functional (in scope):** send, deliver, sync, one-to-one and groups, sent/delivered/read receipts,
-full history with user search, up to five devices converging.
-
-**Non-functional:** delivered to online recipients in p99 < 500 ms; **zero loss once the sender sees
-one tick**; a total order per conversation; history durable for years; send available 99.99%.
-
-**Explicitly out of scope** (say it, write it in a box): media, voice and video, spam detection, the
-push notification platform itself (SD-12), presence (SD-13). End-to-end encryption comes back as a
-delta in Stage 7.
-
-> "Presence is out, and I want to separate it from routing. Which gateway holds a socket is routing,
-> and it has to be right. 'Online now' is a product feature, with far weaker needs. They look alike and
-> they aren't the same system."
-
-::: warn
-**Don't ask about things you won't use.** "What's the tech stack?" and "which cloud?" sound thorough
-and change nothing. Each question should visibly change a box on the whiteboard.
-:::
-
-\newpage
-
-# Stage 2: Back-of-the-envelope · 0:06–0:11
-
-## How to do estimates in an interview
-
-You have about five minutes. **That is time for two calculations, three at most.** Pick the numbers
-that **decide the design**, say each one as *number → consequence*, and round hard.
-
-Below, the **top three** come first, in the order to compute them. The full table follows for your
-understanding. You won't compute it all in the room, but you should be able to rebuild any row when
-asked.
-
-::: {.key title="Top-3 number 1 — The connection tier: 2 TB of RAM, 250–300 hosts, before a single message"}
-**Arithmetic.** 100,000,000 sockets × about 20 KB each = **2 TB of memory**. At about 500,000 sockets a
-host (a planning assumption, deliberately below what a tuned host can reach) that's 200 hosts; run
-**250–300** for zone headroom.
-
-**What 20 KB is.** Kernel socket buffers, the TLS session, the WebSocket read state and a little
-application state. Appendix A says where it goes and how it gets smaller.
-
-**How it changes the design.** Gateways are sized by **sockets, not requests**. A gateway host carries
-about 12,000 pushes a second at 300 bytes, about 4 MB/s. That's nothing. So the fleet's limits are
-memory and **blast radius**, and a host should hold no state you'd miss when it dies. That's why the
-gateway has no business logic.
-
-**Say:** *"A hundred million sockets at twenty kilobytes is two terabytes of memory just to stay
-connected. At half a million a host that's two hundred hosts, and I'd run two hundred and fifty to
-three hundred. Gateways are sized by sockets, and they hold nothing I'd miss."*
-:::
-
-::: {.key title="Top-3 number 2 — Storage: 20 TB a day, 20 PB a year with replicas"}
-**Arithmetic.** 1,000,000 messages/s × 200 bytes = **200 MB/s**. × 100,000 seconds in a day (rounding
-86,400 up) = **20 TB/day**. × 3 replicas = 60 TB/day. × 365 = **about 20 PB/year**.
-
-**Be honest about it.** 1 M/s is the *peak*. The average is lower, so this is an upper bound, which is
-the right number to plan capacity against and a slightly pessimistic one for the bill.
-
-**How it changes the design.** One machine is out, and so is one sharded relational database without a
-lot of pain. It needs a store partitioned by conversation and **tiering**: recent months on fast disks,
-older years on cheap storage.
-
-**Say:** *"Two hundred megabytes a second is twenty terabytes a day, sixty with three replicas, about
-twenty petabytes a year. So a partitioned store keyed by conversation, and tiering from day one."*
-:::
-
-::: {.key title="Top-3 number 3 — The trap: one read in a big group is a million receipt deliveries"}
-**Arithmetic.** A thousand members read one message. Each read receipt goes to the 999 others.
-1,000 × 999 = **about a million deliveries for one message**.
-
-**Why it's a trap.** Message traffic for that group is one write and a thousand pushes. The receipt
-traffic is a thousand times that. Nobody notices, because "receipts" sound like a detail.
-
-**How it changes the design.** Two rules. Receipts are **cursors** (`upToSeq`), so one frame covers many
-messages. And **large groups never fan out receipts**: they store the cursor and count on demand.
-
-**Say:** *"Receipts are the surprise. A thousand readers each telling nine hundred and ninety-nine
-others is a million deliveries for one message, so the receipt flow is a thousand times the message
-flow. In large groups I aggregate, and never fan out."*
-:::
-
-![The numbers as a picture. Top row: the connection tier, sized by sockets. Bottom row: the message path, sized by messages. The red box is the trap, found by arithmetic.](video/svg/load-funnel.svg){width=92%}
-
-## The full table, row by row
-
-| Quantity | Arithmetic | Result | Consequence |
-|---------|---------------|-----------|-------------------------|
-| **1 · Sockets** | 100 M × 20 KB; ÷ 500 k a host | **2 TB; 250–300 hosts** | A dedicated, logic-free gateway tier |
-| **2 · Storage** | 1 M/s × 200 B × 100,000 s × 3 | **60 TB/day; ~20 PB/year** | Wide-column store + tiering |
-| **3 · Receipts** | 1,000 × 999 | **~1,000,000 per message** | Cursors; aggregate above a tier line |
-| Heartbeats | 100 M ÷ 30 s | ~3.3 M/s | Stop at the gateway. Never in the message path |
-| Registry refreshes | 100 M ÷ 300 s (batched) | ~330 k/s | A heartbeat isn't a registry write |
-| Registry size | 100 M × ~100 B | ~10 GB | Fits in memory. Sized by operations, not bytes |
-| Group fan-out | 1 message, 1,000 members | 1 log write vs 1,000 inbox writes | **Shared log + cursors** |
-| Pushes | 1 M/s × ~3 online devices (assumed) | ~3 M/s | Batched by gateway, with deadlines |
-| Registry lookups | 1 M/s × ~5 members (assumed) | ~5 M/s | About 50 Redis-class nodes. The load is reads, not data |
-| Raft leaders | 1 M/s ÷ ~10 k/s per leader | at least 100; **run ~1,000** | No global sequencer. One authority per conversation |
-| Dedup table | 1 M/s × 86,400 s × 14 days × ~50 B | ~60 TB raw, ~180 TB replicated | About 3% of hot storage. Worth a TTL, not worth a clever structure |
-| Reconnects, normal | 100 M ÷ 3,600 s (assumed: hourly) | ~28 k/s | Sync is a hot path even on a good day |
-| Reconnects, one zone | 33 M ÷ 600 s | ~55 k/s | The drain window is sized from sync's spare capacity |
-
-::: why
-**Why 3.3 M heartbeats don't matter, and 330 k refreshes do.** A heartbeat is a small frame answered
-on the socket that received it. It costs a little CPU on the gateway and touches nothing else: about
-13,000 a second per host. A *registry* refresh crosses the network to a shared store, so the gateway
-batches them. One refresh every five minutes per device is 100 M ÷ 300 s = 330 k/s. If every heartbeat
-wrote to the registry you'd have 3.3 M writes a second for nothing. In the room: *"Heartbeats stop at
-the gateway."*
-:::
-
-::: why
-**Why about 5 M registry lookups a second, for 10 GB of data?** Each message needs the sessions of its
-members. Assume an average of five members per message (most chats are one-to-one, a few are large),
-which is consistent with about three being online. 1 M × 5 = 5 M lookups a second. A Redis-class node
-does on the order of 100,000 simple operations a second, so that's about 50 nodes for a data set that
-would fit on one. **Sized by operations, not bytes.** You can cut it by batching lookups per gateway and
-by caching a busy group's sessions in the worker for a second or two.
-:::
-
-::: why
-**Why compute the dedup table at all?** Because *"keep every `clientMsgId` for 14 days"* sounds free. 1 M
-a second for 14 days is 1.2 trillion rows. At about 50 bytes that's 60 TB, and 180 TB with replicas.
-Against 5.4 PB of hot messages that's about 3%, so it's fine, and now you can say so. An estimate that
-ends in "this doesn't matter" is still useful: it tells you where not to spend effort.
-:::
-
-> "Two numbers decided things. The storage number gives me a partitioned wide-column store with
-> tiering. The receipt number gives me cursors and aggregation in big groups. The socket number is a
-> cost line, and I'll come back to it when we talk about what happens when a gateway dies."
-
-::: warn
-**The classic estimation mistake** is computing ten numbers and drawing no conclusion from any of
-them. The interviewer is scoring the *consequence* column. A number without a consequence is time
-lost.
-:::
-
-\newpage
-
-# Stage 3: API and data model · 0:11–0:17
-
-## The API
-
-The client talks to a gateway in **frames on a socket**. History and setup are plain REST.
+# SD-09 · Chat / messaging (1:1 and groups) — reference design
+
+<!-- Generated by video/src/gen.py (kit dsl.write_reference_markdown) from the same slides and narration as the video. Edit video/src/*.py, then re-run gen.py; never edit this file. -->
+
+> Start from the mailbox, not the socket: append every message durably to its conversation log with a server-assigned sequence number before acknowledging the sender, and let every device catch up by cursor — the WebSocket push only delivers early.
+
+**Contents**
+
+- [1 · Prompt, questions and context](#1--prompt-questions-and-context)
+- [2 · Estimates](#2--estimates)
+- [3 · API and data model](#3--api-and-data-model)
+- [4 · Design, driven by challenges](#4--design-driven-by-challenges)
+- [5 · When you don't need all this](#5--when-you-dont-need-all-this)
+- [6 · Recap](#6--recap)
+- [Implementation Lab & Reproducible Workspace](#implementation-lab--reproducible-workspace)
+
+## 1 · Prompt, questions and context
+
+*Scope, scale, properties, C4 context, and the mailbox-cursor model*
+
+Chapter one. Before drawing a single box, I will lock the scale, ask five clarifying questions, state the safety and liveness properties, draw the system context, and introduce the mailbox-cursor model the whole design rests on.
+
+#### What this video assumes, and what it derives from scratch
+
+<sub>Before you watch</sub>
+
+- **Assumed.** C4 diagrams, WebSockets versus HTTP, Kafka partitioned logs, Raft leader election, wide-column stores like ScyllaDB or Cassandra, and Redis TTL keys.
+- **Explained here.** **Mailbox-first cursor sync** at the end of chapter 1 (see `theory/09-real-time-and-connections.md`), and **partitioned Raft sequencing with dedup-before-numbering** in challenge 1 (`theory/06` and `07`).
+
+A quick note on prerequisites before we start. Assumed: you know C4 diagrams, how WebSockets differ from HTTP, Kafka partitioned logs, basic Raft leader election, wide-column stores like ScyllaDB, and Redis TTL keys. Explained here: mailbox-first cursor sync at the end of this chapter, and partitioned Raft sequencing with dedup-before-numbering in challenge one. Both are linked in the theory chapters.
+
+> **Interviewer:** Design a messaging system — one-to-one and group chats, for a billion users, with delivery and read receipts and support for clients that go offline.
+
+#### Three numbers that break a socket-first design
+
+<sub>Why this is harder than it looks</sub>
+
+![Hook: 100 M sockets, 1 M msg/s, and the 100 M/s group receipt trap](video/svg/fig-hook.svg)
+
+Before asking a question, look at why chat breaks naive designs. One hundred million open WebSockets mean two terabytes of socket memory and half a million dropped users whenever one gateway dies. One million messages a second means twenty-one petabytes over five years, with zero loss after sent. And in a thousand-member group, naive read receipts explode to a hundred million frames a second — one hundred times the entire platform's message rate. The whole design is about starting from the mailbox, not the socket.
+
+#### Five axes that separate a weak chat answer from a Staff answer
+
+<sub>What this question grades</sub>
+
+| Axis | Weak signal | Strong Staff signal |
+|---|---|---|
+| Requirements | 1:1 sockets only; skips groups & devices | 100 M sockets, 5 devices, 1,000-member groups |
+| Correctness | Push first, write async; client clocks | Store-before-ACK; server `seq`; `client_msg_id` |
+| Trade-offs | 1,000 inbox copies; broadcast receipts | Shared log + inbox index + aggregated receipts |
+| Depth | Names Kafka/Redis without failure paths | Raft failover, lost ACK, reconnect storm, versioning |
+| Operations | HTTP 5xx and gateway CPU only | Synthetic E2E probes + hot/cold tiering |
+
+Rule all round: **never acknowledge a send before it is durably sequenced**.
+
+> [!IMPORTANT]
+> **Coach:** Five axes the panel grades on this question, one at a time. Requirements. Weak: treats it as a 1:1 WebSocket demo. Strong: locks a hundred million sockets, five devices per user, thousand-member groups, and indefinite history. Correctness. Weak: pushes to the socket first and orders by client timestamps. Strong: durable store before ACK, server-assigned sequence numbers, and idempotent client message IDs. Trade-offs. Weak: copies messages into a thousand inboxes and broadcasts every read receipt. Strong: shared conversation log, inbox change index, and aggregated receipts. Depth. Weak: drops product names. Strong: walks Raft failover, lost-ACK dedup, reconnect storms, and slow-updating clients. Operations. Weak: watches CPU and 5xx only. Strong: synthetic probe devices measuring end-to-end latency and zero loss.
+
+The one rule I keep all round: never acknowledge a send before it is durably sequenced.
+
+> [!TIP]
+> **If asked, I'd say:** Start from the mailbox, not the socket. Append every message durably to its conversation log with a server-assigned sequence number before acknowledging the sender. Every device then catches up by cursor. The WebSocket push only delivers early — so online, offline, and multi-device become the exact same code path.
+
+#### Three anchor numbers we size the whole system from
+
+<sub>The scale line</sub>
+
+- **Volume per month.** **1 B** monthly active users (500 M daily), **100 M** concurrently connected devices (up to 5 per user), **600 B** messages/month (~20 B/day, ~230 k msg/s avg).
+- **Total over retention.** Indefinite history, sized for **5 years**: **~36 T** messages, ~7.2 PB raw, **~21.6 PB** at 3× replication (hot recent months on NVMe, older tiered).
+- **Peak and its cause.** **1 M msg/s** peak (~4.3× average, evening rush / New Year's Eve), **100 M** open WebSockets, and **1,000-member groups** bursting to **100 msg/s** with 1,000 readers.
+
+Size for the peak and the hottest group: **1 M msg/s**, **100 M sockets**, and **1,000 readers per message**.
+
+The scale first. Volume per month: one billion monthly active users, five hundred million daily, one hundred million concurrently connected devices at up to five per user, and six hundred billion messages a month — about twenty billion a day, or two hundred and thirty thousand a second on average. Total over retention: history is kept indefinitely, so I size for five years: thirty-six trillion messages, seven point two petabytes raw, or about twenty-one point six petabytes at three-way replication. Peak and its cause: one million messages a second during evening rush or New Year's Eve, one hundred million open WebSockets, and thousand-member groups bursting to a hundred messages a second with a thousand readers per message. So I size for the peak and the hottest group: one million messages a second, a hundred million sockets, and a thousand readers per message.
+
+First clarifying question: how many concurrent connections and how many devices per user?
+
+> **Interviewer:** One billion users, one hundred million concurrently connected, up to five devices per user — and all five must converge.
+
+That locks a dedicated WebSocket gateway tier and per-device cursors.
+
+Second: what is the peak message rate and the maximum group size?
+
+> **Interviewer:** One million messages a second at peak, and groups up to one thousand members.
+
+A thousand-member group rules out copying messages into a thousand inboxes and forces us to check receipt fan-out.
+
+Third: which is worse — losing a message after the sender sees a check mark, or showing a duplicate?
+
+> **Interviewer:** Both are unacceptable. Never lose an acknowledged message, never show one twice, and every participant must see the same order.
+
+That locks durable store-before-ACK, server-assigned sequence numbers, and idempotent client message IDs.
+
+Fourth: which receipts do we need, and how long do we keep history?
+
+> **Interviewer:** Sent, delivered, and read receipts. Full history kept indefinitely and searchable by the user.
+
+That calls for a separate receipt lane, tiered wide-column storage, and an async search index.
+
+Fifth: are media attachments or end-to-end encryption in scope?
+
+> **Interviewer:** Text only — media is out. Assume not end-to-end encrypted, but tell me at the end what encryption would change.
+
+Understood: server-side search stays in scope, and I will cover the end-to-end encryption delta in follow-ups.
+
+#### Five functional requirements that drive the API and data model
+
+<sub>Functional requirements</sub>
+
+| FR | Requirement |
+|---|---|
+| **FR1 · Send** | Send text to 1:1 or group chat (≤ 1,000 members); durable sent ACK (✓) |
+| **FR2 · Deliver** | Push real time to online recipients (≤ 5 devices); wake offline via Push |
+| **FR3 · Sync** | Catch up missed messages in order after offline periods or reconnects |
+| **FR4 · Receipts** | Track and surface delivered (✓✓) and read (✓✓ blue / count) status |
+| **FR5 · History** | Paginate older conversation history and search a user's messages |
+
+Let me write the five functional requirements down cleanly. FR1, Send: send text to a one-to-one or group conversation up to a thousand members and return a durable sent ACK. FR2, Deliver: push in real time to online recipients across up to five devices, and wake offline devices via push notifications. FR3, Sync: catch up missed messages in exact order after offline periods or reconnects. FR4, Receipts: track and show delivered and read status. FR5, History: paginate older history and search a user's messages.
+
+#### Five quantified initial targets that bound the architecture
+
+<sub>Non-functional targets</sub>
+
+| NFR | Initial target |
+|---|---|
+| **Online delivery latency** | **p99 < 500 ms** end-to-end (SEND to online recipient MSG) |
+| **Send availability** | **99.99%** (≤ 52 min/year downtime) |
+| **Durability** | Zero loss after sender receives ACK (✓) |
+| **Ordering** | Strict per-conversation total order, identical on every device |
+| **Retention** | Indefinite history (sized for 5 years, ~21.6 PB replicated) |
+
+And the five non-functional initial targets. Online delivery under five hundred milliseconds at p99. Ninety-nine point nine nine percent send availability. Zero message loss once the sender receives ACK. Strict per-conversation total order on every device. And indefinite history retention, sized for five years.
+
+#### Three safety properties and two liveness properties every mechanism will cite
+
+<sub>System properties</sub>
+
+| Property | Invariant |
+|---|---|
+| `[S1-no-loss-after-ack]` | Once the sender receives `ACK` (✓), the message is durably replicated and never lost. |
+| `[S2-no-duplicate-send]` | Retrying `SEND` with the same `client_msg_id` never creates a second `seq`. |
+| `[S3-per-conv-total-order]` | Every participant and every device sees the exact same `seq` order. |
+| `[L1-online-under-500ms]` | Online recipients receive a sent message within 500 ms p99. |
+| `[L2-offline-device-converges]` | Any device reconnecting after seconds or a month catches up every missed message by cursor. |
+
+I name five formal properties so every mechanism later cites the exact invariant it protects.
+
+> [!TIP]
+> **If asked, I'd say:** `[S1-no-loss-after-ack]`: once the sender receives an ACK, the message is durably replicated and never lost. `[S2-no-duplicate-send]`: retrying a send with the same client message ID never creates a second message or a second sequence number. `[S3-per-conv-total-order]`: every participant and every device sees the exact same sequence order in a conversation.
+
+On liveness: `[L1-online-under-500ms]`: online recipients see the message within five hundred milliseconds at p99. And `[L2-offline-device-converges]`: any device reconnecting after seconds or a month catches up every missed message by cursor.
+
+#### What is inside the boundary, and what we leave out on purpose
+
+<sub>Scope</sub>
+
+- **In scope.** 1:1 and group text chat (≤ 1,000 members); up to 5 devices/user; sent, delivered and read receipts; offline cursor sync; indefinite history & search; retroactive edit/delete.
+- **Out of scope (on purpose).** Media/attachments (presigned URLs + CDN), voice/video calls, end-to-end encryption (covered as delta in Ch 6), spam/moderation, Push platform internals (SD-12), online presence (SD-13).
+
+Explicitly separating **online presence (SD-13)** keeps noisy typing/online heartbeats out of the durable message path.
+
+Scope boundary. In scope: one-to-one and group text chat up to a thousand members, five devices per user, sent, delivered and read receipts, offline cursor sync, indefinite history and search, and retroactive edit and delete. Out of scope on purpose: media attachments, voice and video calls, end-to-end encryption which I will revisit as a delta, spam moderation, the push platform internals, and online presence. Naming presence as out of scope is deliberate: presence is ephemeral and lossy, whereas messaging is durable and ordered. Conflating them is a classic trap.
+
+#### Chat & messaging in its context: persistent WebSockets vs async Push
+
+<sub>C4 level 1 · system context</sub>
+
+![C4 level-1 system context: persistent WebSockets for live clients; async HTTPS to external Push platform](video/svg/c4-context.svg)
+
+Before opening any boxes inside the system, here is the C4 system context. On the top left, the sender device talks to the system over a persistent WebSocket, sending messages and receiving ACKs. In the centre, our chat and messaging system. On the bottom left, recipient devices — up to five per user — hold WebSockets for live message pushes, cursor sync, and receipts. On the right, the external push platform — APNs and FCM — called asynchronously over HTTPS only to wake offline devices.
+
+#### One shared conversation log + one cursor per device
+
+<sub>Background · mailbox-cursor sync 1 of 2</sub>
+
+![Primer 1/2: shared sequenced log + per-device cursors unify online, offline, and multi-device](video/svg/fig-primer-mailbox.svg)
+
+Before we run numbers, one concept the entire design leans on: mailbox-first cursor sync. At the top is one shared, append-only conversation log for chat c-seven-hundred: messages forty-one, forty-two, forty-three, forty-four, each with a server-assigned sequence number. On the bottom left, Bob's phone is online on a WebSocket: it receives sequence forty-four in under five hundred milliseconds and advances its cursor to forty-four. On the bottom right, Bob's laptop was asleep for two hours at cursor forty-one. When it wakes, it sends SYNC c-seven-hundred forty-one, streams forty-two, forty-three, and forty-four in exact order, and converges to forty-four. Online push and offline catch-up are the exact same cursor advance. Sources: design-room theory chapter nine, plus Discord and Slack's public messaging architecture posts.
+
+#### Five terms we will use all round, and where each shows up
+
+<sub>Background · mailbox-cursor sync 2 of 2</sub>
+
+| Term | Meaning | Where used |
+|---|---|---|
+| `seq` | Contiguous, monotonic integer assigned by the conversation's server leader | Ch 3 API/ERD, Ch 4 C1 |
+| `client_msg_id` | UUID minted by the sender's phone before sending; dedup key on retry | Ch 3.1 SEND, Ch 4 C1 |
+| **Device cursor** | `(user, device, conv) -> (delivered_seq, read_seq)` progress pointer | Ch 3.3 ERD, Ch 4 C2 & C3 |
+| **Shared log** | One stored copy of each message per conversation, never copied per member | Ch 2 fan-out, Ch 4 C2 |
+| **Inbox index** | Per-user list of conversations updated since a timestamp, for fast `SYNC` | Ch 3.2 naming, Ch 4 C2 |
+
+Five terms in one table so we never re-define them later. Seq: a contiguous, monotonic integer assigned by the conversation's server leader. Client message ID: a UUID minted by the sender's phone so retries never duplicate. Device cursor: each device's delivered and read sequence pointer per conversation. Shared log: one stored copy of each message per conversation, never copied into a thousand inboxes. And inbox index: a lightweight per-user list of which conversations changed, so offline sync doesn't scan every chat.
+
+> [!TIP]
+> **If asked, I'd say:** The core is three things: a sequenced durable conversation log, Per-device cursors that unify online push, offline sync, and five devices, And a logic-free WebSocket gateway tier isolated from fan-out and receipts.
+
+> [!IMPORTANT]
+> **Coach:** Chapter one graded scoping, formal properties, and framing chat as a mailbox problem instead of a socket problem. Now let's prove every choice with numbers.
+
+## 2 · Estimates
+
+*Seven numbers, each one a causal chain ending in a design decision*
+
+Chapter two: back-of-the-envelope. I will not dump arithmetic. For each of seven numbers I start from chapter one's scale line, name the threshold it hits, show how the naive design breaks, and state what it forces. All figures are illustrative.
+
+#### 100 M WebSockets = ~2 TB RAM and ~200–300 gateway hosts
+
+<sub>Estimates · 1 of 7 · concurrent connections</sub>
+
+- **1 · Calculation.** 100 M concurrent sockets × ~20 KB kernel & TLS state ≈ **2 TB RAM**; 100 M ÷ 500 k/host = **200 hosts** (~300 w/ zone headroom)
+- **2 · Threshold.** One tuned Linux host holds ~**500 k open TLS WebSockets** (epoll, ports, RAM, *illustrative*)
+- **3 · The naive design.** Co-locating WebSockets on stateless app pods: every business-logic deploy drops 500 k users and RAM pins stateless CPU scaling
+- **4 · Forces.** A **dedicated, logic-free WebSocket gateway tier** behind layer-4 NLBs, with graceful connection drain
+
+*Used in:* V1 · Challenge 4 · Chapter 5
+
+First: how big is the connection tier? From the scale line: one hundred million concurrently connected devices. At about twenty kilobytes of kernel socket buffer and TLS state per connection, that is two terabytes of RAM worldwide. At half a million sockets per tuned Linux host, that is two hundred hosts — roughly three hundred with cross-zone headroom. The threshold is about five hundred thousand open TLS WebSockets per host, illustrative. We are two hundred times past one box. The naive design co-locates WebSockets on stateless application pods. Every business-logic deploy drops half a million connections at once, and socket memory pins how you scale CPU. So this forces a dedicated, logic-free WebSocket gateway tier behind layer-4 load balancers, with graceful drain on deploys. You will see this number in V1, in challenge four when a gateway dies, and in chapter five as one half of the crossover.
+
+#### 1 M writes/s peak · ~21.6 PB over 5 years (3× replicated)
+
+<sub>Estimates · 2 of 7 · write throughput & 5-year storage</sub>
+
+- **1 · Calculation.** 600 B msg/mo × ~200 B = **120 TB/mo raw** = 1.44 PB/yr raw × 3 = **4.32 PB/yr repl** ≈ **21.6 PB / 5 yr**; peak **1 M writes/s**
+- **2 · Threshold.** One relational primary: ~**10–50 k durable indexed writes/s** and ~10–20 TB practical NVMe *(illustrative)* — **20–100× over**
+- **3 · The naive design.** A single PostgreSQL table saturates 20× below peak writes, fills NVMe in days, and stalls on B-tree random page splits
+- **4 · Forces.** **Partitioned wide-column store (ScyllaDB)** keyed by `(conv_id, bucket, seq)` with LSM appends + hot/cold tiering
+
+*Used in:* V1 · Challenge 2 · Chapter 5
+
+Second: write rate and five-year storage. From the scale line: six hundred billion messages a month at two hundred bytes each for text and metadata is one hundred and twenty terabytes a month raw. That is one point four four petabytes a year raw, four point three two petabytes a year at three-way replication, or about twenty-one point six petabytes over five years. At peak, one million durable appends a second. Compare that with one relational primary: roughly ten to fifty thousand small durable indexed writes a second and ten to twenty terabytes of practical NVMe. We are twenty to a hundred times over on writes and a thousand times over on storage. The naive design — one PostgreSQL messages table — melts at fifty thousand writes a second and fills its disks in days. This forces a horizontally partitioned wide-column store like ScyllaDB, keyed by conversation ID and time bucket, clustered by sequence number, with LSM-tree sequential appends and hot-to-cold tiering. You will see this in V1, in challenge two for shared logs, and in chapter five as the storage crossover.
+
+#### 86% of 20 ms windows in a hot group have racing writers
+
+<sub>Estimates · 3 of 7 · ordering contention</sub>
+
+- **1 · Calculation.** 1,000-member group bursting at **100 msg/s** × 20 ms write RTT = **2 sends in flight**; P(collision) = 1 − e⁻² ≈ **86%**
+- **2 · Threshold.** `[S3-per-conv-total-order]` allows **zero** divergent orders or overwritten `seq` numbers
+- **3 · The naive design.** Stateless writers running `MAX(seq)+1` or trusting client clocks overwrite each other's `seq` or reorder history
+- **4 · Forces.** **One per-conversation Raft sequencer leader** assigning contiguous `seq` + `client_msg_id` dedup before numbering
+
+*Used in:* Challenge 1 · R1 · R2
+
+Third, the contention number — because ordering in a hot group is a race. From the scale line: a thousand-member group bursting to a hundred messages a second. With a twenty-millisecond write round-trip, there are an average of two concurrent sends in flight at once. By Poisson arrivals, the probability of at least one overlapping write in a twenty-millisecond window is one minus e to the minus two: about eighty-six percent. The threshold is not a machine limit, it's `[S3-per-conv-total-order]`: zero divergent orders and zero overwritten sequence numbers. The naive design — stateless message pods reading MAX sequence plus one, or trusting client timestamps — collides in eighty-six percent of active windows, overwriting messages or breaking cursor sync. This forces a single per-conversation Raft sequencer leader that checks the client message ID dedup map before assigning the next contiguous sequence number. That is challenge one, and it is the exact number that breaks runner-ups R1 and R2.
+
+#### 100 k inbox writes/s from ONE bursty 1,000-member group
+
+<sub>Estimates · 4 of 7 · group fan-out amplification</sub>
+
+- **1 · Calculation.** 100 msg/s × **1,000 members** = **100 k inbox writes/s** for one group (10% group traffic × 100 avg members = **10×** total DB load)
+- **2 · Threshold.** Amplifying writes 10×–1,000× breaks storage cost (~21.6 PB → > 200 PB) and turns every Edit into 1,000 updates
+- **3 · The naive design.** Per-member inbox copies: every group message writes 1,000 rows, and retroactive Edit/Delete must chase 1,000 copies
+- **4 · Forces.** **Shared conversation log (1 write)** + lightweight per-user `inbox_index` + async Kafka delivery workers
+
+*Used in:* Challenge 2 · V2
+
+Fourth: group fan-out write amplification. Take that same thousand-member group bursting at a hundred messages a second. If you copy each message into every member's inbox table, one single group generates one hundred thousand database writes a second. Even if only ten percent of platform traffic is in groups averaging a hundred members, total storage writes jump tenfold — turning twenty-one petabytes into over two hundred. That crosses both our storage cost ceiling and our edit-and-delete requirement. The naive design — per-member inbox copies — melts storage and turns a single retroactive edit or delete into a thousand row updates. So this forces a shared conversation log: one durable message write per send, a tiny per-user inbox change index for sync, and asynchronous Kafka delivery workers. That drives challenge two and version two.
+
+#### 100 M receipt frames/s from ONE 1,000-member group
+
+<sub>Estimates · 5 of 7 · the million-receipt trap</sub>
+
+- **1 · Calculation.** 1,000 readers × 999 recipients ≈ **1,000,000 receipt frames/msg**; × 100 msg/s = **100 M frames/s** (**100×** platform peak!)
+- **2 · Threshold.** Total platform message peak is **1 M msg/s**: receipts would consume 100× the entire chat fleet's egress
+- **3 · The naive design.** Broadcasting every per-reader receipt on the live message path starves real chat messages on the gateways
+- **4 · Forces.** **Cumulative cursor receipts (`up_to_seq`)**, a separate low-priority receipt service, and **aggregation above 50 members**
+
+*Used in:* Challenge 3 · V3
+
+Fifth: the scale trap most candidates miss — read receipts in large groups. In a thousand-member group, one message is read by a thousand people. If each read receipt is broadcast to the other nine hundred and ninety-nine members, that is roughly one million receipt deliveries for a single message. At a hundred messages a second, one group triggers one hundred million receipt frames a second — a hundred times the entire platform's message peak. That completely blows past our gateway and delivery worker capacity. The naive design treats receipts like normal chat messages and fans them out on the same lane, starving real messages. This forces three rules: cumulative cursor receipts so one up-to-sequence covers a hundred messages, a dedicated low-priority receipt service, and on-demand aggregation — 'read by 412' — for groups over fifty members. That is challenge three and version three.
+
+#### 1 dead gateway = 100 k TLS handshakes/s & 100 k syncs/s
+
+<sub>Estimates · 6 of 7 · reconnect storm on gateway crash</sub>
+
+- **1 · Calculation.** **500 k sockets** on 1 host reconnect in 5 s = **100 k TLS/s** + **100 k SYNC reads/s** on one region
+- **2 · Threshold.** ~**20 k TLS handshakes/s** per LB tier; ~**50 k sync reads/s** per shard *(illustrative)* — **2–5× over**
+- **3 · The naive design.** Immediate client reconnect + full history replay cascades across surviving gateways and knocks out the region
+- **4 · Forces.** **Client jittered backoff (60 s → ~8.3 k/s)**, TLS 1.3 session resumption, cursor-delta `SYNC`, and admission control
+
+*Used in:* Challenge 4
+
+Sixth: what happens when one gateway dies? From estimate one, each gateway holds five hundred thousand WebSockets. If it crashes and clients reconnect immediately within five seconds, that is one hundred thousand TLS handshakes a second and one hundred thousand sync queries a second hitting the surviving fleet. Compared with roughly twenty thousand full TLS handshakes a second per load-balancer tier and fifty thousand sync reads a second, we are two to five times over capacity. The naive design — reconnect immediately and replay full chat history — causes a cascading regional outage. This forces client-side exponential jittered backoff spread over sixty seconds — dropping the rate to about eight thousand a second — plus TLS 1.3 session resumption, cursor-delta sync, and token-bucket admission control. That is challenge four.
+
+#### 500 ms p99 budget: 300 ms allocated, 200 ms spare
+
+<sub>Estimates · 7 of 7 · latency budget</sub>
+
+- **1 · Calculation.** 60 ms WS in + **90 ms Raft seq & ScyllaDB quorum** + 60 ms Kafka & Redis + 90 ms WS out = **300 ms** · **200 ms spare**
+- **2 · Threshold.** `[L1-online-under-500ms]`: **500 ms p99** end-to-end online delivery target
+- **3 · The naive design.** Synchronous 1,000-way fan-out or cross-region consensus blows past 500 ms before the recipient ever sees the frame
+- **4 · Forces.** **Local-region Raft + ScyllaDB quorum** on send, and **async Kafka fan-out** with pipelined Redis lookups
+
+*Used in:* V1 · Challenge 5
+
+Seventh: the end-to-end latency budget, derived by subtraction from our five hundred millisecond p99 target. Sixty milliseconds from the sender's phone to the chat gateway. Ninety milliseconds for the Raft sequencer and ScyllaDB local quorum append. Sixty milliseconds for Kafka and the batched Redis session lookup. Ninety milliseconds from the recipient's gateway to their phone. Total: three hundred milliseconds, leaving two hundred milliseconds of spare. The threshold is `[L1-online-under-500ms]`: five hundred milliseconds at p99. Any design that fans out synchronously to a thousand gateways before ACKing, or waits on cross-region quorum, blows past five hundred milliseconds. So we keep the write path strictly local-region and decouple fan-out over Kafka. The two hundred millisecond spare absorbs GC pauses, cross-AZ hops, and mobile jitter. We verify this budget end to end with synthetic probe devices in challenge five.
+
+#### 300 ms allocated across four hops, 200 ms spare for tail jitter
+
+<sub>Estimates · latency budget bar</sub>
+
+![Online delivery budget: 60 + 90 + 60 + 90 = 300 ms allocated, 200 ms spare](video/svg/fig-budget.svg)
+
+Here is the five hundred millisecond budget as one bar: sixty milliseconds in, ninety for Raft plus ScyllaDB quorum, sixty for Kafka plus Redis lookup, ninety out to the recipient, and two hundred milliseconds of spare for tail jitter.
+
+#### Seven numbers, seven forced architectural decisions
+
+<sub>Estimates · summary</sub>
+
+| Estimate | Arithmetic | Decision it forces |
+|---|---|---|
+| **~200–300 gateways** | 100 M × 20 KB ≈ 2 TB; ÷ 500 k/host | Dedicated logic-free WS gateway tier + drain |
+| **1 M/s · ~21.6 PB/5 yr** | 600 B/mo × 200 B × 3 repl × 5 yr | ScyllaDB by `(conv_id, seq)` + tiering |
+| **~86% hot collisions** | 100 msg/s × 20 ms RTT → 1 − e⁻² | Per-conv Raft sequencer + dedup-before-seq |
+| **100 k inbox writes/s** | 100 msg/s × 1,000 members (1 group) | Shared conversation log + inbox change index |
+| **100 M receipts/s** | 1,000 × 999 × 100 msg/s (1 group) | Cumulative cursors + aggregate > 50 members |
+| **100 k reconnects/s** | 500 k sockets ÷ 5 s on 1 dead GW | 60 s jitter + TLS 1.3 resumption + delta SYNC |
+| **300 ms / 500 ms p99** | 60 + 90 + 60 + 90 ms (200 ms spare) | Local-region quorum + async Kafka fan-out |
+
+All seven numbers in one summary table. Two to three hundred gateways force a dedicated connection tier. One million writes a second and twenty-one point six petabytes force ScyllaDB with hot-cold tiering. Eighty-six percent hot-group collisions force a per-conversation Raft sequencer with dedup. One hundred thousand inbox writes a second force a shared conversation log. One hundred million group receipt frames force cumulative cursors and aggregation above fifty members. One hundred thousand reconnects force jittered backoff and TLS resumption. And the three-hundred-millisecond budget forces local-region quorum and async Kafka fan-out.
+
+## 3 · API and data model
+
+*Journeys → wire frames → entities → physical columns, one group at a time*
+
+Chapter three. Instead of dumping a finished API and seven tables, I will walk each core requirement as a journey, derive each wire frame field by field, cut unneeded fields aloud, and then build the data model from conceptual entities to physical column groups.
+
+### 3.1 · Journeys → API
+
+> [!IMPORTANT]
+> **Coach:** Three point one: one journey per core functional requirement. Notice what is known at each hop; that decides every field.
+
+#### Alice sends a message: what the phone knows and when the ✓ appears
+
+<sub>3.1 · journey for FR1 (Send)</sub>
+
+![Journey FR1: durable store-before-ACK over an existing WebSocket](video/svg/seq-j1-send.svg)
+
+FR1 first: sending a message. Alice's phone knows the conversation ID, a locally minted client message ID, and the text body. It sends a SEND frame over its already-open WebSocket. The chat gateway authenticates the session and forwards the frame over gRPC to the message service. The message service assigns sequence forty-two and appends the row durably to ScyllaDB with LOCAL_QUORUM. ScyllaDB confirms the durable write. Only now does the message service return ACK with sequence forty-two and the server timestamp. The gateway delivers ACK to Alice's phone, and the UI turns from pending to a single check mark. Never before durable storage.
+
+#### WebSocket SEND and ACK frames, one field at a time
+
+<sub>3.1 · API for FR1 (SEND / ACK)</sub>
+
+```json
+→ SEND { "conv_id": "c-700",
+         "client_msg_id": "m-91",
+         "body": "Dinner at 7?" }
+← ACK  { "client_msg_id": "m-91",
+         "seq": 42, "status": "sent",
+         "server_ts": 1733432400120 }
+```
+
+| Field | Needed by |
+|---|---|
+| `→ SEND { "conv_id": "c-700",` | **FR1** |
+| `"client_msg_id": "m-91",` | `[S2-no-duplicate-send]` |
+| `"body": "Dinner at 7?" }` | **FR1** |
+| `← ACK  { "client_msg_id": "m-91",` | `[S2-no-duplicate-send]` |
+| `"seq": 42, "status": "sent",` | `[S3-per-conv-total-order]` `[S1-no-loss-after-ack]` |
+| `"server_ts": 1733432400120 }` | **FR5** |
+
+Why WebSocket frames instead of an HTTP POST? We already keep a hundred million persistent sockets open for delivery, so reusing the socket avoids one million HTTP setups a second. Conv ID identifies the 1:1 or group conversation for FR1. Notice there is no sender ID in the payload: the gateway attaches it from the authenticated session. Client message ID is minted by the phone before sending, for `[S2-no-duplicate-send]`, so retries on flaky mobile networks never create duplicates. Body is the UTF-8 text payload for FR1. In the ACK, we echo client message ID so the phone matches the pending bubble to its durable record (`[S2-no-duplicate-send]`). Seq forty-two is the server-assigned order (`[S3-per-conv-total-order]`), and status sent means `[S1-no-loss-after-ack]` holds. Server timestamp supports FR5 display and history bucketing — never ordering.
+
+#### Online push and offline cursor sync share the exact same log
+
+<sub>3.1 · journey for FR2 & FR3 (Deliver & Sync)</sub>
+
+![Journey FR2 & FR3: live MSG push vs cursor-based SYNC catch-up](video/svg/seq-j2-deliver-sync.svg)
+
+FR2 and FR3 together: online delivery and offline catch-up. When Bob's phone is online, the gateway pushes a MSG frame with sequence forty-two directly down his WebSocket. The phone persists it locally and replies with a cumulative DELIVERED receipt up to sequence forty-two. Meanwhile, Bob's laptop was asleep for two hours at cursor forty-one. When the laptop reconnects, it sends SYNC with its device ID and its map of conversation cursors. The server reads messages in c-seven-hundred where sequence is greater than forty-one, And streams forty-two, forty-three, and forty-four in order, followed by LIVE. Both devices converge.
+
+#### Live MSG push and cursor-delta SYNC frame
+
+<sub>3.1 · API for FR2 & FR3 (MSG / SYNC)</sub>
+
+```json
+← MSG  { "conv_id": "c-700", "seq": 42,
+         "sender_id": "u-alice",
+         "body": "Dinner at 7?",
+         "server_ts": 1733432400120 }
+→ SYNC { "device_id": "d-2",
+         "cursors": { "c-700": 41 } }
+← MSG… (seq 42..44) then ← LIVE
+```
+
+| Field | Needed by |
+|---|---|
+| `← MSG  { "conv_id": "c-700", "seq": 42,` | **FR2** `[S3-per-conv-total-order]` |
+| `"sender_id": "u-alice",` | **FR2** |
+| `"server_ts": 1733432400120 }` | **FR5** |
+| `→ SYNC { "device_id": "d-2",` | **FR3** |
+| `"cursors": { "c-700": 41 } }` | **FR3** `[L2-offline-device-converges]` |
+| `← MSG… (seq 42..44) then ← LIVE` | **FR3** `[L2-offline-device-converges]` |
+
+Now the MSG and SYNC contracts, field by field. MSG carries conversation ID and sequence forty-two so every device places it in the exact same order (`[S3-per-conv-total-order]`). Sender ID and body render the bubble for FR2. Server timestamp renders the display time for FR5. On reconnect, SYNC carries device ID so the server tracks up to five devices independently for FR3. Cursors carries the last sequence number this device persisted per conversation — the delta that satisfies `[L2-offline-device-converges]` without replaying full history. The server streams every missed MSG in order and ends with LIVE to switch back to real-time push.
+
+#### Cumulative receipts over WS; cold history over cacheable REST
+
+<sub>3.1 · journey for FR4 & FR5 (Receipts & History)</sub>
+
+![Journey FR4 & FR5: cumulative WS RECEIPT vs REST history pagination](video/svg/seq-j3-receipt-hist.svg)
+
+FR4 and FR5: receipts and cold history. When Bob opens the chat, his phone sends a single READ receipt with up-to-sequence forty-four — covering forty-two, forty-three, and forty-four in one frame. The gateway routes it to the receipt and sync service, off the message write path. The service advances Bob's read cursor in ScyllaDB and notifies Alice in 1:1 chats. When Bob scrolls up past his local cache, The app calls REST GET on conversations messages with before-sequence forty-one and limit fifty, And gets back a page of fifty older messages plus the next cursor. Cold history stays off the live WebSocket lane.
+
+#### Cumulative RECEIPT frame and paginated REST history
+
+<sub>3.1 · API for FR4 & FR5 (RECEIPT & REST)</sub>
+
+```http
+→ RECEIPT { "conv_id": "c-700",
+            "type": "read",
+            "up_to_seq": 44 }
+GET /v1/conversations/{id}/messages
+    ?before_seq=41&limit=50
+HTTP/1.1 200 OK
+{ "items": [ … ],
+  "next_before_seq": 1 }
+```
+
+| Field | Needed by |
+|---|---|
+| `→ RECEIPT { "conv_id": "c-700",` | **FR4** |
+| `"up_to_seq": 44 }` | **FR4** |
+| `GET /v1/conversations/{id}/messages` | **FR5** |
+| `?before_seq=41&limit=50` | **FR5** |
+| `HTTP/1.1 200 OK` | **FR5** |
+| `{ "items": [ … ],` | **FR5** |
+
+Receipts and history split cleanly across WebSocket and REST. RECEIPT names the conversation and whether it is delivered or read for FR4. Up-to-sequence is a single cumulative watermark: one frame acknowledges a hundred messages. Cold history uses REST GET on the conversation's messages resource for FR5 — stateless, cacheable, and isolated from live WebSocket traffic. Keyset pagination via before-sequence and limit maps straight to a sequential ScyllaDB range scan, avoiding offset scans. HTTP 200 OK returns immediately, With the page of messages and the next cursor token.
+
+#### Three fields cut aloud before writing a line of code
+
+<sub>3.1 · the field audit</sub>
+
+- **client_ts (on SEND).** Client clocks skew and users change them. Ordering by client time breaks `[S3-per-conv-total-order]`.
+- **recipient_ids[] (on SEND).** The server owns group membership; trusting a client list leaks messages or desyncs stale rosters.
+- **per_msg_receipt_list (on MSG).** Embedding 1,000 reader IDs on every message frame explodes payload size by 1,000× in groups.
+
+Three fields I explicitly cut aloud, because interviewers test for them. First, client timestamp on SEND: phones have skewed clocks and users can change them. Ordering by client time breaks `[S3-per-conv-total-order]`. Second, a recipient IDs array on SEND: the server owns group membership. Trusting a client roster leaks messages or misses newly added members. Third, an inline list of readers on MSG: in a thousand-member group, that explodes frame size a thousandfold.
+
+#### The complete v1 surface across live WebSocket frames and REST
+
+<sub>3.1 · all interfaces</sub>
+
+| Interface | Transport | Purpose | Serves |
+|---|---|---|---|
+| `SEND` / `ACK` | WS | Durable sequenced append; idempotent | FR1 · `[S1-no-loss-after-ack]` · `[S2-no-duplicate-send]` |
+| `MSG` | WS | Live push of sequenced message | FR2 · `[L1-online-under-500ms]` |
+| `SYNC` / `LIVE` | WS | Cursor-delta catch-up on reconnect | FR3 · `[L2-offline-device-converges]` |
+| `RECEIPT` | WS | Cumulative delivered/read watermark | FR4 |
+| `GET /v1/…/messages` | REST | Keyset cold history (`before_seq`) | FR5 |
+| `GET /v1/search?q=…` | REST | Async per-user message search | FR5 |
+
+Here is the complete interface table at the end of section three point one. SEND and ACK handle durable, idempotent writes for FR1. MSG pushes live messages to online devices for FR2. SYNC and LIVE catch up missed messages by cursor for FR3. RECEIPT advances cumulative delivered and read watermarks for FR4. REST GET messages paginates cold history for FR5. And REST GET search queries the async per-user search index for FR5.
+
+### 3.2 · Entities and names
+
+> [!IMPORTANT]
+> **Coach:** Three point two: the conceptual entities, their cardinalities, and why three non-obvious boundaries earn their own names.
+
+#### Five entities: one ordered conversation log, one cursor per device
+
+<sub>3.2 · conceptual model (Chen)</sub>
+
+![Conceptual Chen ERD: Conversation 1:N Message (ordered) + per-Device Cursor](video/svg/erd-concept.svg)
+
+The conceptual model, identity only. User, identified by user ID. Conversation, identified by conversation ID — uniform for 1:1 and groups. Many-to-many membership, capped at one thousand users per group. Message, the hinge entity, identified by sequence number inside its conversation. One conversation appends many messages in a strict total order — that cardinality is `[S3-per-conv-total-order]`. Device, owned one-to-many by a user, up to five devices. Ownership ties each phone or laptop to its user. Cursor, tracking delivered and read sequence numbers. Each device tracks one cursor per active conversation, Linking that device's progress to the shared conversation log. Every conversation appends messages in one strict sequence order — `[S3-per-conv-total-order]`.
+
+#### Why these three entities are split, and why each earns its name
+
+<sub>3.2 · naming and boundaries</sub>
+
+- **DeviceCursor vs Message.** **Immutable vs hot mutable.** Messages are append-only history (21.6 PB); cursors are small, frequently overwritten pointers per device.
+- **InboxIndex vs Conversation.** **Per-user 'what changed' vs shared log.** A user may belong to 500 chats; `inbox_index` lists only chats updated since last `SYNC`.
+- **SessionRegistry (soft state).** **Ephemeral routing, never truth.** Lives in Redis with a 60 s TTL refreshed by 30 s heartbeats; losing it never loses a message.
+
+Three non-obvious boundaries that deserve explicit names. First, DeviceCursor is separate from Message. Messages are immutable append-only history totaling twenty-one petabytes; cursors are tiny, hot mutable pointers overwritten every time a device receives or reads a message. Second, InboxIndex is separate from Conversation. A user can belong to five hundred chats; when they reconnect, the inbox index answers 'which ten conversations changed since Tuesday?' without scanning five hundred logs. Third, SessionRegistry is deliberately ephemeral soft state in Redis with a sixty-second TTL. It only optimizes where to push; losing it falls back cleanly to push notifications and cursor sync.
+
+### 3.3 · Physical model
+
+> [!IMPORTANT]
+> **Coach:** Three point three: the physical tables in ScyllaDB and Redis, built one column group at a time. Columns needed by challenges arrive in chapter four.
+
+#### Conversations and the hinge table: messages keyed by (conv_id, seq)
+
+<sub>3.3 · physical model · step 1 (3a)</sub>
+
+![Physical ERD stage 3a: conversations + messages partitioned by conv_id, clustered by seq DESC](video/svg/erd-3a.svg)
+
+Step one of the physical model: what FR1 and FR5 require right now. Conversations holds conversation ID, type — direct or group — member count, and creation time. Messages is the hinge table, partitioned by conversation ID and clustered by sequence number descending so newest messages and cursor scans are sequential SSTable reads. Sender ID, text body, and server timestamp complete the baseline row. Conversations relates one-to-many to messages on conversation ID. Notice there is no client message ID, no edit timestamp, and no sequencer table yet — those arrive in chapter four when their challenges force them.
+
+#### Per-device cursors in ScyllaDB + ephemeral session routing in Redis
+
+<sub>3.3 · physical model · step 2 (3b)</sub>
+
+![Physical ERD stage 3b: device_cursors (durable) + session_registry (Redis 60 s TTL)](video/svg/erd-3b.svg)
+
+Step two: what FR2, FR3, and FR4 require. Device cursors is keyed by user ID, device ID, and conversation ID, storing delivered sequence and read sequence. Five devices for one user converge independently. Session registry lives in Redis, mapping user ID and device ID to gateway ID with a sixty-second TTL refreshed by gateway heartbeats.
+
+#### Four states driven strictly by the functional requirements
+
+<sub>3.3 · message lifecycle</sub>
+
+![Message lifecycle: Pending -> Sent (✓) -> Delivered (✓✓) -> Read (✓✓ blue)](video/svg/state-lifecycle.svg)
+
+Finally, the message lifecycle state machine. A message starts Pending locally on the sender's phone with its client message ID. Once the server returns a quorum ACK with sequence number, It transitions to Sent — single check mark. When a recipient's device receives the live MSG or catches up via SYNC, It advances to Delivered — double check. When the user opens the chat and sends READ up-to-sequence, It reaches Read. If the ACK is lost before reaching the phone, it enters Retry, Triggered by the client timeout, And retries Pending with the exact same client message ID.
+
+## 4 · Design, driven by challenges
+
+*V1 is the C4 container view; five challenges evolve and zoom it*
+
+Chapter four: the design. Version one is our simplest working C4 container view: store-before-deliver with a dedicated WebSocket gateway and ScyllaDB, already justified by chapter two. From there, the interviewer breaks V1 five times, and every mechanism, component zoom, schema delta, and technology card enters at the exact moment a challenge demands it.
+
+#### V1: dedicated gateway, message service, ScyllaDB, and Redis sessions
+
+<sub>C4 level 2 · containers</sub>
+
+![V1: C4 container view — store-before-deliver MVP for 1:1 chat](video/svg/v1.svg)
+
+Version one, in the order a message travels. The sender device, holding a persistent WebSocket. The chat gateway: logic-free Go hosts holding half a million sockets each behind layer-4 load balancers. The message service: appends the message before acknowledging the sender. The message store in ScyllaDB, partitioned by conversation ID and clustered by sequence. The session registry in Redis Cluster, mapping user and device IDs to their gateway with a sixty-second TTL. Recipient devices — up to five per user — receiving live pushes or catching up via SYNC. And the external push platform, waking offline devices over HTTPS. Simple, store-before-deliver — and ready to break.
+
+#### The happy path on V1: five numbered arrows
+
+<sub>Flow · FR1 and FR2 on V1</sub>
+
+![V1 happy path: SEND -> store -> ACK -> session lookup -> live MSG push](video/svg/flow-v1.svg)
+
+Walk the happy path on V1 once, numbered. One: Alice's phone sends SEND over its open WebSocket to the chat gateway. Two: the gateway forwards the frame over gRPC to the message service. Three: the message service writes the message durably to ScyllaDB and returns ACK to Alice. Four: in V1, the message service looks up Bob's active devices in the Redis session registry, Five: and pushes the live MSG frame through the gateway to Bob's phone — or calls Push if Bob is offline.
+
+#### A dedicated WebSocket gateway: 500 k sockets per host, zero business logic
+
+<sub>Technology · chat gateway</sub>
+
+- **How it is built.** Each host terminates TLS 1.3 WebSockets, answers 30 s heartbeats locally, registers `(user_id, device_id) -> gw_id` in Redis, and proxies frames over gRPC.
+
+| Option | Why it is chosen, or why not |
+|---|---|
+| **Go on Linux with epoll, ~500 k TLS WebSockets per host behind layer-4 NLBs** | 100 M concurrent sockets need ~2 TB of kernel and app memory; keeping logic out decouples deploys from connection churn. |
+| Co-locating WebSockets on stateless app pods | every business-logic deploy drops 500 k connections and triggers a reconnect storm. |
+| HTTP long-polling for 100 M clients | repeated header overhead and proxy timeouts triple bandwidth and latency. |
+
+Background: building-blocks course, part 9 §9.2 and §9.3
+
+Each host terminates TLS 1.3 WebSockets, answers 30 s heartbeats locally, registers (user_id, device_id) -> gw_id in Redis, and proxies frames over gRPC. Why: 100 M concurrent sockets need ~2 TB of kernel and app memory. Rejected: Co-locating WebSockets on stateless app pods. every business-logic deploy drops 500 k connections and triggers a reconnect storm. HTTP long-polling for 100 M clients. repeated header overhead and proxy timeouts triple bandwidth and latency.
+
+#### ScyllaDB: append-heavy history keyed by `(conv_id, seq)`
+
+<sub>Technology · message store</sub>
+
+- **How it is built.** Rows cluster by `seq DESC` inside `(conv_id, time_bucket)` partitions; recent months stay on NVMe while older buckets tier to object storage.
+
+| Option | Why it is chosen, or why not |
+|---|---|
+| **ScyllaDB (Cassandra-compatible wide-column), `LOCAL_QUORUM`, partitioned by `(conv_id, bucket)`** | 1 M writes/s peak and ~21.6 PB over 5 years demand linear horizontal partitioning and sequential range scans by `seq`. |
+| Single PostgreSQL primary | saturates around 10–50 k durable indexed writes/s and runs out of NVMe in days. |
+| Document store without clustering sort key | extra secondary index updates double write amplification on every message. |
+
+Background: building-blocks course, part 3 §3.2 and §3.4
+
+Rows cluster by seq DESC inside (conv_id, time_bucket) partitions; recent months stay on NVMe while older buckets tier to object storage. Why: 1 M writes/s peak and ~21.6 PB over 5 years demand linear horizontal partitioning and sequential range scans by seq. Rejected: Single PostgreSQL primary. saturates around 10–50 k durable indexed writes/s and runs out of NVMe in days. Document store without clustering sort key. extra secondary index updates double write amplification on every message.
+
+### 4.1 · Challenge 1: Ordering, races, and the lost ACK
+
+> [!IMPORTANT]
+> **Coach:** Challenge one is the crux. Ordering and idempotency under failure separate a Staff answer from a whiteboard sketch.
+
+> **Interviewer:** Two people in a group send at the exact same instant, and a third phone dies right before receiving its ACK. Who decides the order, and why don't we lose or duplicate a message?
+
+#### Two stateless pods race on MAX(seq)+1, and a lost ACK duplicates on retry
+
+<sub>Challenge 1 of 5 · the trace</sub>
+
+![Challenge 1 trace: stateless pods overwrite seq=42; lost ACK creates duplicate seq=43](video/svg/seq-c1-race.svg)
+
+Trace what V1 does when two messages arrive five milliseconds apart. Alice sends 'Hi' to pod A at eighteen-hundred point one hundred. Five milliseconds later, Bob sends 'Yo' to pod B. Pod A queries MAX sequence in ScyllaDB and reads forty-one. Pod B runs the same query before pod A writes and also reads forty-one. Pod A writes sequence forty-two, 'Hi'. Pod B writes sequence forty-two, 'Yo' — silently overwriting Alice's message. Worse, if Alice's phone loses its ACK in a tunnel and retries without dedup, it mints sequence forty-three as a duplicate. Chapter two showed eighty-six percent of hot-group windows have racing writers — V1 violates `[S1-no-loss-after-ack]`, `[S2-no-duplicate-send]`, and `[S3-per-conv-total-order]`.
+
+#### Stateless message pods have no single authority per conversation
+
+<sub>Challenge 1 of 5 · the break</sub>
+
+![V1 break: uncoordinated writers collide on (conv_id, seq) in ScyllaDB](video/svg/v1-break.svg)
+
+Here is V1 with the break marked. Stateless message service pods race on the same conversation, And ScyllaDB's last-write-wins overwrites colliding sequence numbers. We need one ordering authority per conversation.
+
+#### Four ways to assign per-conversation order, before earning our pick
+
+<sub>Challenge 1 of 5 · the options</sub>
+
+| Approach | Keeps `[S3-per-conv-total-order]`? | Fails when |
+|---|---|---|
+| A · Client timestamps | **no** | Clock skew & user-set clocks reorder history permanently |
+| B · Stateless Snowflake IDs | **no (gaps/skew)** | Runner-up R1: next — cursor SYNC skips late smaller IDs |
+| C · Redis `INCR` per conversation | **not on failover** | Runner-up R2: async failover reuses `seq` |
+| D · Multi-Raft sequencer + dedup | **yes** | To be earned: after R1 and R2 |
+
+Four serious options. I will rule out the obvious one in one sentence and deep-dive the two closest rivals interviewers always propose. Option A, client timestamps: phones drift by seconds and users can change clocks. That breaks `[S3-per-conv-total-order]` immediately. Option B, stateless Snowflake IDs: horizontally scalable and popular, so it gets runner-up R1. Option C, a Redis INCR counter per conversation: fast single-writer integer sequence, so it gets runner-up R2. Option D, a partitioned multi-Raft sequencer per conversation with dedup before numbering. Let me earn it against R1 and R2 first.
+
+#### R1 · Stateless Snowflake IDs
+
+<sub>Challenge 1 · runner-up R1</sub>
+
+![Runner-up R1: Stateless Snowflake IDs](video/svg/ru-r1.svg)
+
+Runner-up R1, drawn on the same V1 whiteboard. Every box stays where it was. Stateless message pods mint 64-bit Snowflake IDs locally, And write directly to ScyllaDB keyed by conversation ID and Snowflake ID. Zero coordination.
+
+#### How it works, step by step
+
+<sub>Challenge 1 · runner-up R1 · how it works</sub>
+
+![Runner-up R1, how it works: Stateless Snowflake IDs](video/svg/seq-ru1-how.svg)
+
+How Snowflake works. Alice sends 'Hi' to pod A. Pod A mints Snowflake ID nine-hundred-thousand-one-hundred from its local clock. It writes row nine-hundred-thousand-one-hundred to ScyllaDB, And returns ACK to Alice. Meanwhile pod B, whose clock is five milliseconds behind, writes Bob's message at nine-hundred-thousand-ninety-five.
+
+#### clock skew creates gaps; SYNC skips late IDs
+
+<sub>Challenge 1 · runner-up R1 · where it breaks</sub>
+
+![Runner-up R1 breaks: 86% of 20 ms windows in a hot group have racing writers (chapter 2)](video/svg/seq-ru1-breaks.svg)
+
+Where Snowflake breaks our cursor sync. Pod A writes ID nine-hundred-thousand-one-hundred at point one hundred. Carol's laptop runs SYNC, reads nine-hundred-thousand-one-hundred, and advances its cursor to nine-hundred-thousand-one-hundred. Eight milliseconds later, pod B's write lands with ID nine-hundred-thousand-ninety-five — smaller than Carol's cursor because of clock skew. Carol's next SYNC asks for IDs greater than nine-hundred-thousand-one-hundred and gets zero rows. Bob's message is permanently invisible to Carol, breaking `[L2-offline-device-converges]`. And with eighty-six percent colliding windows in a hot group from chapter two, clock skew silently drops messages under load.
+
+#### What the pick keeps from it, and what it adds
+
+<sub>Challenge 1 · runner-up R1 · what the winner keeps</sub>
+
+- **Keeps.** horizontally partitioned writes across conversations with zero global bottleneck
+- **Adds.** a single per-conversation Raft authority issuing contiguous integer `seq` and deduping `client_msg_id` before numbering
+
+What our pick keeps from R1, and what it adds. We keep horizontally partitioned writes across conversations with no global bottleneck. We add a single per-conversation authority issuing contiguous integer sequence numbers — forty-one, forty-two, forty-three — so cursor sync never skips a late write and can detect any gap instantly.
+
+#### R2 · Redis INCR sequencer
+
+<sub>Challenge 1 · runner-up R2</sub>
+
+![Runner-up R2: Redis INCR sequencer](video/svg/ru-r2.svg)
+
+Runner-up R2, drawn on the whiteboard. Start from V1. Draw in one new container: a Redis sequencer holding an integer counter per conversation. The message service calls Redis INCR before every ScyllaDB write, Giving every conversation a contiguous integer counter in RAM.
+
+#### How it works, step by step
+
+<sub>Challenge 1 · runner-up R2 · how it works</sub>
+
+![Runner-up R2, how it works: Redis INCR sequencer](video/svg/seq-ru2-how.svg)
+
+How Redis INCR works. Alice sends message m-ninety-one. The message service calls INCR on seq colon c-seven-hundred. Redis returns forty-two in under a millisecond. The message service writes conversation c-seven-hundred, sequence forty-two to ScyllaDB, And returns ACK forty-two to Alice. Fast and clean on a sunny day.
+
+#### async failover drops INCR and reuses seq
+
+<sub>Challenge 1 · runner-up R2 · where it breaks</sub>
+
+![Runner-up R2 breaks: 86% of 20 ms windows in a hot group have racing writers (chapter 2)](video/svg/seq-ru2-breaks.svg)
+
+Where Redis INCR breaks. The Redis primary increments the counter to forty-two and acknowledges before replicating asynchronously. Message service writes sequence forty-two, 'Hi', and ACKs Alice. Seconds later the Redis primary crashes; the replica is promoted with its counter still at forty-one. Bob sends 'Yo'. The promoted replica returns INCR forty-two a second time. ScyllaDB overwrites Alice's acknowledged message at sequence forty-two with Bob's message. That breaks both `[S1-no-loss-after-ack]` and `[S3-per-conv-total-order]` — and with eighty-six percent hot-group contention, every failover window loses acknowledged messages.
+
+#### What the pick keeps from it, and what it adds
+
+<sub>Challenge 1 · runner-up R2 · what the winner keeps</sub>
+
+- **Keeps.** one single-writer integer counter per conversation in RAM
+- **Adds.** Raft quorum replication so `last_seq` and the `client_msg_id` dedup map survive leader crash without losing or reusing a `seq`
+
+What our pick keeps from R2, and what it adds. We keep one single-writer integer counter per conversation in memory. We add Raft quorum replication and put the client message ID dedup map inside the same Raft state machine, so leader failover never reuses a sequence number or drops a dedup entry.
+
+#### Per-conversation Multi-Raft sequencer + dedup
+
+<sub>Mechanism · 1 of 5</sub>
+
+- **Protects.** `[S1-no-loss-after-ack]`, `[S2-no-duplicate-send]`, `[S3-per-conv-total-order]`
+- **How it works.** Route `conv_id` to its Raft leader: check `dedup_window[client_msg_id]`, commit `last_seq + 1`, write ScyllaDB quorum, then ACK.
+- **Rules out.** Concurrent overwrites, Snowflake clock-skew cursor gaps, and Redis failover sequence reuse.
+- **Costs.** ~10–15 ms local-region Raft RTT (inside 90 ms budget); ~1–2 s leader election on crash.
+
+Now the mechanism is earned. It protects `[S1-no-loss-after-ack]`, `[S2-no-duplicate-send]`, and `[S3-per-conv-total-order]`. How it works: hash conversation ID to one Multi-Raft shard leader. Before assigning any sequence number, check the replicated dedup map for client message ID. If new, commit last-seq plus one and the dedup entry together in Raft, append durably to ScyllaDB at LOCAL_QUORUM, and return ACK. It rules out concurrent overwrites, Snowflake clock-skew gaps, and Redis async-failover sequence reuse. The cost: ten to fifteen milliseconds of local-region Raft quorum latency — easily inside our ninety-millisecond write budget — and a one-to-two-second failover pause if a shard leader crashes.
+
+#### Dedup-before-numbering inside the Multi-Raft shard leader
+
+<sub>Challenge 1 of 5 · the protocol</sub>
+
+![Challenge 1 protocol: check dedup -> Raft quorum -> ScyllaDB append -> ACK](video/svg/seq-c1-fix.svg)
+
+Walk the protocol step by step. Alice sends conversation c-seven-hundred with client message ID m-ninety-one. The Raft leader checks its replicated dedup window for m-ninety-one. It is a miss, so it proposes sequence forty-two. AppendEntries replicates term seven, sequence forty-two, and m-ninety-one to the followers. Two of three nodes commit. The leader writes sequence forty-two to ScyllaDB at LOCAL_QUORUM, And returns ACK forty-two to Alice. If that ACK is lost and Alice retries m-ninety-one, the dedup map hits and returns forty-two without minting forty-three.
+
+#### Opening the Message service container for the first time
+
+<sub>C4 level 3 · inside Message service</sub>
+
+![C4 level-3 component view: inside Message service (comp-msg)](video/svg/comp-msg.svg)
+
+Because this fix lives inside the message service, let's open its C4 component view once. Chat gateway sends frames into the shard router, which hashes conversation ID to the owning Raft shard. Inside the shard sit the replicated dedup table and the Multi-Raft conversation sequencer. Committed sequence numbers flow to the store writer, which appends to ScyllaDB at LOCAL_QUORUM. And the event outbox publishes durable rows to Kafka, which we will activate in challenge two.
+
+#### Dedup table, Multi-Raft sequencer, and LOCAL_QUORUM writer
+
+<sub>Challenge 1 of 5 · the fix</sub>
+
+![Challenge 1 fix: dedup + Multi-Raft sequencer + LOCAL_QUORUM writer inside Message service](video/svg/zoom-msg-fix.svg)
+
+Highlighting the three components in play. Dedup table checks client message ID first. Conversation sequencer commits the monotonic integer across the Raft quorum. Store writer persists the row to ScyllaDB before ACK returns.
+
+#### Dedup table, Multi-Raft sequencer, and LOCAL_QUORUM writer
+
+<sub>Challenge 1 of 5 · the fix</sub>
+
+- **One level down.** Each Raft group owns ~10 k conversations in memory. Committing `(client_msg_id -> seq)` and `last_seq` in one Raft log entry makes dedup atomic across leader crashes.
+- **Covers / does not.** Covers concurrent sends, lost ACKs, and leader crashes. Does not cover a 1,000-member synchronous fan-out blocking ACK (challenge 2).
+- **Rejected:** **Cassandra LWT per message**: 4 Paxos round trips per write blow the 90 ms write budget under hot-group contention.
+
+One level down: each Raft group owns roughly ten thousand conversations in RAM, committing the dedup entry and last sequence in a single Raft log record. This covers races, lost ACKs, and leader crashes, but does not yet solve thousand-member group fan-out. Rejected: Cassandra lightweight transactions per message — four Paxos round trips per write burn our ninety-millisecond write budget under hot-group contention.
+
+#### append_message(): dedup before numbering, commit before ACK
+
+<sub>Challenge 1 of 5 · pseudocode</sub>
 
 ```text
--> SEND  {convId, clientMsgId, body}         <- ACK {clientMsgId, seq, serverTs}
-<- MSG   {convId, seq, senderId, body}       -> DELIVERED {convId, upToSeq}
--> READ  {convId, upToSeq}
--> SYNC  {cursors, lastSyncTs}               <- MSG..., SYNC_PAGE..., then LIVE
-
-GET  /v1/conversations/{id}/messages?beforeSeq=...
-POST /v1/conversations
-POST /v1/conversations/{id}/members
+def append_message(conv_id, msg_id, sender, body):
+  shard = route_to_raft_leader(conv_id)
+  if seq := shard.dedup_lookup(conv_id, msg_id):
+    return ACK(seq, deduped=True, term=shard.term)
+  seq = shard.raft_propose_next(conv_id, msg_id)
+  scylla.write_quorum(conv_id, seq, msg_id, body)
+  outbox.enqueue(conv_id, seq, sender, body)
+  return ACK(seq, deduped=False, term=shard.term)
 ```
 
-**Sending, on the wire.** The ACK comes after the commit, and it carries the number.
+Here is the exact logic as eight lines of pseudocode, key lines highlighted. Function append message takes conversation ID, client message ID, sender, and body. Line two routes to the Raft leader owning this conversation. Line three is the rule that prevents duplicates: look up client message ID before incrementing anything. If already seen, line four returns the original sequence number immediately with deduped true. Line five commits last-seq plus one and the dedup mapping together in Raft. Line six appends durably to ScyllaDB at LOCAL_QUORUM. Line seven enqueues the durable row to the outbox. Line eight returns ACK only after both Raft and ScyllaDB have committed.
+
+#### Adding client_msg_id and the Raft conv_sequencer state
+
+<sub>Challenge 1 of 5 · ERD delta</sub>
+
+![ERD delta C1: messages.client_msg_id + conv_sequencer (Raft state)](video/svg/erd-c1.svg)
+
+What challenge one adds to the physical model. On messages, we add client message ID so durable history records the idempotency key. And we add the Raft conv sequencer table in memory — conversation ID, last sequence, Raft term, and the bounded dedup window map.
+
+#### ACK adds idempotency and Raft term metadata
+
+<sub>Challenge 1 of 5 · API delta</sub>
 
 ```json
-// -> SEND
-{ "convId": 9001, "clientMsgId": "c-77a1...", "body": "See you there", "protocol": 4 }
-
-// <- ACK
-{ "clientMsgId": "c-77a1...", "seq": 1234, "serverTs": 1792130400123 }
-
-// MessageStored, on the log, key = convId. The stored row itself is the event.
-{ "convId": 9001, "seq": 1234, "senderId": 48213, "senderDevice": 2,
-  "kind": "MSG", "tier": "SMALL", "body": "See you there",
-  "serverTs": 1792130400123 }
+← ACK  { "client_msg_id": "m-91",
+         "seq": 42, "status": "sent",
+         "deduped": true,
+         "raft_term": 7 }
 ```
 
-**Delivering.** One cursor frame acknowledges many messages.
+| Field | Needed by |
+|---|---|
+| `"deduped": true,` | `[S2-no-duplicate-send]` **NEW** |
+| `"raft_term": 7 }` | `[S3-per-conv-total-order]` **NEW** |
+
+On the wire, ACK keeps its existing fields and adds two diagnostic fields. Deduped true tells the client and telemetry that a retry safely matched an existing write (`[S2-no-duplicate-send]`). And raft term seven identifies the leader epoch that issued sequence forty-two (`[S3-per-conv-total-order]`).
+
+#### Partitioned Raft sequencer: one leader per conversation shard
+
+<sub>Technology · message service</sub>
+
+- **How it is built.** The shard leader checks its replicated dedup map for `(conv_id, client_msg_id)`, assigns `seq = last_seq + 1` via Raft quorum, appends to ScyllaDB, and returns `ACK`.
+
+| Option | Why it is chosen, or why not |
+|---|---|
+| **Go stateful service hosting multi-Raft shard groups partitioned by `conv_id`** | One authority per conversation gives contiguous `seq` order and atomic `client_msg_id` dedup without a global bottleneck. |
+| Cassandra lightweight transactions (LWT) per message | 4 Paxos round trips per write burn the 90 ms write budget under hot-group contention. |
+| Redis `INCR` per conversation | asynchronous failover can drop recent increments and reuse a sequence number. |
+
+Background: building-blocks course, part 4 §4.3 and part 7 §7.3
+
+The shard leader checks its replicated dedup map for (conv_id, client_msg_id), assigns seq = last_seq + 1 via Raft quorum, appends to ScyllaDB, and returns ACK. Why: One authority per conversation gives contiguous seq order and atomic client_msg_id dedup without a global bottleneck. Rejected: Cassandra lightweight transactions (LWT) per message. 4 Paxos round trips per write burn the 90 ms write budget under hot-group contention. Redis INCR per conversation. asynchronous failover can drop recent increments and reuse a sequence number.
+
+> **Interviewer:** What if the Raft leader dies right after committing sequence 42 to the quorum, before the ACK reaches Alice's phone?
+
+#### The retry hits the new leader's replicated dedup map and returns seq 42
+
+<sub>Challenge 1 of 5 · leader crash before ACK</sub>
+
+- **1 · Quorum already has (m-91 -> 42).** Because `dedup_window` is part of the Raft state machine, the elected follower already holds `m-91 -> 42`.
+- **2 · Client retries same client_msg_id.** Alice's phone never got ACK, so after 2 s it retries `SEND` with `m-91`; the new leader sees the hit, ensures ScyllaDB has row 42, and returns `ACK(42)`.
+- **3 · Bounded dedup window.** Keep the in-memory dedup map for 24 hours (~100 B/entry); older retries are rejected or checked against recent ScyllaDB partitions.
+
+That is the exact reason the dedup map lives inside the Raft state machine. First: because the commit succeeded on a majority, the newly elected Raft leader already holds m-ninety-one mapped to forty-two. Second: Alice's phone times out, retries with the exact same client message ID m-ninety-one, hits the dedup entry on the new leader, confirms row forty-two is in ScyllaDB, and receives ACK forty-two — zero loss, zero duplicate. Third: we bound memory by keeping the in-memory dedup window for twenty-four hours, which covers any realistic mobile retry loop.
+
+> [!TIP]
+> **If asked, I'd say:** One Multi-Raft shard leader per conversation issues contiguous integer sequence numbers, eliminating client clocks and Snowflake cursor gaps. Checking a replicated client message ID dedup map before numbering ensures lost ACKs and leader crashes never create duplicates. And appending to ScyllaDB at local quorum before returning ACK guarantees `[S1-no-loss-after-ack]`.
+
+> [!IMPORTANT]
+> **Coach:** That fix creates the next question: every conversation is cleanly ordered — until a thousand-member group sends a hundred messages a second.
+
+### 4.2 · Challenge 2: Group fan-out, offline sync, and Edit/Delete
+
+> [!IMPORTANT]
+> **Coach:** Challenge two tests whether your data model treats groups as one shared log or a thousand copies.
+
+> **Interviewer:** A 1,000-member group sends 100 messages a second, half the members are offline, and Product just added Edit and Delete for Everyone. Does V1 hold?
+
+#### Synchronous 1,000-way fan-out stalls ACK, and inbox copies melt storage
+
+<sub>Challenge 2 of 5 · the trace</sub>
+
+![Challenge 2 trace: 1,000 inbox copies + sync fan-out stall ACK and break Edit/Delete](video/svg/seq-c2-fanout.svg)
+
+Trace V1 on a thousand-member group. Alice sends one message to group g-nine-hundred. If we fan out copies into a thousand member inboxes, one active group at a hundred messages a second burns a hundred thousand database writes a second. And if the message service synchronously pushes to a thousand gateways before returning ACK, Alice's ACK stalls past two seconds — blowing our five-hundred-millisecond target — and a single retroactive Edit has to chase a thousand rows.
+
+#### Message service cannot block ACK on 1,000-way gateway fan-out
+
+<sub>Challenge 2 of 5 · the break</sub>
+
+![V1 break: synchronous delivery inside Message service stalls ACK on large groups](video/svg/v1-break-c2.svg)
+
+Here is V1 with the break marked. Message service is coupled directly to gateway fan-out and push notifications. A slow gateway or a thousand-member group breaks `[L1-online-under-500ms]` and blocks live sends.
+
+#### Shared conversation log + Kafka + inbox index
+
+<sub>Mechanism · 2 of 5</sub>
+
+- **Protects.** `[S1-no-loss-after-ack]`, `[L1-online-under-500ms]`, `[L2-offline-device-converges]`
+- **How it works.** Write **once** to `messages(conv_id, seq)`, ACK Alice, publish to Kafka by `conv_id`. Workers fan out async; Edit/Delete appends one mutation event + updates one row.
+- **Rules out.** 1,000× inbox write amplification, slow recipients blocking ACK, and 1,000-row Edit/Delete.
+- **Costs.** ~60 ms Kafka + Redis hop (already budgeted) and a small per-user `inbox_index`.
+
+The mechanism for challenge two. It protects `[S1-no-loss-after-ack]`, `[L1-online-under-500ms]`, and `[L2-offline-device-converges]`. Write the message once to the shared conversation log, return ACK immediately, and publish the event to Kafka partitioned by conversation ID. Stateless delivery workers fan out asynchronously. Retroactive edit and delete simply append a sequenced mutation event and update that one row. It eliminates thousandfold write amplification and decouples sender ACK from slow gateways. The cost is sixty milliseconds for Kafka plus Redis lookup — already inside our three-hundred-millisecond budget — plus a tiny per-user inbox index.
+
+#### V2 adds Kafka (conv_id) and stateless Delivery workers
+
+<sub>Challenge 2 of 5 · V2</sub>
+
+![V2: adds Kafka event log and stateless Delivery workers to decouple ACK from fan-out](video/svg/v2.svg)
+
+Version two on the same master layout — no existing box moves. New: the Kafka event log, partitioned by conversation ID so per-conversation order holds for every downstream consumer. New: stateless delivery workers reading Kafka, looking up online sessions in Redis, pushing coalesced gRPC batches to gateways, and waking offline devices via Push.
+
+#### Opening the Delivery workers container for the first time
+
+<sub>C4 level 3 · inside Delivery workers</sub>
+
+![C4 level-3 component view: inside Delivery workers (comp-dlv)](video/svg/comp-dlv.svg)
+
+Let's open the delivery workers container once. Log consumer pulls ordered batches from Kafka conversation partitions. Member cache resolves the group roster up to a thousand members; session locator pipelines Redis HGETALL calls to find which devices are online. Gateway pusher coalesces messages per gateway host into one gRPC call. Push dispatcher wakes offline devices through the external push platform.
+
+#### Coalesced gateway pushes for online devices; Push wake-up for offline
+
+<sub>Challenge 2 of 5 · the fix</sub>
+
+![Challenge 2 fix: coalesced gateway push + async offline Push inside Delivery workers](video/svg/zoom-dlv-fix.svg)
+
+Highlighting the fan-out path inside delivery workers. Gateway pusher coalesces recipients by gateway host — one gRPC frame for two hundred sockets on the same host. Push dispatcher routes offline devices to APNs and FCM without touching the send path.
+
+#### Coalesced gateway pushes for online devices; Push wake-up for offline
+
+<sub>Challenge 2 of 5 · the fix</sub>
+
+- **One level down.** If 200 members of a 1,000-person group share gateway #17, the pusher sends **1 coalesced gRPC frame** with the payload + 200 socket IDs instead of 200 RPCs.
+- **Covers / does not.** Covers 1,000-member fan-out, offline push, and single-row Edit/Delete. Does not stop 1,000 members from firing 1 M read receipts (challenge 3).
+- **Rejected:** **Per-member inbox copies**: 1,000-member groups multiply writes by 1,000× and turn every Edit/Delete into 1,000 updates.
+
+One level down, coalescing cuts internal gRPC traffic by up to two orders of magnitude in big groups. This solves message fan-out and retroactive edit/delete, but leaves the million-receipt trap open for challenge three. Rejected: per-member inbox copies — a thousandfold write amplification that breaks both storage cost and retroactive edits.
+
+#### Adding inbox_index for fast SYNC, plus edited_at and deleted_at
+
+<sub>Challenge 2 of 5 · ERD delta</sub>
+
+![ERD delta C2: inbox_index + messages.edited_at, messages.deleted_at](video/svg/erd-c2.svg)
+
+What challenge two adds to ScyllaDB. Inbox index maps user ID to recently updated conversations ordered by updated-at descending, so SYNC only fetches chats that actually changed. On messages, edited-at and deleted-at support retroactive edit and delete on the single canonical row.
+
+#### Versioned MSG frame supports send, edit, and delete for slow-updating clients
+
+<sub>Challenge 2 of 5 · API delta</sub>
 
 ```json
-// <- MSG
-{ "convId": 9001, "seq": 1234, "senderId": 48213, "kind": "MSG",
-  "body": "See you there", "serverTs": 1792130400123 }
-
-// -> DELIVERED: the app stored it. Not that anyone has seen it.
-{ "convId": 9001, "upToSeq": 1234 }
-
-// -> READ
-{ "convId": 9001, "upToSeq": 1234 }
-
-// <- RECEIPT, small groups only
-{ "convId": 9001, "userId": 7731, "state": "READ", "upToSeq": 1234 }
+← MSG  { "conv_id": "c-700", "seq": 42,
+         "body": "Dinner at 8?",
+         "v": 2, "op": "edit",
+         "target_seq": 41 }
 ```
 
-**Sync.** The device says where it is, and the server sends the difference.
+| Field | Needed by |
+|---|---|
+| `"v": 2, "op": "edit",` | **FR1** `[L2-offline-device-converges]` **NEW** |
+| `"target_seq": 41 }` | **FR1** `[L2-offline-device-converges]` **NEW** |
 
-```json
-// -> SYNC
-{ "cursors": { "9001": 1231, "4410": 88 }, "lastSyncTs": 1792127000000, "limitPerConv": 20 }
+On the wire, edit and delete are sequenced mutation events on the same MSG frame. Protocol version v two and op — send, edit, or delete — let billion-user mobile fleets upgrade safely: old clients ignore unknown ops harmlessly instead of crashing. Target sequence points to the original message forty-one being edited or tombstoned.
 
-// <- MSG frames per conversation, in seq order, then:
-{ "type": "SYNC_PAGE", "conv": 9001, "from": 1232, "to": 1234, "hasMore": false }
+#### Kafka: decouple durable send from 1,000-way delivery, inbox and search
 
-// <- LIVE: pushes carry on from here
-{ "type": "LIVE", "serverTs": 1792130400500 }
+<sub>Technology · event log</sub>
+
+- **How it is built.** The message service outbox appends each sequenced message and edit/delete event to the `conv_id` partition; delivery, inbox and search consume in parallel.
+
+| Option | Why it is chosen, or why not |
+|---|---|
+| **Apache Kafka, `acks=all`, `min.insync.replicas=2`, keyed by `conv_id`** | Keep the sender's `ACK` fast while fanning out to online sockets, offline push, inbox index and search independently. |
+| Synchronous fan-out inside the message service | a 1,000-member group or slow gateway stalls the sender's `ACK` past 500 ms. |
+| Traditional message queue without replay | cannot independently replay events for search re-indexing or inbox repair. |
+
+Background: building-blocks course, part 6 §6.1 and §6.4
+
+The message service outbox appends each sequenced message and edit/delete event to the conv_id partition; delivery, inbox and search consume in parallel. Why: Keep the sender's ACK fast while fanning out to online sockets, offline push, inbox index and search independently. Rejected: Synchronous fan-out inside the message service. a 1,000-member group or slow gateway stalls the sender's ACK past 500 ms. Traditional message queue without replay. cannot independently replay events for search re-indexing or inbox repair.
+
+#### Delivery workers: route online to gateways, offline to push
+
+<sub>Technology · delivery workers</sub>
+
+- **How it is built.** For each event, look up group members (cached), batch-query Redis for online `(user, device) -> gw_id`, push `MSG` over gRPC, and enqueue offline devices to Push.
+
+| Option | Why it is chosen, or why not |
+|---|---|
+| **Stateless Go consumer group reading Kafka `messages` partitions** | Separates group member lookup and socket routing from durable persistence so a slow device never blocks sends. |
+| Per-member inbox copy fan-out | 1,000-member groups multiply storage writes by 1,000× and break retroactive edits. |
+| Direct Kafka consumer per user | 1 B topics or consumer groups exceed any broker's metadata ceiling. |
+
+Background: building-blocks course, part 6 §6.2 and part 9 §9.4
+
+For each event, look up group members (cached), batch-query Redis for online (user, device) -> gw_id, push MSG over gRPC, and enqueue offline devices to Push. Why: Separates group member lookup and socket routing from durable persistence so a slow device never blocks sends. Rejected: Per-member inbox copy fan-out. 1,000-member groups multiply storage writes by 1,000 times and break retroactive edits. Direct Kafka consumer per user. 1 B topics or consumer groups exceed any broker's metadata ceiling.
+
+> **Interviewer:** A user turns their phone on after a month offline with 400 active conversations. Walk me through their SYNC.
+
+#### Inbox index + newest-first paged catch-up keeps the UI instant
+
+<sub>Challenge 2 of 5 · coming back after a month offline</sub>
+
+- **1 · Ask inbox_index what changed.** Query `inbox_index` where `updated_at > last_sync_at`: returns only the conversations with new activity, ordered newest first.
+- **2 · Stream latest 20 per active chat.** Stream the newest 20 messages of the top conversations first so the inbox list renders in under 500 ms.
+- **3 · Lazy-load older pages via REST.** When the user opens an older chat and scrolls up, REST `GET ?before_seq=…` backfills on demand; per-device burst caps protect ScyllaDB.
+
+Three steps keep a month-offline reconnect fast without melting ScyllaDB. First, query inbox index for conversations updated since the device's last sync timestamp, newest first. Second, stream only the latest twenty messages per top active conversation so the user's inbox renders immediately. Third, lazy-load deeper history over REST GET when the user actually scrolls up, with a per-device burst cap.
+
+> [!TIP]
+> **If asked, I'd say:** One write to the shared conversation log plus Kafka keyed by conversation ID decouples sender ACK from thousand-way fan-out. Retroactive edit and delete become one sequenced mutation event and one row update, versioned cleanly for slow-updating clients. And month-offline sync queries the inbox index newest first and lazy-loads older pages over REST.
+
+> [!IMPORTANT]
+> **Coach:** That fix creates the next question: messages are one write per group — so why did the gateways just hit a hundred million frames a second?
+
+### 4.3 · Challenge 3: The million-receipt trap
+
+> [!IMPORTANT]
+> **Coach:** Challenge three catches the scale trap most candidates forget to calculate: O(N squared) read receipts.
+
+> **Interviewer:** In that 1,000-member group, everyone opens the chat within ten seconds. Why did your gateways just hit 100 million frames a second?
+
+#### 1,000 readers x 999 recipients = ~1 M receipt frames per message
+
+<sub>Challenge 3 of 5 · the trace</sub>
+
+![Challenge 3 trace: 1,000 x 999 read receipts starve live chat on gateways](video/svg/seq-c3-receipts.svg)
+
+Trace what V2 does when everyone opens a busy group. One thousand members open group g-nine-hundred within ten seconds. Every device sends a READ frame for sequence forty-two. Delivery workers fan out each read receipt to the other nine hundred and ninety-nine members. That is nine hundred and ninety-nine thousand receipt frames for a single message. At a hundred messages a second, one group generates a hundred million frames a second — starving real chat messages on the exact same gateway queues.
+
+#### Mixing O(N²) receipts into the live delivery lane starves messages
+
+<sub>Challenge 3 of 5 · the break</sub>
+
+![V2 break: per-reader group receipts saturate Delivery workers and Chat gateways](video/svg/v2-break-c3.svg)
+
+Here is V2 with the break marked. Delivery workers and gateways saturate on receipt fan-out, Pushing live message delivery well past `[L1-online-under-500ms]`.
+
+#### Cumulative cursors + isolated lane + aggregation > 50
+
+<sub>Mechanism · 3 of 5</sub>
+
+- **Protects.** `[L1-online-under-500ms]`, FR4
+- **How it works.** Receipts carry one cumulative `up_to_seq` on a dedicated service. Forward for groups ≤ 50; above 50, increment `group_read_counts` and serve 'Read by 412' on demand.
+- **Rules out.** 100 M/s group receipt broadcasts starving live chat on the gateway queues.
+- **Costs.** Large groups show aggregated counts on tap instead of live per-reader ticks on every bubble.
+
+The mechanism for challenge three. It protects `[L1-online-under-500ms]` while satisfying FR4. First, receipts are cumulative up-to-sequence cursors on a dedicated low-priority service. Second, for 1:1 and small groups up to fifty members, we forward cursor updates normally. Above fifty members, we stop broadcasting: we increment a group read counter and return 'Read by 412' on demand when a user taps Message Info. That collapses a hundred million receipt frames a second to zero live fan-out. The honest product trade-off: large groups show an aggregated count on tap rather than live per-reader ticks on every bubble.
+
+#### V3 adds the isolated Receipt & sync service
+
+<sub>Challenge 3 of 5 · V3</sub>
+
+![V3: isolates Receipt & sync service from live send and delivery paths](video/svg/v3.svg)
+
+Version three on the same master layout. New: the receipt and sync service, taking RECEIPT and SYNC frames directly from the gateway on a separate low-priority lane, writing cursors and group read counts to ScyllaDB without touching the message write or delivery path.
+
+#### Adding group_read_counts for aggregated large-group receipts
+
+<sub>Challenge 3 of 5 · ERD delta</sub>
+
+![ERD delta C3: group_read_counts for groups > 50 members](video/svg/erd-c3.svg)
+
+One table added to ScyllaDB for challenge three. Group read counts keys by conversation ID and sequence number, storing a counter column updated asynchronously and queried on demand.
+
+#### On-demand REST endpoint for large-group receipt summaries
+
+<sub>Challenge 3 of 5 · API delta</sub>
+
+```http
+→ RECEIPT { "conv_id": "c-700",
+  "type": "read", "up_to_seq": 44 }
+GET /v1/conversations/{id}
+    /messages/{seq}/receipts
+200 OK { "delivered_count": 982,
+         "read_count": 412 }
 ```
 
-**The API we call: the push platform, owned by another team (SD-12).**
-
-```json
-// POST /push/v1/notify  (internal RPC, X-Deadline-Ms: 100)
-{ "userId": 7731, "collapseKey": "conv:9001", "title": "Alice",
-  "preview": "See you there", "ttlSeconds": 86400, "priority": "HIGH" }
-
-// 202 Accepted: { "notificationId": "n-5512", "devices": 2 }
-// 429 Too Many Requests, Retry-After: 2
-```
-
-::: why
-**Why is each piece there?**
-
-- **`clientMsgId` in `SEND` and `ACK`.** The retry key. It's echoed back so the phone can match an ACK to
-  a pending message even if several are in flight.
-- **`protocol` in the frame.** A billion phones update slowly. Every client states its version so the
-  server can keep old shapes alive (Stage 7).
-- **`serverTs`, and why it isn't the order.** It's for display only ("10:04"). Sorting uses `seq`.
-- **`upToSeq`, not a message ID.** One frame covers everything below it. A device that catches up on 500
-  messages sends one `DELIVERED`, not 500.
-- **`limitPerConv` in `SYNC`.** A phone back after a month shouldn't get a year of a busy group in one go.
-- **`SYNC_PAGE.hasMore`.** It separates "nothing more" from "more than I'd send you now".
-- **`LIVE`.** It tells the device the catch-up is over, so the UI can stop showing "updating".
-- **The body inside `MessageStored`.** 200 bytes is cheaper than a read per delivery. At 3 M pushes a
-  second, reading each body from the store would add millions of reads a second to spare the log 200
-  bytes.
-- **`collapseKey` and `ttlSeconds` on the push call.** A burst in one chat should show one notification,
-  and a wake-up older than a day is useless.
-:::
-
-::: why
-**Why a cursor, and not "give me everything since ten o'clock"?** Timestamps tie: two messages in one
-millisecond, and "since" either misses one or repeats one. Replicas' clocks skew, so "since" can skip
-a message written on a slower clock. A cursor says exactly where the device stopped, with no gaps, so
-it can't skip anything, and it reveals a missing message. `lastSyncTs` does appear in `SYNC`, but only
-to narrow *which conversations to look at* (and with an overlap margin), never as the position inside
-one.
-:::
-
-::: why
-**Why frames over a socket, and REST as well?** Frames carry the hot flows, where a persistent
-connection pays off. History and group setup are request-response, rare, and benefit from everything
-HTTP already has: caching, auth middleware, load balancers. Forcing them through the socket would
-make the gateway smarter, and we want it dumb.
-:::
-
-## The data model
-
-Start conceptual, in Chen notation: rectangles are entities, diamonds relationships, ovals attributes,
-numbers cardinality.
-
-![Conceptual model. A device tracking a position in a conversation is the key modelling choice: delivered and read sequence belong to that relationship, and to neither side alone. Message and Device are weak entities: a message has no identity without its conversation, and its partial key is seq.](video/svg/erd-chen.svg){width=100%}
-
-![The same model as physical tables. Red is the one that matters.](video/svg/erd.svg){width=100%}
-
-```sql
--- The truth. Wide-column. Rows are never rewritten except by an edit or a delete.
-CREATE TABLE messages (
-  conv_id       bigint,
-  bucket        int,                  -- seq >> 20: about a million messages per partition
-  seq           bigint,               -- clustering key: the order inside
-  sender_id     bigint,
-  client_msg_id uuid,
-  kind          text,                 -- MSG, EDIT, DELETE; unknown kinds are skipped by old apps
-  target_seq    bigint,               -- for EDIT and DELETE: which message
-  body          text,
-  server_ts     timestamp,
-  PRIMARY KEY ((conv_id, bucket), seq)
-);
-
--- The dedup table. Same Raft group as the message, written in the same entry. TTL 14 days.
-CREATE TABLE client_msgs (
-  conv_id bigint, client_msg_id uuid, seq bigint,
-  PRIMARY KEY (conv_id, client_msg_id)
-);
-
--- One row per conversation. last_seq is owned by the partition leader.
-CREATE TABLE conversations (
-  conv_id bigint PRIMARY KEY, kind text, tier text,     -- DIRECT|GROUP, SMALL|LARGE
-  member_count int, last_seq bigint, home_region text
-);
-
--- Membership, stored in both directions: a table can be partitioned only one way.
-CREATE TABLE members_by_conv (conv_id bigint, user_id bigint, role smallint,
-  join_seq bigint, left_seq bigint, PRIMARY KEY (conv_id, user_id));
-CREATE TABLE convs_by_user   (user_id bigint, conv_id bigint, muted boolean,
-  PRIMARY KEY (user_id, conv_id));
-
--- Positions. Only ever move forward: max(old, new). Written behind the hot tier.
-CREATE TABLE device_cursors (user_id bigint, device_id bigint, conv_id bigint,
-  delivered_seq bigint, read_seq bigint, PRIMARY KEY (user_id, device_id, conv_id));
-```
-
-::: why
-**Why is each table shaped like this?**
-
-- **`(conv_id, bucket)` as partition key.** Without a bucket, a busy ten-year group becomes one unbounded
-  partition. The bucket is computed from `seq`, so finding it needs no lookup: `seq >> 20` means about
-  a million messages, about 200 MB. Stage 6.8 explains how buckets fit with Raft, because there's a
-  trap there.
-- **`client_msgs` next to the message.** They're written in **one Raft entry**, so a message can never
-  exist without its dedup row, or the reverse. That's what makes failover safe.
-- **`last_seq` in `conversations`.** It's the only row with contention, and it only has one writer: the
-  partition leader. Single-writer means no locks.
-- **`join_seq` on membership.** A new member shouldn't see earlier history. Sync's starting point for
-  them is `join_seq`, not zero.
-- **Membership both ways.** Delivery asks "who's in this conversation?" and rebuilding an inbox asks
-  "which conversations is this person in?". One partition key can't serve both.
-- **`device_cursors` per device, not per user.** Five devices, five positions. A user's *read* state is
-  the maximum across their devices.
-:::
-
-![Wide-column: three Raft groups, and in red, one partition. "Conversation 9001, everything after 1234" is one partition and one sequential read, already in order. That's sync, and that's history.](video/svg/wide-column.svg){width=90%}
-
-**The hot tier lives in memory**, around the one table that matters:
-
-| Key | Type | Holds | Lost? |
-|------------------|----------|------------------------|---------------|
-| `session:{user}` | hash, TTL ~5 min | device -> gateway | Refills on heartbeats, in minutes |
-| `gw:{gatewayId}` | string | address, `ACTIVE` or `DRAINING` | Gateways re-register |
-| `members:{conv}` | set | user IDs (up to 1,000) | Read-through from `members_by_conv` |
-| `inbox:{user}` | sorted set | conversation, scored by last change | Rebuilds from membership + `last_seq` |
-| `cursor:{user}:{device}` | hash | conversation -> delivered, read | Device re-syncs, and dedups locally |
-
-![How the hot keys point at each other. A push follows the top arrows, a sync the bottom ones.](video/svg/keys.svg){width=100%}
-
-![Where each key comes from: four writers, each driven by an event or a frame.](video/svg/writers.svg){width=96%}
-
-::: load
-**Inbox index: about a terabyte, about 5 M upserts a second.** Assume 100–300 M active users with 50
-recent conversations at about 100 bytes per sorted-set entry: 0.5–1.5 TB. A user away for months has
-no inbox in memory; their first sync rebuilds it from `convs_by_user` and each conversation's
-`last_seq`. Each message touches about five inboxes, so 5 M upserts a second before coalescing.
-Coalescing helps a frenzied group enormously and a quiet one-to-one chat not at all, so the steady load
-is really about that 5 M. It's write-heavy, batched by pipeline, and all of it rebuildable.
-:::
-
-**Six stores, one job each. Read the last column.**
-
-| Store | Holds | Technology | Lose it? |
-|---------|---------------------|--------------|--------------------|
-| **Messages** | Every message, source of truth | Wide-column, Raft | Never: replicated |
-| **Membership** | Who is in each conversation | Wide-column, both directions | Never: replicated |
-| Device cursors | Delivered and read, per device | KV, write-behind to a table | A re-sync; device dedups |
-| Inbox index | Which conversations changed | In-memory sorted set | Rebuild |
-| Session registry | Device to gateway | In-memory, TTL | Refills on heartbeats |
-| Search | Inverted index | Async from the log | Replay the log |
+| Field | Needed by |
+|---|---|
+| `GET /v1/conversations/{id}` | **FR4** **NEW** |
+| `200 OK { "delivered_count": 982,` | **FR4** **NEW** |
 
-> "Two stores are the truth, and the rest can be thrown away. That's deliberate: most of what makes
-> this fast is allowed to be lost, because it can be rebuilt from those two."
+On the wire, the cumulative RECEIPT frame stays unchanged, and we add one on-demand REST endpoint for large groups. GET receipts for a conversation and sequence number, Returns delivered count and read count — zero broadcast fan-out.
 
-\newpage
-# Stage 4: High-level design · 0:17–0:27
+#### Receipt & sync service: isolate receipts and cap reconnect bursts
 
-Draw the context first (30 seconds), then the containers, then **walk one message end to end, twice**:
-once to a recipient who is offline, once to a recipient online on two devices.
+<sub>Technology · receipt & sync service</sub>
 
-::: why
-**What are C4 levels?** C4 is a convention for architecture diagrams at four zoom levels.
-**Level 1, Context:** our system as one box, plus the people and outside systems it talks to.
-**Level 2, Containers:** the deployable pieces inside (services, databases, queues).
-**Level 3, Components:** the parts inside one container. **Level 4** is code, rarely drawn. In an
-interview you draw L1 in seconds, spend your time on L2, and zoom to L3 only in a deep dive.
-:::
+- **How it is built.** Advances monotonic `(user, device, conv)` cursors, aggregates reads for groups > 50 members on demand, and serves admission-controlled cursor `SYNC`.
 
-![C4 Level 1: system context. In grey, what we don't own: the push platform, and behind it Apple's and Google's push services, the only way to wake a sleeping phone. Those are other people's risks, managed with a deadline.](video/svg/c4-context.svg){width=96%}
+| Option | Why it is chosen, or why not |
+|---|---|
+| **Go service backed by ScyllaDB cursors, `inbox_index`, and `group_read_counts`** | Receipts can be 100× message volume and reconnects can hit 100 k/s; isolating both protects the live send path. |
+| Broadcasting per-reader receipts in 1,000-member groups | 1,000 × 999 = ~1 M frames per message starves live chat on the gateways. |
+| Handling `SYNC` inside the message write service | a 500 k reconnect storm would starve live `SEND` sequencing and `ACK` latency. |
 
-![C4 Level 2: containers on the send path. The ACK returns from the message service. Everything to the right of the store happens after it.](video/svg/c4-containers-send.svg){width=100%}
+Background: building-blocks course, part 8 §8.2 and part 9 §9.3
 
-![C4 Level 2: containers on the sync path. Receipts take the lower lane, at lower priority, so they can never delay messages.](video/svg/c4-containers-sync.svg){width=100%}
+Advances monotonic (user, device, conv) cursors, aggregates reads for groups > 50 members on demand, and serves admission-controlled cursor SYNC. Why: Receipts can be 100 times message volume and reconnects can hit 100 k/s. Rejected: Broadcasting per-reader receipts in 1,000-member groups. 1,000 times 999 = ~1 M frames per message starves live chat on the gateways. Handling SYNC inside the message write service. a 500 k reconnect storm would starve live SEND sequencing and ACK latency.
 
-**Every container, and why it's separate:**
+#### Redis Cluster: hot, soft-state `(user, device) -> gateway` routing
 
-| Container | Job | Why it is its own box |
-|---------|----------------------|-----------------------------|
-| Gateway | Holds sockets, heartbeats, frames in and out | Scales with sockets. Deploys and dies independently of logic |
-| Message service | Partition leader: dedup, number, commit, ACK | The correctness core. Small, boring, heavily tested |
-| Messages store | Log per conversation, membership | One of the two sources of truth |
-| Message log (Kafka class) | `MessageStored`, keyed by conversation | A slow gateway must never stall a send |
-| Delivery workers | Members, sessions, push, wake-up | Scales with fan-out, which is a different curve from sends |
-| Session registry | Device to gateway | Hot, small, allowed to be stale |
-| Sync service | What changed, then the difference | Takes the reconnect storm. Must be able to say "later" |
-| Inbox consumer + index | Which conversations changed | Rebuildable, so it can lag and coalesce |
-| Receipt service + cursors | Delivered and read positions | Lower priority. Larger than the message flow if left alone |
-| Search | Inverted index, asynchronous | Never on the send path |
-| Push platform (another team) | Wakes phones through APNs and FCM | Best-effort by nature, so it stays a hint |
+<sub>Technology · session registry</sub>
 
-## Two rules on the send path
+- **How it is built.** Gateways set `HSET sess:{user_id} {device_id} {gw_id}` with a 60 s TTL; delivery workers issue pipelined `HGETALL` per recipient batch.
 
-**Rule one: commit before ACK.** A majority of replicas has the message before the sender sees a tick.
-So the tick is a promise.
+| Option | Why it is chosen, or why not |
+|---|---|
+| **Redis Cluster sharded by `user_id`, 60 s TTL refreshed by 30 s gateway heartbeats** | 100 M live sessions fit in ~10 GB RAM and change constantly; sub-millisecond batch lookups fit inside the 60 ms routing budget. |
+| Durable SQL table for active sessions | 3.3 M heartbeat refreshes/s would melt a relational database for ephemeral state. |
+| Gossip broadcast across 300 gateways | O(N) state replication of 100 M sessions wastes gateway RAM and CPU. |
 
-**Rule two: the row is the event.** Change data capture means a connector reads the store's commit log
-and publishes each committed row.
+Background: building-blocks course, part 5 §5.2 and part 9 §9.2
 
-::: why
-**Why no transactional outbox here?** Normally you pair CDC with an outbox because a mutable table
-makes a poor event: the row says what the state is, not what happened, and its shape is an internal
-detail you don't want consumers depending on. So you write a dedicated event row in the same
-transaction. Here, the `messages` row is **append-only and already shaped like an event**. An outbox
-would store every message twice for no benefit. The log *is* the table. If an interviewer pushes:
-edits and deletes are also appended rows with their own `seq` (Stage 7), so this holds for them too.
-:::
-
-## The walk-through: one message, end to end
-
-The walk-through is where you prove the boxes work together. **In the room you say it in about two
-minutes while pointing at the container diagram.** The sequence diagrams are for your understanding;
-draw one only if the interviewer asks.
-
-### Phase 1 — The commit, and the promise
-
-![The commit in detail. The message and the dedup row travel in one Raft entry. A crash before commit means no ACK, so the app retries. A crash after commit means the retry finds the original.](video/svg/seq-commit.svg){width=96%}
-
-1. Alice's phone stores the message locally and sends `SEND {convId, clientMsgId, body}`.
-2. The gateway routes by `conv_id` to the **conversation's partition leader**.
-3. The leader checks for a duplicate, then takes `last_seq + 1`.
-4. It appends one Raft entry containing the message and the dedup row, and waits for a majority.
-5. Only then does `ACK {seq}` go back. One tick.
-
-### Phase 2 — Bob is offline
-
-![The whole trip with Bob offline. Bob's state played no part in Alice's ACK. Nothing is queued for Bob: the message sits at 1234, and Bob's phone will ask for it.](video/svg/seq-send.svg){width=100%}
-
-6. The commit stream publishes `MessageStored` to the log. A delivery worker consumes it.
-7. It looks up Bob's session: no device online. It asks the push platform for a wake-up.
-8. The inbox consumer, also reading the log, marks the conversation as changed for Bob.
-
-### Phase 3 — What the worker branches on
-
-![Two inputs, three branches: tier from the event, online or not from the registry. The sender's own other devices are recipients too.](video/svg/delivery-routing.svg){width=100%}
-
-9. An online device, in any tier, gets a batched push through its gateway with a 200 ms deadline.
-   Offline in a small group: one notification per message. Offline in a large group: collapsed, at
-   most one per conversation per minute.
-
-### Phase 4 — The same message, Bob online on two devices
-
-![Two pushes, each with a deadline, and each device acknowledges for itself, so each cursor moves separately. A failed push isn't retried by the worker: the log has it, and the device will get it.](video/svg/seq-online.svg){width=100%}
-
-### Phase 5 — Bob comes back
-
-![The return. Registering comes before any read, and that order matters (Stage 6.7).](video/svg/seq-sync.svg){width=96%}
-
-10. The phone connects, resuming TLS. The gateway **registers the session first**.
-11. The phone sends its cursors. The sync service asks the inbox which conversations changed, reads the
-    messages after each cursor, and streams them, then `LIVE`.
-12. The phone says `DELIVERED`. Alice sees two ticks.
-
-> "Sends and deliveries are separated by a durable log. The send only has to reach a majority, so
-> its latency and availability don't depend on who is online. Delivery can lag, retry or fail, and
-> nothing is lost, because every device can always ask for what comes after its number."
-
-## The code, for each path
-
-Keep this level of detail for when you're asked "show me how". It's also the fastest way to find out
-whether you really understand the design.
-
-**The partition leader.** Dedup first, so a retry never burns a number.
-
-```python
-def on_send(frame):
-    conv, key = frame.conv_id, frame.client_msg_id
-    require_member(conv, frame.sender)                  # same Raft group, so a local read
-
-    # a retry of something still being committed: attach to it, don't number it again
-    if (conv, key) in in_flight:
-        return in_flight[conv, key].then(lambda seq: ack(frame, seq))
-
-    # the same clientMsgId again, already committed? return the original
-    seen = client_msgs.get(conv, key)
-    if seen:
-        return ack(frame, seen.seq)
-
-    # only the leader assigns; a stale leader is fenced by its term
-    seq = last_seq[conv] + 1
-    last_seq[conv] = seq                                # reserved now, so sends can pipeline
-
-    # message and dedup row: one Raft entry, so both or neither
-    entry = raft.propose(message(frame, seq), dedup_row(frame, seq))
-    in_flight[conv, key] = entry
-
-    # a majority has it: only now is the tick true
-    return entry.then(lambda _: (in_flight.pop((conv, key)), ack(frame, seq)))
-```
-
-Each conversation is handled by one thread on its leader, so the check and the reservation can't
-interleave. If the proposal fails, the leader has lost its term: it steps down and forgets its
-in-memory `last_seq`, and the next leader reads it from committed state.
-
-**The delivery worker.** Delivery is best-effort on purpose.
-
-```python
-def on_message_stored(event):
-    members = cached_members(event.conv_id)
-    sessions = registry.multi_get(members)
-    # every device online gets a push, including the sender's others
-    for gateway, devices in by_gateway(sessions, skip=event.sender_device):
-        gateway.push_async(devices, event, deadline_ms=200)
-    # offline users get a wake-up; large groups collapse them
-    for user in offline(members, sessions):
-        push_platform.notify(user, event, collapse=(event.tier == LARGE))
-    # a failed push is fine: the log has it, the device will ask
-    kafka.commit(event.offset)
-```
-
-**The sync service.** What changed, then the difference.
-
-```python
-def on_sync(device, frame):
-    # the gateway registered this session before we got here
-    if not admission.try_acquire(device):
-        return device.send(RETRY_LATER, after=jittered_delay())     # the socket stays open
-    changed = inbox.changed_since(device.user, frame.last_sync_ts - OVERLAP)
-    for conv in newest_first(changed):
-        after = frame.cursors.get(conv, member_join_seq(conv, device.user))
-        page = messages.read(conv, after=after, limit=frame.limit_per_conv)
-        device.send(page, has_more=page.has_more)
-    device.send(LIVE)
-```
-
-**On the device.** Upsert by `seq`, check the gap, never get stuck.
-
-```python
-def on_msg(msg):
-    cursor = local_cursor[msg.conv_id]
-    if msg.seq <= cursor:
-        return                                  # seen it before: a no-op
-    local_db.upsert((msg.conv_id, msg.seq), msg)
-    if msg.seq > cursor + 1:
-        held[msg.conv_id].add(msg.seq)          # hold it back; fetch what is missing
-        request_sync(msg.conv_id, cursor)       # coalesced: at most one in flight
-        return
-    # unknown kinds still advance the cursor: never get stuck
-    # the next message may release others that were held back
-    for m in contiguous_from(msg.conv_id, msg.seq):
-        if m.kind in KNOWN_KINDS:
-            apply_and_render(m)
-        local_cursor[msg.conv_id] = m.seq
-    send(DELIVERED, msg.conv_id, local_cursor[msg.conv_id])     # debounced in practice
-```
-
-> "At-least-once delivery, plus an idempotent device, is shown once. That's the only honest meaning
-> of exactly-once here, and I'd rather say it that way."
-
-## The latency budget
-
-| Step | Budget |
-|---------------------------|---------|
-| Route and commit on a quorum | ~25 ms |
-| Capture and log, to the worker | ~100 ms |
-| Registry and hand-off | ~10 ms |
-| Gateway to a phone, mobile network | ~100 ms |
-| **Total, typically** | **~250 ms; under 500 ms at p99** |
-
-::: why
-**If the log lags, delivery slows, but sends and ACKs don't.** That's the value of the split, and also
-its danger: the send-success SLO stays green while people wait. So consumer lag gets its own alert.
-Say this before the interviewer asks.
-:::
-
-\newpage
-
-# Stage 5: Why these technology choices · asked at any time
-
-Requirement-drip and data-heavy rounds say it outright: *if you name a tool, be ready to defend it in
-depth.* For each tool: why it fits here, the internals you must be able to explain, and the
-alternative you rejected. Part III goes one level deeper on each.
-
-## WebSockets for the connection
-
-**Why here.** Both directions on one socket, at about 20 KB idle. Sending and receiving are equally
-frequent, and a push must arrive unprompted.
-
-**Internals to explain.** An HTTP/1.1 `Upgrade` turning into a framed two-way stream; ping and pong
-frames; why a half-open TCP connection isn't noticed until you send on it; connection memory.
-
-| Alternative | Verdict | Why |
-|---------|-----|-------------------------------------|
-| Long polling | Rejected | A hundred million clients re-polling costs more than holding sockets, and adds latency on every message |
-| Server-sent events | Rejected | Server to client only, so sends need a second connection |
-| MQTT | Viable | A real option, designed for phones. But brokers at this scale mean custom work anyway, and we'd still own the semantics above it |
-
-## A Raft leader per partition for the numbers
-
-**Why here.** The number and the message must be **one atomic log entry**. Then failover can't issue a
-number twice, can't lose a number, and can't reorder.
-
-**Internals to explain.** Leader election, quorum commit, term fencing, why the new leader's log contains
-everything committed, and the no-op entry at the start of a term. Appendix B.
-
-| Alternative | Verdict | Why |
-|---------|-----|-------------------------------------|
-| Redis `INCR` | Rejected | Replicates asynchronously. After a failover two messages can get one number |
-| Quorum store with compare-and-set | Rejected | Paxos-class round trips on every send, with contention on the counter |
-| Timestamp or Snowflake ID | Rejected for this | Sorts well and needs no coordination, but it has gaps, so a device can't tell a message is missing. It also can't give an order all participants agree was the arrival order at one authority |
-| One global sequencer | Rejected | A bottleneck, for an order nobody can see across conversations |
-
-::: why
-**Why is the Snowflake rejection specific to this design?** Plenty of real chat systems use time-sortable
-IDs and are fine. They rely on other means to find missing messages, such as asking the server for
-ranges. The *gap-free* number is a choice that buys gap detection on the device. If the interviewer says
-*"Discord-style IDs work in production"*, the right answer is *"yes, and they'd cost me that detection;
-under 'never lose', I'd rather pay for a sequencer."* Hold the position with a reason and don't claim
-the alternative is wrong.
-:::
-
-## A wide-column store for messages
-
-**Why here.** Append-heavy, read by conversation in order, enormous volume. A partition is already
-sorted by `seq`, so sync and history are sequential reads.
-
-**Internals to explain.** Partition and clustering keys, LSM write path, compaction, bloom filters, and
-why this workload suits it: writes are appends in key order, reads are short range scans. Appendix C.
-
-| Alternative | Verdict | Why |
-|---------|-----|-------------------------------------|
-| Consensus-per-range store with a wide-column shape (the Raft-replicated family) | **Chosen** | One leader per range, sequence scans, and the number lives with the row |
-| Cassandra or similar leaderless store | Viable | Wide-column and proven for chat, but with no leader, numbers need a separate sequencer, and you're back to a two-system commit |
-| Sharded MySQL or PostgreSQL | Viable with pain | Mature and transactional. Resharding and 20 PB a year are the cost |
-| Per-member inbox tables | Rejected | A thousand writes per message |
-
-::: warn
-**Don't say "Bigtable" and "Raft" as if they were the same thing.** Bigtable-class stores give you the
-data shape and one server per tablet, but they get durability from a replicated file system rather than
-a Raft group per range. Spanner, CockroachDB, TiKV and YugabyteDB run consensus per range. What this
-design needs is the *property*: one authority per range, and a number committed together with its
-message. Saying that shows you know the mechanism, and at Staff level the mechanism is what's scored.
-:::
-
-## A Kafka-class log for fan-out
-
-**Why here.** Ordered per conversation, replayable, with delivery, inbox and search as independent
-consumers. A new consumer costs the write path nothing.
-
-**Internals to explain.** Partitions and keys, consumer groups, offsets, rebalances, `acks=all`, at-least-once.
-Appendix D.
-
-| Alternative | Verdict | Why |
-|---------|-----|-------------------------------------|
-| Leader calls delivery directly | Rejected | A slow gateway would stall sends |
-| A plain work queue | Rejected | No replay and no per-key order |
-| Dual write (row, then publish) | Rejected | A crash in between leaves it stored, but undelivered until someone happens to sync |
-
-## An in-memory store for the hot tier
-
-**Why here.** The registry, inbox and cursors are small per key, very hot, and **rebuildable**, so
-losing a second of them is survivable. Appendix E.
-
-**Rejected: the same wide-column store.** It would work, and would put millions of small mutable
-writes a second on the store that holds the truth, for data we can afford to lose.
-
-> "Each store matches one need. The Raft-replicated store is strict, which suits the numbers. The log
-> is durable and replayable, which suits fan-out. The in-memory tier can lose a second, which suits
-> routing. One store for everything would be too weak for the numbers, or too expensive for the
-> routing."
-
-\newpage
-
-# Stage 6: Deep dives · 0:27–0:45
-
-At Staff level **you choose**. Name them: *"I'd go into ordering and failover first, then the sync
-protocol, because those carry the guarantees."* Expect the interviewer to pull in the lost ACK, groups
-and the dead gateway, because those are the classic probes. **For each: state the risk, the mechanism
-and the failure case**, in that order. Everything below is deeper than you'll say out loud. The boxes
-marked "Say" are the spoken version.
-
-## 6.1 Two people send at the same instant: who decides the order?
-
-**The risk.** Different devices show different orders, a reply appears above the question it answers,
-and the conversation stops making sense. Worse, everybody's history disagrees forever.
-
-**The mechanism.** Not the clocks. One authority per conversation assigns numbers in arrival order.
-
-![Clocks skew and users change them. Member Y's phone says an earlier time, but member X reached the leader first. X gets 501, Y gets 502, and every device renders 501 then 502.](video/svg/seq-order.svg){width=92%}
-
-That order is the truth for every participant on every device. Your own message shows as pending until
-the ACK brings its number, then it slots into place.
-
-::: why
-**Why not a Lamport or vector clock?** They give you a causal order, and they let you detect that two
-messages were concurrent, but then you still need a rule to break the tie so everyone renders the
-same list. A single authority gives a total order at once, and because each conversation is small
-compared with the system, you lose nothing by having one. **Does arrival order respect causality?**
-Mostly, and that's a good probe. Alice's reply can only be sent after she received the message it
-answers, so it always arrives at the leader later and gets a higher number. Causality within one
-conversation is preserved by construction.
-:::
-
-**Why per conversation and not one sequencer for everything.**
-
-![C4 Level 3: inside the message service. The conversation router finds the partition leader; the dedup check comes next; if it's new, the sequencer, in red, and the writer, which puts the message and dedup row into one Raft entry.](video/svg/c4-component-message.svg){width=100%}
-
-::: {.load title="Sizing the leaders: two constraints, not one"}
-**Throughput.** 1 M messages/s at about 10,000 per leader is 100 leaders at minimum. Group commit is what
-makes 10,000 realistic: the leader batches many entries into one disk flush and one replication round.
-**The busiest group** is hundreds of messages a second, which one leader handles.
-
-**Storage.** With 90 days hot, 1.8 PB of raw data over 1,000 groups is about 1.8 TB per group, an
-ordinary size. With 100 groups, 18 TB per group makes every replacement of a failed replica a very long
-copy. So storage is what pushes the count to **about 1,000**, at about 1,000 messages a second each.
-
-**In practice** you'd run more groups than hosts, several per machine, so you can move them around.
-:::
-
-### Your leader dies, mid-write
-
-This is the question that separates "a leader" from Staff.
-
-![Failover. The old leader (term 5) appends 900 to follower 1 and dies before a majority confirms. No ACK reaches the phone. Follower 1 wins the election, since its log is the most complete. The phone retries with the same ID, and the dedup row is in that same entry, so the new leader returns 900.](video/svg/seq-failover.svg){width=96%}
-
-**The two branches, both safe:**
-
-| What survived | What the new leader does | What the phone sees |
-|---------------|------------------------------|---------------------|
-| Entry 900 reached a follower that wins | Commits its log tail (with a no-op in its own term), so `last_seq = 900` | The retry finds the dedup row, and gets 900. One copy |
-| Entry 900 reached nobody who wins | Its `last_seq = 899` | The retry is new, and takes 900. One copy |
-
-If the old leader comes back, it's on term 5. Everyone else is on term 6, so its messages are refused,
-and it learns it's no longer leader. That's **fencing**, and it means a paused leader can't assign a
-stale number after waking up.
-
-::: why
-**Why is the number gap-free across a failover?** Numbers are assigned in log order, and Raft's log
-matching property says a follower with entry *k* has every entry before it in the same order. So
-"901 survived but 900 didn't" can't happen within one conversation. Any entry that's lost is lost
-along with everything after it, and those numbers get reassigned to messages that were never
-acknowledged. **Nobody ever saw those numbers**, because a number leaves the leader only in an ACK
-after commit, or in an event from committed state.
-
-**How does the new leader know `last_seq`?** It's in committed state: the `conversations` row, updated
-by the same entry. The leader holds a cache in memory, loaded on first use after taking over.
-
-**How long does a failover take?** Raft's election timeout, usually configured around a second in
-production to avoid false elections, plus the first commit. **Sends to that partition stall for
-seconds. That's the honest cost.** About a thousandth of conversations pause, and everything else
-carries on.
-:::
-
-**Hot conversation.** One leader serves it. A thousand-member group at 100 messages a second uses about
-1% of a leader. If the interviewer invents a much hotter one, move that conversation's range to its
-own group. The next constraint isn't the sequencer anyway, it's delivery fan-out (worked delta 3 in Stage 7).
-
-> "One authority per conversation. Failover can pause it, never reorder it. The number and the message
-> are one Raft entry, so a new leader either has both or neither, and a stale leader is fenced by its
-> term. The cost is a few seconds of stalled sends on that partition, and I'd say that out loud."
-
-::: warn
-**Weak answers to avoid.** "Sort by timestamp": clocks skew, and users change them. "Kafka gives me
-ordering": it does, per partition, but then the number comes from an offset, and `SEND` can't be ACKed
-with it until after publish; you've moved the sequencer into Kafka without saying so. "Use a distributed
-lock": a second system whose failure modes you now own, for something a leader already gives you.
-:::
-
-\newpage
-
-## 6.2 The lost ACK: every crash point
-
-**The risk.** The server stored the message, but the phone went into a tunnel and never got the ACK.
-If the app retries blindly, a duplicate appears on every screen. If it doesn't retry, a message
-may be lost.
-
-**The mechanism.** A retry reuses the same `clientMsgId`, and the dedup check returns the original
-number.
-
-![The lost ACK. Commit as 1234; the ACK goes out and the tunnel swallows it. The app still shows pending. When the network returns it retries with the same ID, the dedup table has it, and the ACK returns the original number.](video/svg/seq-lost-ack.svg){width=96%}
-
-**Every crash point has one outcome:**
-
-| Crash point | State on the server | What the app does | Result |
-|-------------|--------------------|-----------------|-----------|
-| Before reaching the leader | Nothing stored | Retries | Stored once, as new |
-| Leader appended, no majority | Maybe a log tail | Retries | Stored once, either way (6.1) |
-| After commit, before ACK | Stored, dedup row present | Retries | Returns the original |
-| App killed and restarted | Depends on the above | Reads pending messages from its local database, retries each with the same ID | Same as the above |
-| Worker crashes after the commit | Stored | Nothing | Log replays; a device gets a second push; upsert makes it a no-op |
-
-**The two details that make it correct:**
-
-1. **Dedup has to come before numbering.** Otherwise a retry burns a number and leaves a gap, and every
-   device would think it had lost a message.
-2. **The dedup table only protects after commit.** Between the first try's proposal and its commit, a
-   second try would read "not in dedup". So the leader keeps an in-flight map as well.
-
-![Why the leader needs an in-flight map as well as the dedup table. A fast retry arrives while the first try is still being committed.](diagrams/sd09-seq-retry-inflight.svg)
-
-::: why
-**Why not assign the number when the entry is applied, inside the state machine?** You can, and it's
-elegant: the entry says "append this", and the deterministic apply step does the dedup and takes the
-next number on every replica. Then no in-flight map is needed, and a duplicate entry is harmless. The cost
-is that the leader doesn't know the number until apply, and duplicates still consume log space and a
-replication round. Both are correct. Pick one and know the other exists.
-
-**How long do you keep the dedup rows?** Fourteen days. The app stops retrying after seven, then shows
-*failed*, and a manual resend is a new ID. **The window always covers the retry**: the rule to state is
-*retry horizon < dedup TTL*. At about 180 TB replicated, that's about 3% of hot storage.
-
-**Why does the phone generate the ID, not the server?** The whole point is that it exists before
-any network call. If the server issued it, the first request could itself be lost.
-:::
-
-> "The tick appears only after a real ACK, so a message is never shown as sent when it wasn't. And a
-> retry never shows twice, because dedup comes before numbering, in the same entry as the message.
-> I keep dedup rows for fourteen days and stop retrying at seven, so the window always covers the
-> retry."
-
-::: warn
-**A claim that breaks under follow-up:** "exactly-once delivery". Nobody has it end to end. What you have
-is **at-least-once plus idempotent receivers**, and it looks the same to the user. Say it that way.
-:::
-
-\newpage
-
-## 6.3 Groups: copies or a shared log?
-
-**The probe.** *"Group of a thousand. Do you copy each message into a thousand inboxes? Defend that, or
-don't."*
-
-![Shared log against per-member copies. One write, one row per edit, storage times one. Each member just has a cursor into it.](video/svg/groups.svg){width=92%}
-
-| | Per-member inbox copies | **Shared log + cursors** |
-|--------|--------------------|---------------------|
-| Write per message | 1,000 | **1** |
-| One edit | 1,000 updates | **1 row** |
-| Storage | × group size | **× 1** |
-| Read | Own inbox, simple | Each changed conversation after the cursor |
-| Who it suits | Very small groups, feed-style reads | **This problem** |
-
-One-to-one chats use the same model, so there's one code path.
-
-**The follow-up.** *"But you have an inbox index per user. Isn't that a thousand writes after all?"*
-It would be. So here's the arithmetic, for a thousand-member group in a frenzy at 100 messages a second:
-
-| Design | Writes a second | What's in them |
-|--------|--------|--------------------------------|
-| Copies | 100,000 | Full bodies, on the send path |
-| Inbox update per message | 100,000 | Small entries, off the send path |
-| **Inbox, coalesced to once a second** | **1,000** | "This conversation changed" |
-| The log itself | 100 | The truth |
-
-The inbox only says *this conversation changed*, and that fact **overwrites itself**. So the consumer
-writes it at most once a second per user and conversation.
-
-::: warn
-**Coalesce on the trailing edge.** A consumer that writes the first event in each second and drops the
-rest will miss the *last* message of a burst, and that conversation looks unchanged forever. Keep a
-pending set, and flush it each second. For the same reason, `changed_since` reads with a small overlap,
-so a write near the boundary isn't missed. Nothing is lost if it reads too much: the cursor decides
-what comes back.
-:::
-
-### Membership changes
-
-**A membership change is a log entry too**, which removes a whole class of races. It takes a `seq`, and
-`join_seq` is that number.
-
-![Adding a member. The member row and the event are one Raft entry, so join_seq is exact: everything from it onward is visible, and nothing before.](diagrams/sd09-seq-membership.svg)
-
-::: why
-**Why does membership need to be that careful?** Because the check for "can this person read this
-message?" has to have one precise answer. *"Added at 10:04"* against a timestamped message has the
-clock problem all over again. *"Added at seq 5000"* doesn't. **The removal case is the harder one:** a
-cached `members:{conv}` set can stay stale for a few seconds, so a removed member can receive a few
-more pushes. That's why sync and history check the table, not the cache. If the interviewer says that's
-not acceptable, the membership change invalidates the cache before it's acknowledged, at the cost of
-some delay on the membership call, which is rare.
-:::
-
-> "A shared log, with a cursor per member. The per-user inbox only says what changed, and it overwrites
-> itself, so a frenzied thousand-member group costs a thousand small writes a second, off the send
-> path, against a hundred thousand with copies."
-
-\newpage
-
-## 6.4 Receipts are cursors, and the tier line
-
-**The risk.** The receipt flow quietly becomes the largest thing in the system, and delays messages.
-
-![Receipts as cursors. The reader sends READ up to 1240. The service keeps the larger value, so a late frame can't move a cursor back. In a small group, forward the cursor. In a large group, nothing is forwarded, and message info counts on demand.](video/svg/seq-receipts.svg){width=96%}
-
-**Why thirty-two, and not a hundred?** Because the cost is squared:
-
-| Members *n* | Per message: *n* × (*n* − 1) | Policy |
-|------|--------------|-------------------------|
-| 2 | 2 | Forward |
-| **32** | **~1,000** | **Forward: the line, a config value** |
-| 100 | ~10,000 | Aggregate |
-| 1,000 | ~1,000,000 | Aggregate; "read by 412" on demand |
-
-> "A cursor coalesces a burst of messages, but it doesn't shrink the audience. The tier does that. I'd
-> start the line around thirty-two, make it a config value, and measure."
-
-**How "read by 412 of 1,000" is computed.** Read `members:{conv}`, multi-get each member's cursors, take
-the maximum `read_seq` across a member's devices, and count those at or above the message's `seq`. That's
-about a thousand key reads. It happens only when someone opens message info, which is rare, and the
-answer can be cached for a few seconds.
-
-::: why
-**Three more things a receipt design has to answer.**
-
-**Multi-device read state.** Bob reads on the phone; the laptop shouldn't show unread. A `READ` cursor is
-also forwarded to **the user's own other devices, in every tier**. That's at most four frames, so the
-squared cost doesn't apply.
-
-**The write rate.** About 3 M pushes a second could become 3 M `DELIVERED` frames. The device debounces
-(one frame per conversation per second or two), and the receipt service writes to the hot tier, flushing
-to `device_cursors` behind it. A lost cursor update is harmless, because the next one covers it:
-`max(old, new)` makes the flow idempotent and order-independent.
-
-**Unread counts.** `last_seq - read_seq` is tempting and slightly wrong, because edits and deletes take
-numbers too (Stage 7), and so do your own messages. It over-counts. Most apps accept that for a badge,
-or have the device compute the exact number from its local data. Say which you chose.
-:::
-
-::: warn
-**The trap in the name.** `DELIVERED` means *the app stored it*. It doesn't mean anyone saw it, and the
-cue sheet checks for this. A candidate who treats an ACK from the client as "displayed" has built the
-wrong receipt.
-:::
-
-**Receipts travel at lower priority**, on a separate lane through the gateway and a separate service. When
-something has to give, receipts lag before messages do. Nobody calls support because a tick was late.
-
-\newpage
-## 6.5 A gateway dies with half a million connections
-
-**The first sentence to say:** the messages are safe. They were never in the gateway. **What isn't
-safe is the reconnect.**
-
-![The reconnect. Half a million sockets drop. Each device waits a random delay of up to sixty seconds. The load balancer picks the least-loaded gateway, TLS resumption saves most of the handshake, and sync is a small delta. If sync is over capacity it answers retry-after, and the device stays connected.](video/svg/seq-reconnect.svg){width=96%}
-
-**The arithmetic:**
-
-| Event | Devices | No jitter | With jitter |
-|---------|-------|-----------|----------------------|
-| One gateway | 500 k | 500 k in ~2 s (250 k/s) | Over 60 s: ~8 k/s |
-| One zone, a deploy gone wrong | ~33 M, a third | 33 M in ~2 s | Drained over 10 min: ~55 k/s |
-| Sync reads, one zone | 55 k/s × ~10 changed conversations (assumed) | — | ~550 k reads/s |
-
-::: load
-**Why the single gateway isn't the real case.** 8 k/s is small next to the roughly 28 k/s of normal
-reconnects (assuming each device reconnects about once an hour). **A zone is the real case**, at about
-twice the normal rate, and each reconnect brings about ten reads. So the drain window is a calculation:
-*spare sync capacity ÷ reads per reconnect = reconnects a second I can absorb*, then *33 M ÷ that =
-how long the zone takes to come back*. Ten minutes is an output of that sum, not a magic number.
-:::
-
-**Five layers of defence, in the order they act:**
-
-1. **Client jitter.** A random delay with exponential backoff, built into the app. It's the cheapest
-   mitigation in the system, and **it has to be there in version one**, because you can't add it later
-   to phones already out there. Have the server able to send a delay as well, so you can change it
-   without shipping an app.
-2. **TLS resumption.** A full handshake costs on the order of a millisecond of CPU for the signature,
-   so 250 k/s would be hundreds of cores' worth of handshakes. A resumed session skips the signature.
-3. **Least-loaded placement.** Sockets are long-lived, so round robin leaves the restarted host empty
-   and others full. Balance on connection count, and cap per host.
-4. **Cursor-based sync.** A reconnect after a short drop is a small delta, so most syncs are cheap.
-5. **Admission control on sync.** If sync is over capacity, it answers `RETRY_LATER`, with jitter, and the
-   device stays connected and keeps receiving live pushes. Being able to say *"later"* is what stops a
-   storm from turning into an outage.
-
-::: why
-**Why does the sync request come after the socket, and not with it?** Because they fail differently. If
-connecting and syncing were one step, an overloaded sync service would refuse the connection, the device
-would retry the connection, and the retries would add TLS handshakes to the overload. A retry storm is
-how a small failure becomes a large one. Keeping them separate lets a device hold a cheap connection
-while it waits for an expensive read.
-
-**How does a dead gateway get noticed?** The other side of a dead socket hears nothing, so devices use
-the heartbeat: no pong within about two intervals means reconnect. On the server side the registry entry
-just expires: until then a push to that gateway fails at once, the message stays in the log, and the
-device will ask for it on reconnect. A stale registry costs a wasted call, never a message.
-
-**Graceful drain on deploys.** The gateway marks itself `DRAINING` in `gw:{id}`, and the load balancer stops
-sending it new connections. It then asks clients to move, a few at a time, over minutes. So a deploy never
-causes the storm it would otherwise look like. **A pipeline should enforce this**, as Stage 8 shows.
-:::
-
-> "The messages are safe, they're in the log. The risk is half a million reconnects at once. Jitter in
-> the client turns the spike into a slope, resumption cuts the handshake, cursors make each sync small,
-> and admission control caps the rest. The real case is a whole zone, so I size the drain window from
-> sync's spare capacity."
-
-## 6.6 Coming back after a month
-
-**The risk.** A year's worth of a busy group arrives over a mobile connection, the app freezes, the
-battery drains, and the sync service gets a very large read for one device.
-
-![A month offline. Newest conversation first, newest twenty messages of each: useful in a second and capped per device. The phone records a hole, and older pages arrive only when the user scrolls.](video/svg/seq-month.svg){width=96%}
-
-1. `SYNC`, with cursors a month old. If the inbox key is gone, the server rebuilds it from
-   `convs_by_user` and each conversation's `last_seq`, comparing with the device's cursors.
-2. The inbox lists 180 changed conversations.
-3. The service reads the **newest twenty messages of each, newest conversation first**. The app is
-   useful in a second, then `LIVE`.
-4. The phone records a **hole**: conversation 9001, from 1,240 to 8,700.
-5. When the user scrolls up, it fetches an older page through the REST history call. The hole shrinks.
-
-::: why
-**A hole bends the meaning of "cursor".** A cursor says *"I have everything up to N"*. After this sync, the
-phone has 8,701 onward, and a hole. So the protocol has two values: the **live cursor** (8,720, where sync
-continues from) and a **local list of holes**. Gap detection compares against the live cursor only.
-
-**What does the `DELIVERED` receipt mean for a message in the hole?** Strictly, the app hasn't stored it. In
-practice, Bob's device reports its live cursor, and Alice's month-old message goes to two ticks. Say this
-is a deliberate choice: nobody is waiting on a month-old tick, and tracking per-message delivery across a
-hole would cost far more than the meaning it adds. Naming a small lie you're choosing to tell is a Staff
-habit. Pretending it isn't there is the alternative.
-:::
-
-## 6.7 The sync protocol: three races and a hole in the tail
-
-This is the deep dive to choose yourself, because it's where the *"never lose"* promise is actually kept.
-
-### Race 1: registering after reading
-
-| Order | What happens to a message landing during the read |
-|--------|-------------------------------------------------|
-| Read, then register | The read has passed it, and the worker sees no session. **It's in neither. Lost until the next sync** |
-| **Register, then read** | The worker pushes it, and the read may return it too. **It arrives twice, and the device upserts by `seq`** |
-
-> "Register first. A window where a message can arrive twice is fine, because the device is idempotent. A
-> window where it can arrive zero times is not."
-
-### Race 2: a push fails while the device stays connected
-
-![Gap-free numbers pay off. The laptop is at 1234 and receives 1236: the push of 1235 timed out. It sees the gap, holds 1236 back and syncs from 1234. The upsert makes the second copy of 1236 a no-op. Loss becomes detectable, on the device.](video/svg/seq-gap.svg){width=96%}
-
-### Race 3: live pushes during a sync
-
-While pages are streaming, live pushes arrive too, possibly with higher numbers than the current page.
-The same `on_msg` handles this: held by `seq`, and released in order. The device doesn't need to know
-which source a message came from, which is exactly the point.
-
-### The hole in the tail
-
-Gap detection has a blind spot. **It needs a later message to reveal the missing one.** If the last message
-in a conversation is the one whose push was lost, nothing follows it, and a connected laptop looks
-perfectly up to date. The worker has already committed its offset. In a quiet chat, that message could stay
-missing for hours.
-
-![The tail loss. Nothing follows 1241, so there's no gap to see. A periodic head check closes it.](diagrams/sd09-seq-tail-loss.svg)
-
-**The fix: a periodic head check.** Every few minutes, a connected device asks which conversations have
-changed since its last check, using the same inbox call as sync. If a head is past its cursor, it syncs
-that conversation.
-
-::: load
-**The cost.** 100 M devices ÷ 300 s = about 330 k inbox reads a second. That's about the same as the
-registry refresh, and it can ride on the same batched timer. Almost all answers are empty, and those
-never touch the message store. It's a modest price for closing the only silent-loss window in the design.
-The interval is the worst-case delay for that case, so it's also a product decision.
-:::
-
-**Half-open sockets are why this matters.** A mobile network can drop a connection with no signal to
-either side. The gateway's `write` succeeds into a kernel buffer, and the frame never arrives. So *"the
-push succeeded"* means very little, and it's why delivery confirmation comes from the device's
-`DELIVERED`, never from the socket write.
-
-> "Three repair mechanisms, all using the same read: sync on reconnect, sync on a gap, and a periodic
-> head check for the last message, which has no later message to reveal it. Push only makes it faster.
-> So a lost push is a delay, not a loss."
-
-\newpage
-
-## 6.8 Storage: buckets, Raft and twenty petabytes a year
-
-**The risk.** A partition that never stops growing, a table that gets more expensive every month, and a
-placement mistake that quietly breaks the atomic commit.
-
-### Buckets and Raft: the trap
-
-The partition key is `(conv_id, bucket)`. If each bucket hashed to a different Raft group, then the row for
-message 1,048,576 would go to one group, and `last_seq` would live in another. **The message and its number
-would no longer be one Raft entry**, and the whole of 6.1 would quietly stop being true.
-
-So: **`conv_id` alone chooses the Raft group, and the bucket is a sort prefix inside it.** All of a
-conversation's live data is in one group. `bucket` bounds the unit of compaction and the unit of
-tiering. When a bucket closes (the conversation has moved past it), it becomes immutable, and it can
-leave the group for colder storage.
-
-::: warn
-**This trap isn't obvious from the diagram.** "Partition key = conv + bucket" reads like the hash input, and
-in a plain Cassandra-style store it would be. Say out loud which key routes to the consensus group. Then
-a question like *"what happens at the bucket boundary?"* has a one-line answer: nothing, it's the same
-group, and the write path doesn't notice.
-:::
-
-### Tiering
-
-| Tier | Age | Copies | Holds | Read cost |
-|-----|-----|-------|--------------|------------|
-| Hot, on fast disks | 0–90 days | 3 replicas, Raft | 5.4 PB | Milliseconds |
-| Cold, on object storage | 90+ days | Erasure coded, about 1.5× | Closed buckets as compressed files | Tens to hundreds of ms |
-
-If it all stayed hot, a year is 22 PB. Cold copies at about 1.5× the data are half the bytes of three
-replicas, on media that costs less per byte. And almost nobody reads a message from three years ago,
-which makes this the rare trade-off with little downside.
-
-::: why
-**Why does `seq` make tiering easy?** A closed bucket is immutable and self-contained. It's a sorted run of
-rows with no further writes, which turns into one compressed file with a simple index. The read path
-knows from `seq` alone which bucket to look in, and from metadata whether that bucket is hot or cold, so it
-needs no per-message lookup.
-
-**What about edits and deletes in a cold bucket?** The row update is the awkward case, and it's rare. Keep
-a small overlay of edits in the hot tier and merge at read, then rewrite the file during compaction. A
-*delete for everyone* must physically remove the body, so that rewrite has a deadline. Stage 7 covers this.
-:::
-
-### Search: "per user" needs a second look
-
-The requirement is *searchable by the user*. The obvious structure is a per-user inverted index, and for
-one-to-one chats it's fine. In a thousand-member group, it would write each message's terms into a
-thousand indexes: **the fan-out problem we just avoided, back through the side door.**
-
-| Design | Indexing per message | Query |
-|--------|---------------|---------------------------|
-| Per-user index | One write per member | One index, simple and fast |
-| **Per-conversation index for groups** | One write | Query the user's conversations, filtered by `join_seq` |
-| A hybrid | One-to-one chats per user, large groups per conversation | Merge two result sets |
-
-The search consumer reads the log at the lowest priority, so it can lag by minutes without anyone noticing,
-and it can be rebuilt by replaying. Keep the recent years indexed; older ones can be indexed on demand.
-
-## 6.9 The whole system under load: how it degrades
-
-A Staff answer states the **order in which things give way**, because that's what you'd want on a runbook.
-
-| Priority | Flow | When overloaded | What the user sees |
-|-----|-------|------------------------|----------------------|
-| 1, never shed | `SEND` → commit → ACK | Stalls only if the partition has no leader | Sent, one tick |
-| 2 | Live push | Deadlines drop; the device repairs by gap or head check | Slower arrival |
-| 3 | Sync | `RETRY_LATER`, with jitter; smaller pages | "Updating..." for longer |
-| 4 | Wake-ups | Collapsed harder, then sampled | Fewer notifications |
-| 5 | Inbox index | Lags, coalesces more | Sync finds changes a little later |
-| 6 | Receipts | Forwarding pauses; cursors still stored | Ticks late |
-| 7 | Search indexing | Pauses | New messages not searchable yet |
-
-::: load
-**Why is that order safe?** Everything from row 2 down is derived from the log, and it can catch up from
-the log. Shedding any of it loses nothing but time. The system has one thing it may never drop, the commit
-behind a tick, and that's why the commit path has no dependency on anything below it. Check that claim on
-the diagram: the leader doesn't call the registry, the log, or anything else before the ACK.
-:::
-
-## 6.10 Regions
-
-**The probe.** *"A whole region goes down. What about 'zero loss'?"*
-
-![Conversations are homed in one region. A send from elsewhere is forwarded to the home leader. Replication between regions is asynchronous, so region loss has a cost that must be stated.](diagrams/sd09-regions.svg)
-
-| Option | Send latency | Region loss | Fits when |
-|--------|--------|--------------------|-------------------|
-| **Home region, async replicas** (default) | ~25 ms at home, +~100 ms from elsewhere | Last seconds of acknowledged messages may need reconciling | Most conversations are regional, and availability wins |
-| Raft quorum across nearby regions | +10–30 ms everywhere, for nearby regions | Nothing lost | You'd pay for strict zero loss, for some conversations |
-| Quorum across continents | +100 ms or more on every send | Nothing lost | Rarely worth it for chat |
+Gateways set HSET sess:{user_id} {device_id} {gw_id} with a 60 s TTL; delivery workers issue pipelined HGETALL per recipient batch. Why: 100 M live sessions fit in ~10 GB RAM and change constantly. Rejected: Durable SQL table for active sessions. 3.3 M heartbeat refreshes/s would melt a relational database for ephemeral state. Gossip broadcast across 300 gateways. O(N) state replication of 100 M sessions wastes gateway RAM and CPU.
 
-> "Inside a region, zero loss is exact: three zones, quorum commit. Across regions I'm replicating
-> asynchronously, so losing a whole region can lose seconds of acknowledged messages. I'm stating that,
-> not hiding it. If the business needs it closed, a cross-region quorum costs that round trip on every
-> send, and I'd do it per conversation, for the ones that need it."
-
-::: why
-**How does the home move?** Each conversation has a `home_region`, chosen from its first members. If everyone
-moves, or a user migrates, you can move it with a brief pause: stop accepting sends, let replicas catch
-up, change the leader, carry on. **What does reconciling mean after a region failover?** Messages
-acknowledged in the old region and not yet replicated exist only there. When it returns, they may
-conflict with numbers the new home has issued, so they're re-appended with new numbers. Their order
-changes, which is why you state the risk rather than promise zero.
-:::
-
-\newpage
-
-# Stage 7: Requirements that arrive mid-round · as given
-
-The mid-round change measures **adaptation**, not knowledge. For every one: **say what changes, what
-doesn't, and what it costs**. A silent redraw scores lower than a small, named change.
-
-::: why
-**Why does a strong candidate look lucky here?** Because the design already has one seam that absorbs most
-of them. A log with a number on every entry means any new kind of event gets ordering, offline
-delivery and multi-device for free. Naming that seam before the requirement arrives is what the
-format is looking for.
-:::
-
-## Worked delta 1: edit and delete, for everyone, retroactively
-
-**What doesn't change:** the log, the sequencer, cursors, sync. **What changes:** one new `kind`, and one
-row update.
-
-![The delta. An edit is another message in the log, with its own number and a target. It's one Raft entry with the update of the original row. The old app skips the unknown kind and still moves its cursor.](diagrams/sd09-seq-edit.svg)
-
-Because the log is the single source of truth, an edit is an event: kind `EDIT`, naming the target, with its
-own `seq`. A delete is the same. Online, offline and multi-device already work, and cursors move past it
-like anything else. **Had we copied messages into inboxes, every edit would be a thousand writes.**
-
-**The real cost is on the clients.** A billion phones update slowly.
-
-- **Version the protocol.** The first frame carries a version, and the server keeps old shapes alive for the
-  supported window.
-- **Unknown is harmless.** An old app ignores an unknown kind and **still advances its cursor**. It shows the
-  original text, and it doesn't get stuck.
-
-> "That rule has to be there in version one. You can't add it later to phones already out there."
-
-::: warn
-**A delete has a promise an edit doesn't.** *Delete for everyone* has to mean the text goes away, and not
-only from screens. That includes the row, the cold-tier file (a rewrite with a deadline), the search index,
-and the event body on the log, which ages out with retention. An old app still shows the original, and you
-can't change that on a device you don't control. Say so: this is best-effort on devices, enforced on servers.
-:::
-
-## Worked delta 2: end-to-end encryption
-
-*"The CEO announced end-to-end encryption on stage. Product wants a date by Friday."* It's also a judgement
-probe: the date comes out of the decision, not the other way round.
-
-| Part | Effect | Detail |
-|-----|-----|-------------------------------|
-| **Stays** | Log, numbers, cursors | The server orders ciphertext it can't read, so the core survives |
-| **Breaks** | Server-side search | It moves to the device, and to each device's local history |
-| **Costs** | Group fan-out | Encrypted per device; sender keys reduce that to one ciphertext per message (Appendix G) |
-| **Costs** | New-device history | A new device can't read the past unless another device hands it over |
-| **Lost** | Server-side moderation | Abuse reports carry decrypted copies, sent by the reporting user |
-
-> "I won't decide a privacy question alone, and I won't let it be decided without the costs. By Friday,
-> product gets one page: the options, and a range for each. The date comes out of the decision."
-
-## Worked delta 3: broadcast channels with a million subscribers
-
-The design's own weak spot. Each post would be a million pushes and a million inbox updates.
-
-**What doesn't change:** the log and the sequencer, which see one write per post and don't notice.
-**What changes:** delivery. Push only to people **viewing the channel right now**. Everyone else reads on
-open, by cursor, like a month-old phone. Replace per-reader cursors with an approximate counter per post.
-
-> "Same log, different delivery. A channel is a third tier on the field the worker already branches on."
-
-## Worked delta 4: a new client protocol
-
-*"You need to change the message schema, without breaking a billion clients that update slowly."*
-
-| Step | What happens |
-|------|--------------------------------------|
-| 1 | Add the new field as optional. Old apps ignore unknown fields, new apps tolerate its absence |
-| 2 | The server stores the new shape, and renders the old shape for an old `protocol` value at the gateway |
-| 3 | Watch the version distribution until the old share falls under a threshold you agreed |
-| 4 | Remove the old shape, with an upgrade prompt for what's left |
-
-The stored rows can stay as they are, because the old-shape rendering happens per connection, and the
-version is known from the first frame.
-
-\newpage
-
-# Stage 8: Failure modes and reliability · 0:45–0:50
-
-| Failure | Blast radius | Mitigation |
-|--------|-----------|-----------------------------------------|
-| Gateway host lost | 500 k reconnects | Jitter, resumption, cursor sync, admission control. Messages are in the log |
-| **A deploy restarts a zone** | 33 M reconnects | Gradual drain, enforced by the pipeline; pause the rollout |
-| Registry stale or lost | Pushes fail or go nowhere | The message waits in the log; the registry refills on heartbeats in minutes; devices repair by head check |
-| Partition leader fails | Sends to about 1/1,000 of conversations pause for seconds | Raft failover; retries with the same `clientMsgId` |
-| A follower's disk fails | One replica, for a while | Quorum carries on; re-replicate from a snapshot |
-| Log consumer lag | Delayed delivery, ACKs unaffected | Alert on lag. Delivery has priority over search and inbox |
-| Push platform down | No wake-ups | A hint only. Devices sync when next opened |
-| Inbox index lost | Sync can't tell what changed | Rebuild from `convs_by_user` and `last_seq`; slower until then |
-| Bad client release | Bursts of reconnects or retries | Server-sent backoff; a kill switch by app version |
-| Region outage | Users in the region disconnected | Homed conversations fail over; seconds of acknowledged messages may need reconciling. State it |
-
-## The incident, walked through
-
-*"A gateway deploy restarts a whole zone at once. Delivery latency goes from half a second to forty seconds."*
-
-| Phase | Time | Action |
-|-----|-----|-----------------------------------|
-| **Detect** | 0–5 min | Sync latency and auth errors page on-call. The probes show delivery latency, from outside |
-| **Contain, first** | ~5 min | Pause the rollout, so it can't take the next zone. Tighten admission on sync |
-| **Recover** | 5–30 min | Let devices drain back, and let sync catch up. Don't add capacity in a panic if admission is holding |
-| **Learn** | Next week | Why could one deploy restart a zone? Gradual drain becomes part of every deploy, enforced by the pipeline |
-
-> "No message is lost. The outage is latency, and the SLO tells us how bad."
-
-::: why
-**Why contain before recover?** Because a rollout that's still running makes each recovery step pointless.
-The first move in almost every incident is to stop whatever is changing. **Why is the "learn" step a
-pipeline change and not a checklist?** Anything that relies on a person remembering at 2 a.m. will
-eventually fail. A deploy tool that refuses to restart more than a fixed share per minute can't.
-:::
-
-# Stage 9: SLOs, observability, cost · 0:50–0:54
-
-**Measure from outside.** Probe devices talk to each other all day, on real clients, through the real path.
-
-| SLI | How it's measured | Target |
-|--------|------------------------|-------------|
-| Send | ACK success and latency | 99.99%; p99 < 200 ms inside our system |
-| Delivery | End-to-end latency, from synthetic conversations | p99 < 500 ms to online devices |
-| Sync | Time from reconnect to `LIVE` | p99 under a few seconds |
-| **Integrity** | Loss and duplicate rate on probe traffic | **Exactly zero** |
-
-::: why
-**Why probes, and not server metrics?** A server can only report what it saw. It can't tell you that a message
-was committed and never reached a phone. A probe conversation knows what was sent, and checks what arrived.
-That's the only direct measure of *never lose* and *never show twice*. **Why "exactly zero" and not
-99.999%?** Because it's an invariant, not a latency. Any violation is a bug to find, not a budget to spend.
-:::
-
-**The dashboard:** consumer lag per consumer group · commit latency per partition · leader changes per hour ·
-reconnect rate against the baseline · sync admission rejects · gap repairs and head-check repairs per
-device-hour (a rising rate means pushes are failing silently) · dedup hit rate (a rising rate means ACKs are
-being lost).
-
-**Cost has two big items.**
-
-| Item | Size | Lever |
-|------|------|----------------|
-| Gateway fleet | 250–300 hosts, 2 TB of RAM, sized by sockets | Lower memory per socket (Appendix A) |
-| Storage | 60 TB/day replicated. 90 days hot = 5.4 PB; a year all hot would be 22 PB | Tiering, compression |
-
-**The storage bill.** *"Finance wants message storage cost down 40% next year, with no product change."*
-Slice first: messages, metadata, replicas, indexes. What's growing fastest? The biggest lever is usually
-tiering: recent months on fast disks, older years on object storage. That alone can approach the target.
-Then compression. Retention is a product change, so it goes back to product. Report **cost per active user
-per month**, so growth doesn't hide the trend.
-
-# Stage 10: The EM layer · auxiliary at Staff, or when asked
-
-In a Staff round, give this a sentence at most. In an EM round (`levels.md`), it's first-class.
-
-- **Phasing.** *Phase 1:* store then deliver, one-to-one, with cursors and client IDs. That invariant never
-  changes afterwards. *Phase 2:* groups, on the same log. *Phase 3:* receipts at scale, and search.
-- **Team split along the data.** **Connections** (gateways, drain). **Messaging core** (sequencer, store,
-  log; owns delivery on-call). **Sync and clients**. **Search**. The contracts between them are the frame
-  protocol and the `MessageStored` event, so they can work in parallel.
-- **Half the team?** Ship one-to-one with cursors, dedup and a single region. **Never cut commit-before-ACK or
-  the integrity probes.** Those can't be added later without breaking promises already made.
-
-![The phases. Each builds on the invariant of the first.](video/svg/em-phases.svg){width=92%}
-
-**The on-call follow-up.** *"The messaging-core team was paged forty times last month. Two engineers have asked
-to move teams."* First, talk to the two engineers, and listen. Then measure: forty pages, by alert and by hour.
-Page only on symptoms users feel, and send the rest to tickets. Fix the top three causes, with twenty percent
-of each sprint until pages halve.
-
-> "Paging load is a team health metric. I track it next to the SLO, and I report both."
-
-**At other levels.** *Director:* the E2E decision (privacy against search and moderation) is a product and
-legal call. Frame the options and costs, then bring the right people in.
-
-# Stage 11: The close · 0:54–0:56
-
-> "**What I built:** messages are appended to a per-conversation log with a server sequence before the
-> sender is acknowledged, and every device catches up by cursor. **Key trade-off:** a single authority per
-> conversation, which can stall a partition for seconds on failover but can never reorder it; groups share
-> one log, with receipts as cursors, aggregated above about thirty-two members. **Biggest risk:** a zone-wide
-> reconnect storm, watched by the probes and capped by admission control. **Next:** tiering twenty petabytes
-> a year, and the protocol-versioning plan for slow-updating phones."
-
-::: why
-**Why four sentences in this shape?** What / trade-off / risk / next is how senior people summarise decisions.
-It shows you know what you built, what you gave up for it, what could still hurt, and where you'd invest.
-Interviewers often write the debrief from your close.
-:::
-
-# Stage 12: Self-check after a simulator run
-
-Score yourself honestly; the simulator's debrief uses similar dimensions.
-
-| Signal | Weak | Strong | Exceptional (aim here) |
-|-----|--------|----------|-------------------------------------|
-| Framing | Starts from the socket | Store before deliver | Says **"mailbox first"** by minute 12, and designs offline as a cursor |
-| Estimation | Lists numbers | Numbers lead to decisions | Finds **the receipt trap with arithmetic**; sizes gateways by sockets |
-| Ordering | Timestamps | One sequencer per conversation | Number and message in **one Raft entry**; walks failover; knows the fencing |
-| Idempotency | "Retry" | `clientMsgId` and a dedup table | Dedup before numbering; **in-flight retries**; retry horizon < dedup TTL |
-| Groups | N one-to-one chats | Shared log + cursors | Coalesced inbox on the trailing edge; membership as log entries |
-| Receipts | Per-message events | Cursors | Tier line derived from *n*(*n*−1); `DELIVERED` isn't "seen" |
-| Reconnect | "They reconnect" | Backoff | Jitter, resumption, admission control; drain window from spare capacity |
-| Sync | "Fetch new messages" | Cursor sync | **Register first**; gap detection; **head check for the tail** |
-| Tool depth | Names tools | Justifies tools | Raft no-op and log matching; CDC without an outbox; half-open sockets |
-| New requirements | Redraws | Adapts | **States the delta**, what stays untouched, and the client rule from version one |
-| Operations | Server metrics | SLOs | Probe devices; integrity = exactly zero; lag as a separate alert |
-
-**Common traps:** deliver then store; client timestamps; groups as N one-to-one chats; presence and messaging
-conflated; treating a client ACK as "displayed"; a heartbeat that writes to the registry; bucket as a hash input
-for the consensus group; a first-edge coalescer; relying on gap detection alone; retries with a new ID.
-
-\newpage
-# Part III — The internals, for when the interviewer digs
-
-These appendices go one level below Stage 5, in plain words. Read them once; reread the one for whichever tool
-you named in your last mock. The figures are typical orders of magnitude, not guarantees, and any real
-number depends on the hardware and the configuration.
-
-## Appendix A — WebSockets and the connection tier
-
-**How a WebSocket starts.** As an ordinary HTTP/1.1 request with `Upgrade: websocket`. The server answers
-`101 Switching Protocols`, and from then on the TCP connection carries **frames** in both directions. HTTP's
-request-and-response shape is gone. Because it starts as HTTP on port 443 over TLS, it passes through
-proxies and firewalls that would block a custom protocol.
-
-**Frames.** Each has a small header (opcode, length, and for client-to-server frames a masking key). Data
-frames carry text or binary; control frames include **ping**, **pong** and **close**. Masking exists to stop
-confused proxies treating frames as HTTP. It's not encryption; TLS does that.
-
-**Where 20 KB goes, and how it gets smaller.**
-
-| Part | Typical cost | How to shrink it |
-|--------|---------|----------------------------------|
-| Kernel socket buffers | A few KB idle; can grow far larger | Cap them, since idle sockets carry almost nothing |
-| TLS session state | A few KB to tens of KB, depending on library | A library with low per-connection memory; release buffers when idle |
-| Application state | From a few KB up | Event loop rather than one thread per socket, whose stack alone costs far more |
-| Compression context | Can be **tens to hundreds of KB per socket** | **Turn off per-connection compression context**, or compress payloads separately |
-
-::: why
-**Why does a planning figure of 500 k per host sit well below what's possible?** Public reports describe millions
-of sockets on one tuned host. But the cost of a host's failure is proportional to what it holds: 500 k means
-half a million reconnects, and 2 M would mean four times that. You choose the number from the blast radius you're
-prepared to absorb, and the memory calculation only sets the floor.
-:::
-
-**Half-open connections.** TCP doesn't notice a dead peer unless it sends something. A phone that lost signal
-sends no FIN, and a server's `write` succeeds into the kernel buffer long before any failure is known. So
-**the heartbeat exists to surface dead sockets**, and a successful socket write never counts as delivered.
-
-**Why phones complicate it.** Radios use power to wake up, so frequent heartbeats drain the battery. Mobile networks
-drop idle NAT mappings, sometimes after only minutes. Operating systems suspend background apps and kill their
-sockets. So a phone in someone's pocket is usually *not* connected, and the wake-up path (Appendix F) is normal
-operation, not a failure case. The 30-second interval is a compromise, and many apps vary it.
-
-**TLS resumption.** A full TLS 1.3 handshake includes a certificate signature, the expensive part. On reconnect, a
-client presents a **session ticket** from earlier and skips the signature. It still takes one round trip, and
-it's a large saving in server CPU. 0-RTT exists too, but its data can be replayed, so it doesn't suit a `SEND`.
-
-**Load balancing long-lived connections.** A layer-4 balancer forwards TCP without reading it, and it's cheap. New
-connections go to the host with the fewest, because a restarted host would otherwise stay empty for hours. The port
-limit people worry about applies per (source IP, destination IP, destination port), so it's the balancer's
-hops to the gateways that need several addresses, not the public side.
-
-## Appendix B — Raft: the leader, the log and failover
-
-**The idea.** A group of replicas (three here) agrees on one ordered log. A deterministic state machine applies
-the log, so every replica ends up with the same state. Raft splits this into leader election, log replication
-and safety.
-
-**Terms.** Time is divided into numbered **terms**, each starting with an election. A replica votes at most once
-per term. A message carrying an older term is refused, and its sender learns it's out of date. **That's the
-fencing used in Stage 6.1.**
-
-**Writing, step by step.**
-
-1. A client's command reaches the **leader**, which appends it to its log.
-2. The leader sends `AppendEntries` to the followers, carrying the previous entry's index and term.
-3. A follower accepts only if it has that previous entry, then persists the new one and answers.
-4. Once a **majority** has it (the leader counts), the entry is **committed**, and the leader applies it and
-   replies. Followers learn the commit index with the next message.
-
-**Log matching.** If two logs have the same index and term at some position, they're identical up to it. This
-follows from the check in step 3. **That's why numbers can't have holes across a failover**: no one can have
-entry 901 without entry 900.
-
-**Elections.** A follower that hears nothing for a random **election timeout** becomes a candidate and asks for
-votes. A voter refuses a candidate whose log is less up to date than its own (compared by last term, then
-length). A majority has every committed entry, so **any winner has every committed entry**.
-
-| Timeline | Old leader L, follower F1, follower F2 |
-|-----|--------------------------------------------------|
-| t1 | L (term 5) appends entry 900 and sends it to F1. F1 persists it. L crashes before seeing a majority's reply |
-| t2 | F1 and F2 time out. F1's log is longer, so F2 votes for F1. F1 is leader in term 6 |
-| t3 | F1 appends a **no-op** in term 6 and replicates it. When it commits, 900 commits with it |
-| t4 | The phone retries with the same ID. F1 finds the dedup row, and answers 900 |
-| t5 | L returns on term 5, sees term 6 in the replies, and steps down |
-
-::: why
-**Why the no-op at t3?** A subtle rule. A leader may not treat an entry from an *earlier* term as committed just because
-a majority holds it. There's a known failure sequence where such an entry could still be overwritten. So it
-commits an entry from **its own** term; the earlier ones commit along with it by log matching. This is also why
-`last_seq` isn't trustworthy until the new leader has done this.
-:::
-
-**Reads.** A leader can't simply read its local state: it might have been replaced and not know yet. A
-**lease** (followers promise not to elect anyone for a short time) or a **read index** (confirm leadership with a
-majority round first) solves that. Sync can often read from a follower as long as it's caught up to the requested
-`seq`, because a cursor read doesn't need the newest value.
-
-**Throughput.** One fsync per entry would limit a leader to a few hundred or a few thousand commits a second. **Group
-commit** puts many entries behind one disk flush and one replication round, and **pipelining** sends the next
-batch before the last one's answered. That's what makes 10,000 a second per leader a reasonable plan.
-
-**Snapshots.** The log can't grow forever. Replicas periodically save their state and truncate the log. A far-behind
-follower gets a snapshot, then the tail. **The CDC connector needs care here**: truncation mustn't pass its
-position, or events are lost.
-
-## Appendix C — Wide-column storage and LSM trees
-
-**The data shape.** A table keyed by `(partition key, clustering key)`. The partition key decides which replicas hold
-the row, and rows in a partition are stored sorted by the clustering key. Reads within one partition are cheap;
-anything across partitions isn't. So you design tables from the queries, and duplicate data for a second query:
-that's why membership is stored twice.
-
-**The LSM write path.**
-
-1. A write goes to a commit log (here, the Raft log) and to an in-memory sorted table, the **memtable**.
-2. A full memtable is flushed to an immutable sorted file on disk, an **SSTable**.
-3. Background **compaction** merges SSTables, dropping overwritten values and expired data.
-
-**Reads.** Check the memtable, then the SSTables, newest first. A **bloom filter** per file answers "definitely not here"
-without touching disk. That's what makes the dedup lookup cheap: most lookups are for IDs that were never seen.
-
-**Why this workload suits it.**
-
-- Writes are **appends in clustering order**: `seq` only grows. The worst LSM workloads are random updates to old
-  rows, and we barely have those.
-- Reads are **short range scans from a known point**: "after this cursor". That's a seek and a sequential read.
-- Data has an obvious age. **Time-window compaction** groups files by time, so compaction doesn't keep rewriting old
-  data, and a whole expired window can be dropped at once. That suits the dedup table's TTL.
-
-**Tombstones.** A delete in an LSM store writes a marker, and data physically disappears only at compaction. Two consequences:
-a *delete for everyone* isn't physically gone until compaction runs (so give it a deadline), and a partition heavy with
-tombstones reads slowly.
-
-**A real-world parallel.** Discord has written publicly about storing messages keyed by `(channel_id, bucket)`, with a
-time-based bucket and time-sortable IDs. It's the same answer to the same unbounded-partition problem. They use
-Snowflake-style IDs, not gap-free numbers. Stage 5 says what that trades away.
-
-## Appendix D — The log, consumer groups and CDC
-
-**The log.** A topic is an append-only log split into **partitions**. Each message gets an **offset**. Messages stay for a
-retention period whether or not anyone has read them. **Order is guaranteed only within a partition**, so `conv_id` is the
-key: all of a conversation's events go to one partition, in order.
-
-**Consumer groups.** Each consuming service (delivery, inbox, search) is a group with its own committed offset per
-partition. They read independently, at their own pace, and a new one costs the producers nothing. After a crash a consumer
-restarts from its last committed offset and may **re-read**: that's at-least-once, and the receivers here are all idempotent.
-
-| Consumer | Why a repeat is harmless |
-|-------|-----------------------------------|
-| Delivery | The device upserts by `(conv_id, seq)` |
-| Inbox | "This conversation changed" is true twice |
-| Search | Indexing the same document ID replaces it |
-| Wake-ups | A collapse key replaces the notification. The one place a repeat is even visible |
-
-**Rebalancing.** When a consumer joins or dies, partitions are reassigned, and processing pauses on them. Newer incremental
-protocols reduce the pause. It matters because the delivery SLO is under a second, so **a rebalance shows up in your
-delivery latency**. Keep the group stable, and don't deploy it all at once.
-
-**Durability.** `acks=all` with `min.insync.replicas=2` means a publish is confirmed once two replicas have it.
-
-**Don't add partitions casually.** The key-to-partition mapping changes, so a conversation's new events can land in a
-different partition from its old ones, and ordering across that moment is lost. Provision generously at the start.
-The numbers still protect you here: a device orders by `seq` no matter what.
-
-**CDC, in this design.** A connector follows each Raft group's committed entries and publishes the new rows. It remembers
-its position, so it resumes after a restart. It sees only committed data, so consumers never see a message
-that later disappears. It publishes at least once, so it may repeat after a failover. Dual write has neither property.
-
-## Appendix E — Redis-class stores for the hot tier
-
-**Single-threaded execution.** One node executes commands one at a time, so each is atomic without locks. It's fast
-because everything is in memory: on the order of 100,000 simple operations a second per node, more with pipelining.
-
-**Structures used here.**
-
-| Key | Structure | Commands | Why this one |
-|-----|--------|----------|----------------------|
-| `session:{user}` | Hash | `HSET`, `HGETALL`, `EXPIRE` | One small map per user, read whole |
-| `members:{conv}` | Set | `SMEMBERS`, `SADD`, `SREM` | Membership, for fan-out |
-| `inbox:{user}` | Sorted set | `ZADD`, `ZRANGEBYSCORE`, `ZREMRANGEBYRANK` | Ordered by last change, and trimmed |
-| `cursor:{user}:{device}` | Hash | `HSET`, `HGET` | One field per conversation. Monotonic update in a short script |
-
-**Redis Cluster and hash tags.** The key space is split into 16,384 hash slots. If a key contains `{...}`, only that part is
-hashed, so `session:{7731}` and `inbox:{7731}` land together, and one pipeline can touch both.
-
-**A small trap with TTLs.** A TTL on the hash applies to the whole key, so while one device keeps refreshing, a dead device's
-field lives on. Store a last-seen time in the value and treat old fields as offline. Worst case, a push goes
-to a gateway that no longer has that socket, and it's dropped. Redis 7.4 added per-field TTLs, which is another route.
-
-**Persistence and what can be lost.** Replication is asynchronous, so a failover can lose the last moments of writes.
-`appendfsync everysec` loses up to about a second on a crash.
+> **Interviewer:** If Bob reads a chat on his laptop, how does the unread badge clear on his phone?
 
-::: why
-**Why that's acceptable here, and not for the numbers.** Lose a session entry and a push is skipped: the device repairs it.
-Lose an inbox entry and a head check might miss a change until that conversation's next message or the device's next full
-sync, which compares its cursors with each conversation's `last_seq`. Lose a cursor and the device re-sends it. Nothing here can lose a message, since none of it holds one. If the
-*sequence number* lived in Redis, a failover could hand the same number to two messages. **Same tool, different consequence,
-different decision.**
-:::
+#### User-level read cursor clears badges across the user's other 4 devices
 
-**The registry's load is reads, not memory.** About 5 M lookups a second, for 10 GB, is 50 or so nodes with most of their
-memory empty. Batching by gateway and caching a busy group's sessions for a second or two will cut that substantially, at the
-cost of a few pushes to stale addresses.
+<sub>Challenge 3 of 5 · multi-device read sync</sub>
 
-## Appendix F — Waking a phone: APNs and FCM
+- **1 · Advance user_read_seq.** `RECEIPT(read, up_to_seq=44)` updates both the laptop's cursor and Bob's user-level `read_seq` for `c-700`.
+- **2 · Lightweight SYNC_READ to 4 devices.** Receipt service looks up Bob's other online devices in Redis (at most 4) and sends a tiny `SYNC_READ { conv_id, read_seq: 44 }` control frame.
+- **3 · Offline phone catches up on SYNC.** If Bob's phone was offline, its next `SYNC` pulls the latest user `read_seq` and clears the badge automatically.
 
-**Why we can't just keep a socket open.** Mobile operating systems suspend background apps to save the battery. The only channel
-that reliably reaches a sleeping phone is the one the OS itself keeps: **APNs** on Apple devices, **FCM** on Android.
+Great question — that is at most four devices, never a thousand. First, the laptop's READ receipt advances Bob's user-level read sequence for that conversation. Second, the receipt service looks up Bob's other online devices in Redis — at most four — and sends a tiny SYNC_READ control frame. Third, if his phone was offline, its next SYNC pulls the updated read sequence and clears the unread badge automatically.
 
-**How it works.** The app gets a device token from the OS and registers it with our push platform. To wake it, the
-platform sends the token and a payload to Apple or Google, who deliver it over their own connection.
+> [!TIP]
+> **If asked, I'd say:** Receipts are cumulative up-to-sequence cursors on a dedicated low-priority service, completely isolated from live messages. Above fifty members, we stop broadcasting and aggregate into group read counts served on demand, killing the hundred-million-frame storm. And unread badges clear across a user's own devices with a tiny SYNC_READ to at most four devices.
 
-**What you can rely on, and what you can't.**
+> [!IMPORTANT]
+> **Coach:** That fix creates the next question: receipts are bounded — now what happens when one gateway node dies with half a million connections?
 
-| Property | Reality |
-|---------|-------------------------------------------|
-| Delivery | **Best-effort.** No delivery guarantee, and no reliable confirmation |
-| Order | Not guaranteed |
-| Offline storage | Limited. APNs keeps only the most recent notification per app for an offline device; FCM has its own limits |
-| Payload | Small: about 4 KB. Fine for a preview, not for a batch of messages |
-| Priority | High-priority sends can be throttled if they don't lead to something the user sees |
-| Collapse | Both support replacing an earlier notification with a newer one, which is how a burst becomes one banner |
+### 4.4 · Challenge 4: A gateway dies with 500,000 connections
 
-That's why a notification is **a hint to come and sync, and carries no responsibility for the message**. In the round, the
-line is: *"If the push platform's down, nothing is lost: the message is still in the log."*
+> [!IMPORTANT]
+> **Coach:** Challenge four tests operational realism at 100 M connections: the thundering reconnect herd.
 
-**Don't confuse the two "push"es.** *Push* in this design usually means a frame down an open WebSocket. *Push notification*
-means APNs or FCM. Say which one you mean, because interviewers notice.
+> **Interviewer:** One gateway node crashes with 500,000 active WebSockets. Walk me through the next ten seconds.
 
-## Appendix G — End-to-end encryption in plain words
+#### 500 k immediate reconnects = 100 k TLS/s + 100 k SYNCs/s
 
-**The change in one sentence.** Only devices hold the keys, so the server stores and forwards ciphertext it can't read.
+<sub>Challenge 4 of 5 · the trace</sub>
 
-**One-to-one.** Protocols of the Signal family set up a shared secret from published keys (an initial key agreement), then
-derive a new key per message (a **double ratchet**). A stolen key exposes little of the past or the future: **forward secrecy**.
-Each device of each person has its own session, so a message to someone with five devices is up to five ciphertexts, plus
-your own other devices.
+![Challenge 4 trace: 500 k simultaneous reconnects overload TLS and SYNC](video/svg/seq-c4-storm.svg)
 
-**Groups.**
+Trace the naive client when gateway forty-two dies. At t equals zero, gateway forty-two crashes and drops half a million TCP connections. All half-million clients reconnect immediately within five seconds — a hundred thousand full TLS handshakes a second. Surviving gateways pin at one hundred percent CPU on TLS crypto. Every reconnected phone immediately fires SYNC — a hundred thousand sync reads a second hitting the receipt and sync service and ScyllaDB. Cascading overload knocks out surviving gateways one by one.
 
-| Scheme | Send | Removing a member | Note |
-|-------|-------|--------------|---------------------------|
-| Pairwise | One ciphertext per member device | Nothing special | Up to thousands per message at 1,000 members |
-| **Sender keys** | One ciphertext per message; the key is shared pairwise beforehand | Everyone must get a new key: O(*n*) | What makes large E2E groups affordable |
-| MLS (RFC 9420) | One ciphertext | O(log *n*) tree updates | A newer standard, built for large groups |
+#### Surviving gateways and Receipt & sync saturate under a 500 k storm
 
-**What it does to this design.**
+<sub>Challenge 4 of 5 · the break</sub>
 
-- **Log, numbers, cursors, receipts:** unchanged, since they read no bodies.
-- **`MessageStored`:** the body is now an opaque blob, possibly with per-device parts, so 200 bytes may grow.
-- **Server-side search:** gone. Each device indexes locally.
-- **Edit and delete:** still events. The edit's text is encrypted like a message.
-- **Moderation:** abuse reports carry decrypted copies from the reporting user. Metadata (who, when, how often) is still visible
-  to the server, which matters to how privacy claims should be worded.
-- **A new device:** has no keys for the past, so history comes from another device, or an encrypted backup.
+![V3 break: thundering herd hits surviving Chat gateways and Receipt & sync](video/svg/v3-break-c4.svg)
 
-\newpage
+Here is V3 with the break marked. Surviving chat gateways choke on full TLS handshakes, And the receipt and sync service chokes on simultaneous SYNC queries.
 
-# One-page cheat card
+#### Jittered backoff + TLS 1.3 resumption + delta SYNC
 
-**The insight:** mailbox first, socket second. Store with a server sequence before anything is acknowledged. Every device catches
-up by cursor. Push only delivers early.
+<sub>Mechanism · 4 of 5</sub>
 
-**Numbers to compute:** (1) 100 M × 20 KB = **2 TB**; ÷ 500 k = 200, so **250–300 gateways**, sized by sockets. (2) 1 M/s × 200 B =
-200 MB/s = **20 TB/day**, 60 replicated, **~20 PB/year**: wide-column, tiered. (3) 1,000 × 999 = **a million receipts per
-message**: cursors, aggregated above a tier line.
+- **Protects.** `[L1-online-under-500ms]`, `[L2-offline-device-converges]`
+- **How it works.** Spread reconnects with 0–60 s jitter (~8.3 k/s), reuse TLS 1.3 session tickets, gate cursor-delta `SYNC` with token buckets, and drain deploys via `GOAWAY`.
+- **Rules out.** 12× lower peak reconnect rate; avoids full TLS handshakes and cascading regional overload.
+- **Costs.** Average 30 s reconnect wait after an unplanned host crash; zero messages lost.
 
-**Send:** dedup (in-flight, then table) → `last_seq + 1` → one Raft entry with message + dedup row → majority → ACK. One tick is a promise.
+The mechanism for challenge four. It protects `[L1-online-under-500ms]` and `[L2-offline-device-converges]` across the surviving fleet. Four layers working together: client-side exponential jittered backoff over zero to sixty seconds drops the rate twelvefold from a hundred thousand to eight point three thousand a second; TLS 1.3 session tickets skip expensive asymmetric handshakes; cursor-delta SYNC fetches only missed messages behind token-bucket admission control; and planned deploys drain gateways gracefully over minutes. That stops a single host crash from cascading across the region. The honest trade-off: users on a crashed host wait up to sixty seconds to reconnect, with zero message loss because every message lives in ScyllaDB, not in the gateway.
 
-**Order:** one Raft leader per conversation's partition; ~1,000 groups. Failover pauses, never reorders. Term fences a stale leader.
-No-op commits the tail.
+#### Jittered reconnect + TLS 1.3 resumption + admission-controlled delta SYNC
 
-**Lost ACK:** same `clientMsgId` returns the original. Retry horizon 7 days < dedup TTL 14 days. Dedup before numbering.
+<sub>Challenge 4 of 5 · the fix</sub>
 
-**Deliver:** the row is the event; CDC → log keyed by conversation → worker: members, sessions, push with a 200 ms deadline; offline
-gets a wake-up, a hint. A failed push isn't retried.
+![Challenge 4 protocol: 60 s jitter -> TLS 1.3 resumption -> admission-controlled delta SYNC](video/svg/seq-c4-fix.svg)
 
-**Sync:** **register first**, then cursors → inbox says what changed → read after cursor → `LIVE`. Repairs: reconnect, gap, **periodic
-head check for the tail**. Month offline: newest first, 20 each, holes filled on scroll.
+Walk the hardened reconnect flow. Clients apply uniform jitter over sixty seconds — spreading half a million sockets to eight point three thousand a second. Each reconnect uses TLS 1.3 session resumption — one round trip, minimal CPU. SYNC requests pass through token-bucket admission control on the receipt and sync service, Streaming only changed conversations after the device's cursor, newest twenty first. Zero messages lost, and surviving gateways stay under fifty percent CPU.
 
-**Groups:** shared log; inbox only says "changed", coalesced per second on the **trailing edge**. Membership changes are log entries;
-`join_seq` is exact.
+#### Hardening Chat gateway and Receipt & sync against 500 k reconnects
 
-**Receipts:** cursors, `max(old, new)`. Forward up to ~32 members; "read by 412" on demand above. *n*(*n*−1). `DELIVERED` means stored, not seen.
+<sub>Challenge 4 of 5 · V3 hardened</sub>
 
-**Reconnect:** jitter, resumption, least-loaded, small deltas, `RETRY_LATER`. Zone: 33 M over 10 min = 55 k/s × 10 = 550 k reads/s. Gradual drain, enforced by the pipeline.
+![Challenge 4 fix: hardened Chat gateway and Receipt & sync on V3](video/svg/v3-fix-c4.svg)
 
-**Storage:** `conv_id` routes to the Raft group; `bucket` (`seq >> 20`) is inside it. Hot 90 days, 5.4 PB; closed buckets go cold, erasure coded.
+On V3, both affected containers are hardened with no new boxes needed. Chat gateway enforces TLS 1.3 resumption and GOAWAY graceful drain. Receipt and sync enforces per-shard token-bucket admission control on SYNC.
 
-**Shed in order:** search, receipts, inbox, wake-ups, sync, live push. Never the commit.
+#### Hardening Chat gateway and Receipt & sync against 500 k reconnects
 
-**Delta:** an edit is a message with a `kind`. Unknown kinds still advance the cursor: **in version one**. E2E keeps log, numbers and cursors; loses search and moderation.
+<sub>Challenge 4 of 5 · V3 hardened</sub>
 
-**SLOs:** probe devices; integrity exactly zero; consumer lag separately.
+- **One level down.** Deploys send a `GOAWAY` frame with a random 0–300 s reconnect window so planned rollouts never spike traffic; unplanned crashes fall back to client 0–60 s jitter.
+- **Covers / does not.** Covers gateway crashes and planned deploys. Does not tell on-call when Kafka delivery silently lags 10 s (challenge 5).
+- **Rejected:** **Immediate reconnect with full history replay**: 500 k sockets in 5 s = 100 k TLS handshakes/s and 100 k syncs/s that knock over surviving nodes.
 
-**Say it honestly:** partition stalls for seconds on failover; region loss can cost seconds of acknowledged messages.
+One level down, planned deploys send GOAWAY with a random five-minute window so rollouts are invisible; unplanned crashes use client-side sixty-second jitter. This covers connection storms, leaving silent delivery degradation for challenge five. Rejected: immediate reconnect with full history replay — a hundred thousand TLS handshakes and syncs a second knock over the surviving fleet.
 
-**Close:** what I built · key trade-off · biggest risk · next.
+> **Interviewer:** What if Redis still points to the dead gateway for 30 seconds while a message arrives for Bob?
+
+#### ECONNREFUSED triggers instant eviction, Push fallback, and SYNC catch-up
+
+<sub>Challenge 4 of 5 · stale registry on dead gateway</sub>
+
+- **1 · Delivery worker hits ECONNREFUSED.** The worker tries gRPC push to dead gateway #42, fails fast (50 ms timeout / `ECONNREFUSED`), and deletes the stale Redis entry.
+- **2 · Instant fallback to Push platform.** The worker immediately dispatches a wake-up notification via APNs / FCM.
+- **3 · Zero loss via cursor SYNC.** Because the message is already durable in ScyllaDB (`[S1-no-loss-after-ack]`), Bob's phone catches it on reconnect via `SYNC` even if Push is delayed.
+
+This is where mailbox-first pays off. First, the delivery worker gets ECONNREFUSED or a fifty-millisecond timeout from the dead gateway and immediately deletes the stale Redis mapping. Second, it falls back to the push platform to wake Bob's phone. Third, even if Push is delayed, the message is already durable in ScyllaDB under `[S1-no-loss-after-ack]`. The moment Bob's phone reconnects, SYNC streams it in exact order.
+
+> [!TIP]
+> **If asked, I'd say:** Sixty-second client jitter drops a half-million reconnect storm twelvefold, paired with TLS 1.3 resumption and token-bucket admission control on SYNC. Planned deploys drain over five minutes with GOAWAY, and gateways hold zero durable state. Stale Redis entries fail fast, fall back to Push, and converge cleanly by cursor.
+
+> [!IMPORTANT]
+> **Coach:** That fix creates the final question: every failure mode is handled — how would you know when one of them is failing silently?
+
+### 4.5 · Challenge 5: How would you know it is broken?
+
+> [!IMPORTANT]
+> **Coach:** Challenge five is always observability — proving your SLOs end to end instead of staring at green CPU charts.
+
+> **Interviewer:** Your dashboards are green, CPU is at 30%, and yet users say messages arrive ten seconds late or disappear on their second phone. How would you catch that before Twitter does?
+
+#### Green ACK metrics hide a 12-second Kafka delivery consumer lag
+
+<sub>Challenge 5 of 5 · the trace</sub>
+
+![Challenge 5 trace: green ACK metrics mask a 12 s Kafka delivery lag](video/svg/seq-c5-silent.svg)
+
+Trace how a silent outage fools naive dashboards. Alice sends a message and gets ACK in eighty milliseconds — send availability and HTTP 200 charts look ninety-nine point nine nine percent green. The message service publishes sequence forty-two to Kafka. A bad deploy stalls the delivery worker consumer group by twelve seconds. Bob receives the message twelve seconds late — twenty-four times over our five-hundred-millisecond SLO. Every server-side 5xx and CPU dashboard stays green while users complain on social media.
+
+#### Server-side send metrics cannot see lag between Kafka and Delivery
+
+<sub>Challenge 5 of 5 · the break</sub>
+
+![V3 break: async Kafka + Delivery lag is invisible to send-path monitors](video/svg/v3-break-c5.svg)
+
+Here is V3 with the blind spot marked. Kafka lag builds silently behind the async boundary, And stalled delivery workers sit invisible to send-path HTTP and ACK monitors.
+
+#### Synthetic probe devices + symptom-pair diagnosis
+
+<sub>Mechanism · 5 of 5</sub>
+
+- **Protects.** `[S1-no-loss-after-ack]`, `[S2-no-duplicate-send]`, `[L1-online-under-500ms]`, `[L2-offline-device-converges]`
+- **How it works.** Synthetic sender/receiver pairs in every region run 1:1 and group chats every second, asserting `SEND→MSG` p99 < 500 ms, zero loss/dup, and offline `SYNC`.
+- **Rules out.** Silent Kafka lag, stuck Raft shards, stale registries, and broken multi-device convergence.
+- **Costs.** < 0.01% synthetic traffic + probe heartbeat and 2-of-3 quorum alerting.
+
+The observability mechanism. It directly verifies `[S1-no-loss-after-ack]`, `[S2-no-duplicate-send]`, `[L1-online-under-500ms]`, and `[L2-offline-device-converges]` in production. Synthetic probe device pairs in every region run real 1:1 and group chats every second, measuring true end-to-end SEND-to-MSG p99, asserting contiguous sequence numbers with zero loss and zero duplicates, and periodically disconnecting to test offline SYNC. That catches silent Kafka consumer lag, stuck Raft partitions, and broken multi-device convergence in seconds. Cost is negligible — under one hundredth of a percent of traffic — guarded by two-of-three quorum alerting.
+
+#### V4 adds synthetic Probe devices talking to real Chat gateways
+
+<sub>Challenge 5 of 5 · V4</sub>
+
+![V4: adds synthetic Probe devices to measure E2E delivery SLOs](video/svg/v4.svg)
+
+Version four — our final architecture. New: synthetic probe devices connecting through real chat gateways just like real phones, measuring true end-to-end delivery latency, zero loss, and cursor sync.
+
+#### Four metric pairs that tell on-call which box broke in 30 seconds
+
+<sub>Challenge 5 of 5 · symptom-pair diagnosis</sub>
+
+| Signal A | Signal B | Root cause & first action |
+|---|---|---|
+| High `ACK` p99 | ScyllaDB latency normal | Raft leader election / hot `conv_id` shard → inspect Raft term churn |
+| Green `ACK` 99.99% | Probe `SEND→MSG` p99 > 500 ms | Kafka `dlv` consumer lag or Redis timeout → check lag & rollback |
+| Spike in `SYNC` 503s | Live `SEND` rate steady | Gateway crash / reconnect storm → verify admission control & jitter |
+| ScyllaDB disk climbing | Flat msg/s rate | Hot-to-cold tiering / compaction stalled → check object-store tiering job |
+
+- **Rejected:** **Server-side HTTP 5xx and CPU alerts only**: dashboards stay green while Kafka consumer lag stalls online delivery by 10 seconds.
+
+Four symptom pairs on the on-call dashboard so an engineer isolates the root cause in thirty seconds. High ACK latency while ScyllaDB is healthy points straight to Raft leader election or a hot conversation shard. Green ACKs paired with rising probe end-to-end latency points to Kafka delivery lag or Redis timeouts. A spike in SYNC five-oh-threes while live sends stay flat means a gateway crashed and admission control is shedding the storm. And climbing ScyllaDB disk with flat message volume means the hot-to-cold storage tiering job stalled. Rejected: alerting on server-side HTTP 5xx and CPU alone — completely blind to async delivery lag.
+
+#### Synthetic probe devices: catch silent lag and missing messages
+
+<sub>Technology · probe devices</sub>
+
+- **How it is built.** Probe senders transmit stamped messages every second; paired probe receivers measure `SEND -> MSG` p99, verify contiguous `seq`, and run periodic offline `SYNC` checks.
+
+| Option | Why it is chosen, or why not |
+|---|---|
+| **Go synthetic client fleet running 1:1 and group probe chats across regions** | Green HTTP 200 and `ACK` metrics hide Kafka delivery lag, stale registries, and broken multi-device `SYNC`. |
+| Alerting on gateway CPU and `ACK` 5xx only | stays green while Kafka delivery lag delays messages by 10 seconds. |
+| Client telemetry alone | noisy mobile networks delay and skew alerts by minutes. |
+
+Background: building-blocks course, part 8 §8.1 and §8.4
+
+Probe senders transmit stamped messages every second; paired probe receivers measure SEND -> MSG p99, verify contiguous seq, and run periodic offline SYNC checks. Why: Green HTTP 200 and ACK metrics hide Kafka delivery lag, stale registries, and broken multi-device SYNC. Rejected: Alerting on gateway CPU and ACK 5xx only. stays green while Kafka delivery lag delays messages by 10 seconds. Client telemetry alone. noisy mobile networks delay and skew alerts by minutes.
+
+> **Interviewer:** What if the probe service itself has a bug and pages on-call at 3 a.m.?
+
+#### 2-of-3 quorum paging + separate probe heartbeat
+
+<sub>Challenge 5 of 5 · when the checker itself breaks</sub>
+
+- **1 · 2-of-3 quorum alert.** Page P1 only when **probe E2E breach** agrees with at least one internal signal (Kafka consumer lag, gateway drop rate, or ScyllaDB quorum errors).
+- **2 · Probe self-heartbeat.** If probes stop reporting altogether, fire a lower-severity 'observability degraded' ticket — never a false P1 outage page.
+
+Two guardrails so the checker never cries wolf. First, two-of-three quorum paging: a P1 page fires only when probe end-to-end latency agrees with at least one internal signal like Kafka lag or gateway drops. Second, a separate probe self-heartbeat: if the probe fleet itself crashes, it opens a lower-severity observability ticket instead of waking everyone for a fake outage.
+
+> [!TIP]
+> **If asked, I'd say:** Synthetic probe devices measure real end-to-end delivery latency, zero loss, and offline sync convergence. Symptom pairs isolate Raft stalls, Kafka lag, reconnect storms, and storage tiering in thirty seconds. And two-of-three quorum alerting prevents the probe itself from false-paging on-call.
+
+> [!IMPORTANT]
+> **Coach:** That completes V4. Now, before the recap, when do you NOT need any of this?
+
+## 5 · When you don't need all this
+
+*The simpler design, what it gives up, and the crossover number*
+
+Chapter five: when you don't need all this. Before the recap, here is the simpler design I would ship at ten to a hundred times smaller scale, and the exact crossover numbers from chapter two.
+
+#### One Go chat service and one PostgreSQL primary
+
+<sub>Alternate path</sub>
+
+![Alternate design: one Go chat service + PostgreSQL primary](video/svg/alt.svg)
+
+The alternate path: no ScyllaDB cluster, no Kafka, no multi-Raft sequencer, no separate receipt service. One Go chat service, And one PostgreSQL primary.
+
+#### One Go chat service and one PostgreSQL primary
+
+<sub>Alternate path</sub>
+
+- **How it works.** A few Go pods terminate WebSockets behind an ALB and write straight to PostgreSQL. A transaction increments `conv_seq`, inserts `messages` with a unique `(conv_id, client_msg_id)` index, and uses `LISTEN/NOTIFY` or Redis pub/sub for cross-pod push.
+- **What it gives up.** Dedicated 500 k-socket gateway tier (deploys drop sockets), petabyte wide-column sharding, Kafka replayable event log, and partitioned Raft sequencers.
+
+One SQL transaction increments the conversation sequence, inserts the message with a unique constraint on client message ID, and notifies peer pods for live push. What it gives up: deploys disconnect active WebSockets, storage stops at a few terabytes on one primary, and there is no replayable Kafka log for independent consumers.
+
+From chapter two, two numbers draw the crossover line: twenty to fifty thousand durable indexed writes a second saturates one PostgreSQL primary, And half a million concurrent sockets makes co-located WebSocket deploys trigger reconnect storms.
+
+> [!TIP]
+> **If asked, I'd say:** Below roughly five thousand messages a second and fifty thousand concurrent connections, I would ship one Go service on PostgreSQL, and name the exact metric that triggers splitting out gateways, ScyllaDB, and Kafka.
+
+## 6 · Recap
+
+*The final C4 views, the full ERD, the stack, mistakes, and follow-ups*
+
+Chapter six: the recap. The final container view with every mechanism badged, both component views we opened, the full physical ERD once, the stack against its rivals, common mistakes, and follow-ups.
+
+#### V4 with every mechanism placed on the container that owns it
+
+<sub>Recap · the final container view</sub>
+
+![Final C4 container view (V4) with mechanism badges](video/svg/recap.svg)
+
+Version four, the final container view, with its mechanisms one at a time. Chat gateway: five hundred thousand WebSockets per host, client jittered reconnects, TLS 1.3 resumption, and graceful drain. Message service: partitioned multi-Raft sequencer with client message ID dedup before numbering. Message store: ScyllaDB shared conversation log keyed by conversation ID and sequence, tiered hot-to-cold. Event log: Kafka partitioned by conversation ID, decoupling ACK from fan-out and replay. Delivery workers: batched Redis lookups, coalesced gateway pushes, and offline Push fallback. Session registry: Redis Cluster soft state with sixty-second heartbeat TTLs. Receipt and sync service: cumulative cursors, aggregated counts above fifty members, and admission-controlled SYNC. And probe devices: synthetic end-to-end chats verifying latency, zero loss, and cursor convergence.
+
+#### Every component inside the Message service, badged
+
+<sub>Recap · inside the Message service</sub>
+
+![C4 component recap: inside the Message service](video/svg/recap-msg.svg)
+
+Inside the message service container. Shard router hashes conversation ID to its Raft group leader. Dedup table checks client message ID before any sequence number is minted. Conversation sequencer commits last-seq plus one across the Raft quorum. Store writer appends durably to ScyllaDB at LOCAL_QUORUM. Event outbox publishes the ordered event to Kafka.
+
+#### Every component inside the Delivery workers, badged
+
+<sub>Recap · inside the Delivery workers</sub>
+
+![C4 component recap: inside the Delivery workers](video/svg/recap-dlv.svg)
+
+And inside the delivery workers container. Log consumer reads conversation-partitioned Kafka batches. Member cache resolves group rosters up to a thousand members. Session locator pipelines Redis HGETALL calls for online devices. Gateway pusher sends coalesced gRPC MSG batches per gateway host. Push dispatcher wakes offline devices through the external push platform.
+
+#### The whole physical ERD, once, as the challenges left it
+
+<sub>Recap · the physical data model</sub>
+
+![Final physical ERD: ScyllaDB durable tables + Raft sequencer state + Redis session registry](video/svg/erd-physical.svg)
+
+The complete physical model, once. Chapter three built conversations, messages, device cursors, and the Redis session registry. Challenge one added client message ID and the Raft sequencer state. Challenge two added inbox index plus edit and delete timestamps. Challenge three added group read counts. Every single table and column arrived only when a problem forced it.
+
+#### Every container choice, what we rejected, and why
+
+<sub>Recap · the stack against its rivals</sub>
+
+| Container | Choice | Rejected | The deciding reason |
+|---|---|---|---|
+| Chat gateway | Go + epoll, NLB | app pods, long-poll | 500 k sockets/host; graceful drain |
+| Message store | ScyllaDB (conv, seq) | Postgres, doc DB | 1 M/s LSM appends; ~21.6 PB tiered |
+| Message service | Go + Multi-Raft | LWT, Redis INCR | contiguous seq + atomic dedup |
+| Event log | Kafka (conv_id) | sync fan-out, queue | decouples ACK; ordered replay |
+| Delivery workers | Go Kafka consumers | inbox copies | 1 log write; batched GW + Push |
+| Session registry | Redis Cluster | SQL table, gossip | 3.3 M/s heartbeats; 60 s soft TTL |
+| Receipt & sync | Go + ScyllaDB | group broadcast | cursors; aggregates > 50; gated SYNC |
+| Probe devices | Go E2E probes | CPU/5xx alerts only | measures E2E p99, loss/dup, SYNC |
+
+The stack on one slide, as I would leave it on the whiteboard. Chat gateway: Go + epoll, NLB. Not app pods, long-poll. 500 k sockets/host; graceful drain. Message store: ScyllaDB (conv, seq). Not Postgres, doc DB. 1 M/s LSM appends; ~21.6 PB tiered. Message service: Go + Multi-Raft. Not LWT, Redis INCR. Contiguous seq + atomic dedup. Event log: Kafka (conv_id). Not sync fan-out, queue. Decouples ACK; ordered replay. Delivery workers: Go Kafka consumers. Not inbox copies. 1 log write; batched GW + Push. Session registry: Redis Cluster. Not SQL table, gossip. 3.3 M/s heartbeats; 60 s soft TTL. Receipt and sync: Go + ScyllaDB. Not group broadcast. Cursors; aggregates > 50; gated SYNC. Probe devices: Go E2E probes. Not CPU/5xx alerts only. Measures E2E p99, loss/dup, SYNC.
+
+> [!IMPORTANT]
+> **Coach:** Naming a technology is never the Staff signal. Naming the failure mode or arithmetic that rules out its closest rival is.
+
+#### Five traps interviewers watch for in chat & messaging
+
+<sub>Recap · the mistakes that cost most</sub>
+
+| Common mistake | What to do instead |
+|---|---|
+| Push to WebSocket first, write to DB async | Store durably with server `seq` before returning `ACK` (`[S1-no-loss-after-ack]`) |
+| Order messages by client timestamps or Snowflake | Single per-conversation Raft sequencer issuing contiguous `seq` (`[S3-per-conv-total-order]`) |
+| Copy group messages into 1,000 member inboxes | Shared conversation log (1 write) + lightweight `inbox_index` |
+| Broadcast per-reader read receipts in large groups | Cumulative `up_to_seq` cursors + aggregate counts above 50 members |
+| Conflate online presence with the message path | Keep presence in a separate lossy service (SD-13), never on the send path |
+
+> [!IMPORTANT]
+> **Coach:** Five mistakes that sink otherwise strong candidates. Pushing to the socket before writing to disk. Always store durably before returning ACK. Ordering by client clocks or unsynchronized Snowflake IDs. Use a single per-conversation sequencer. Copying group messages into a thousand inboxes. Use a shared conversation log and an inbox change index. Broadcasting per-reader receipts in large groups. Aggregate above fifty members and use cumulative cursors. And conflating online presence with durable messaging. Keep presence out of the message path.
+
+#### Questions you should be ready for next
+
+<sub>Recap · follow-ups</sub>
+
+| Follow-up question | Where this video answers it |
+|---|---|
+| End-to-end encryption (E2E) | Search moves on-device; groups use Signal Sender Keys per device |
+| Multi-region active-active | Home each chat in one region + async repl; bounded failover reorder window |
+| 1 M-subscriber broadcast channels | Hierarchical fan-out tree + deliberate sampling (see SD-10) |
+| Media attachments | Presigned object-store URLs + CDN; only metadata pointers in message log |
+| Manager / EM layer | MVP: 1:1 → groups → receipts; 4 teams; levers: GW RAM & 21.6 PB tiering |
+
+Five follow-ups interviewers commonly ask next. End-to-end encryption: the server can no longer read message bodies, so search moves on-device, and groups switch to Sender Keys to avoid encrypting a message a thousand times per send. Multi-region active-active: home each conversation in one primary region with async replication, and state the bounded failover reordering trade-off honestly. One-million-subscriber broadcast channels: that is a different archetype — hierarchical fan-out with sampling, covered in SD-10. Media attachments: upload binaries directly to object storage via presigned URLs and a CDN, keeping only pointers in the message log. And at the Engineering Manager layer: sequence the rollout from 1:1 store-then-deliver to shared-log groups and receipt aggregation; split ownership across Connection Tier, Messaging Core, Sync and Clients, and Search; and manage the two biggest bills — gateway RAM and tiering twenty-one petabytes of history.
+
+> [!TIP]
+> **If asked, I'd say:** Start from the mailbox, not the socket. Append every message durably with a server-assigned sequence number and client message ID dedup before acknowledging the sender. Let every device catch up by cursor — so online push, offline sync, five devices, and thousand-member groups all run on one clean, resilient path.
+
+Thanks for watching. The written reference design, generated from this exact script, is linked below.
+
+## Implementation Lab & Reproducible Workspace
+
+Everything in this design is reproducible from files in this folder:
+
+| File | What it is |
+|---|---|
+| [`workspace.dsl`](workspace.dsl) | the one C4 workspace (`c4-diagrams`) behind every C4 picture (context, containers, components) |
+| [`views.json`](views.json) | every version (V1 … Vn), flow, challenge break/fix zoom and the recap, derived from that workspace |
+| [`stack.json`](stack.json) | each container's technology, how it is built, the rivals rejected and why |
+| [`video/src/`](video/src/) | the slides and narration this document and the video are both generated from |
+
+Rebuild: `python3 .claude/skills/reference-solution/scripts/ref_solution.py all SD-09` (stages: diagrams · deck · markdown · video · publish · clean).

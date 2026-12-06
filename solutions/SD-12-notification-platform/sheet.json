@@ -3,53 +3,172 @@
   "id": "SD-12",
   "title": "Notification & push platform",
   "level": "Staff L6/L7",
-  "thesis": "Governance is the product, not the vendor HTTP call: separate intent intake from delivery, enforce 72h dedup, consent, local quiet hours and caps once in memory for 20 teams, isolate priority lanes, and drive fallback and SMS spend from real receipts.",
+  "thesis": "Accept the intent, then deliver: one gate decides dedup, consent, quiet hours and caps per user; lanes, a stop barrier and receipts keep delivery fast, stoppable and affordable.",
   "scale": [
-    ["30 B / month", "1 B notifications/day across 500 M users"],
-    ["65·20·13·2 %", "push · in-app · email · SMS channel mix"],
-    ["90 d · forever", "90-day ledger (45 TB) · 500 M user profiles"],
-    ["116,000 / s", "10× campaign peak alongside 7,000/s critical"],
-    ["$12.4 M / mo", "2 % SMS ($0.02) = 97 % of total monthly spend"]
+    [
+      "30 B / month",
+      "1 B notifications/day across 500 M users"
+    ],
+    [
+      "65·20·13·2 %",
+      "push · in-app · email · SMS channel mix"
+    ],
+    [
+      "90 d · forever",
+      "90-day ledger (45 TB) · 500 M user profiles"
+    ],
+    [
+      "116,000 / s",
+      "10× campaign peak plus 7,000/s transactional"
+    ],
+    [
+      "$12.4 M / mo",
+      "2 % SMS ($0.02) = 97 % of total monthly spend"
+    ]
   ],
   "fr": [
-    ["FR1 Submit", "1:1 intents & campaigns + idempotency key → 202"],
-    ["FR2 Govern", "72h dedup, consent, quiet hours, 24h caps, render"],
-    ["FR3 Deliver", "push, email, SMS, inbox; receipt-gated fallback"],
-    ["FR4 Halt", "cancel an active campaign across workers in ≤ 5 s"],
-    ["FR5 Inbox", "serve in-app feed; write-through prefs & tokens"]
+    [
+      "FR1 Submit",
+      "1:1 intents & campaigns + idempotency key → 202"
+    ],
+    [
+      "FR2 Govern",
+      "72 h dedup, consent, quiet hours, daily caps, render"
+    ],
+    [
+      "FR3 Deliver",
+      "push, email, SMS, inbox; receipt-gated fallback"
+    ],
+    [
+      "FR4 Halt",
+      "cancel an active campaign across workers in ≤ 5 s"
+    ],
+    [
+      "FR5 Inbox",
+      "in-app feed; preferences and device binding"
+    ]
   ],
-  "out": "warehouse SQL segmentation, mobile OS lock-screen UI, two-way chat (SD-09), live presence (SD-13).",
+  "out": "audience queries, OS tray, chat (SD-09), presence (SD-13).",
   "nfr": [
-    ["116,000 / s", "peak evaluation & bulk throughput (7k/s critical)"],
-    ["≤ 3 s p99", "critical transactional delivery (2FA, resets)"],
-    ["≤ 5 s", "campaign kill-switch propagation to 0 sends"],
-    ["0 duplicates", "per (user_id, idempotency_key) over 72 hours"],
-    ["99.99 %", "intake availability; every intent auditable"]
+    [
+      "116 k/s",
+      "campaign peak (7 k/s transactional)"
+    ],
+    [
+      "≤ 3 s p99",
+      "critical alert on device"
+    ],
+    [
+      "≤ 5 s",
+      "halt → no new send"
+    ],
+    [
+      "one per key",
+      "(team, user, key), 72 h"
+    ],
+    [
+      "99.99 %",
+      "intake; every intent resolves"
+    ]
   ],
   "estimates": [
-    ["116,000 / s", "1 B ÷ 86,400 s × 10× peak", "in-memory Redis Lua gate; no SQL join per send"],
-    ["500 GB", "500 M users × ~1 KB profile", "sharded Redis cache + Cassandra by user_id"],
-    ["208 GB", "192 GB 72h dedup + 16 GB 24h caps", "atomic Lua SET NX EX 72h + counter on {user_id}"],
-    ["45 TB", "1 B/day × 500 B × 90 days", "Cassandra by (user_id, day_bucket), 90-day TTL"],
-    ["75k·15k·2.3k/s", "peak push · email · SMS egress", "warm HTTP/2 pools, vendor token buckets"],
-    ["$12.0 M / mo", "20 M SMS/day × $0.02 × 30 d", "ban non-critical SMS fallback; tenant $ quotas"]
+    [
+      "58 k in flight",
+      "116 k/s × 0.5 s vendor call",
+      "202, send from a queue"
+    ],
+    [
+      "3,600 s vs 3 s",
+      "400 M ÷ 110 k/s",
+      "separate priority lanes"
+    ],
+    [
+      "350 k ops/s",
+      "claim + cap + prefs; ~400 GB",
+      "per-user state in memory"
+    ],
+    [
+      "1 M races/day",
+      "1 B × 1 % × 10 %",
+      "atomic set-if-absent"
+    ],
+    [
+      "45 TB",
+      "1 B × 500 B × 90 d",
+      "partition (user, day), expire"
+    ],
+    [
+      "$12.4 M/mo",
+      "SMS 20 M/d × $0.02 = $12 M",
+      "SMS fallback: critical only"
+    ],
+    [
+      "3 s budget",
+      "3 − 0.9 − 0.8 = 1.3 s ours",
+      "0.2 gate, 0.2 queue, 0.9 spare"
+    ]
   ],
   "api": [
-    ["POST /v1/notifications + Idempotency-Key", "202 notif_id; priority locked to template_id", "FR1"],
-    ["POST /v1/campaigns", "202 campaign_id from audience URI + template_id", "FR1"],
-    ["POST /v1/campaigns/{id}:cancel", "200 halted + sent count; < 1 s pub/sub kill bit", "FR4"],
-    ["GET /v1/users/{id}/inbox · PATCH .../preferences", "in-app feed (filters retracted); write-through prefs", "FR2·5"],
-    ["POST /v1/webhooks/{provider}", "HMAC receipts, 410 revoke, bounces, STOP opt-out", "FR2·3"]
+    [
+      "POST /v1/notifications + Idempotency-Key",
+      "202 notif_id; retry → 200 duplicate",
+      "FR1"
+    ],
+    [
+      "POST /v1/campaigns · {id}:cancel",
+      "202 id · 200 halted + sent",
+      "FR1·4"
+    ],
+    [
+      "PATCH …/preferences · PUT …/devices/{id}",
+      "consent, quiet hours · token",
+      "FR2·3"
+    ],
+    [
+      "GET …/inbox · POST /v1/webhooks/{vendor}",
+      "feed · receipts",
+      "FR3·5"
+    ]
   ],
   "view": "recap",
-  "v1": "20 product teams POST intents to stateless Go API → Cassandra ledger + Postgres templates → single Kafka queue → Go channel dispatchers → APNs, FCM, SES, Twilio; users read inbox via API.",
+  "v1": "Stateless Go API → Cassandra ledger → one Kafka queue → dispatchers → vendors. Duplicate check is read-then-write.",
   "challenges": [
-    ["5 retries + 3 a.m. spam", "race duplicates + 20 teams ignore sleep", "<b>central policy gate</b>: Lua on <code>{user_id}</code> + 08:00 wake buckets", "V2"],
-    ["400M blast vs password reset", "1 FIFO queue delays 2FA by 60 minutes", "<b>3 physical Kafka lanes</b> + template-locked priority + tenant buckets", "zoom"],
-    ["typo after 80M sent", "DB cancel leaves 40M draining in Kafka", "<b>Redis pub/sub kill bit</b> + pre-send guard; collapse-id overwrite", "zoom"],
-    ["push timeout → SMS storm", "timeout is ambiguous: duplicates + $500k", "<b>webhook receipts + Redis CAS fallback</b>; dual-vendor breakers", "V3"],
-    ["dead tokens, 6% bounce, iPad", "410 waste, blocked domain, DM leak", "<b>410 revoke + 3% bounce halt</b>; isolated IP pools; ID-only wake", "zoom"],
-    ["green queues, silent +49 SMS", "HTTP 201 != handset delivery", "<b>canary prober</b>: prefix receipt SLI, SIM loopbacks, conservation", "V4"]
+    [
+      "retries, 3 a.m. spam",
+      "copies race",
+      "<b>one gate, one script per user</b>",
+      "V2"
+    ],
+    [
+      "400 M vs a reset",
+      "code waits 1 h",
+      "<b>3 lanes</b>, class on template",
+      "zoom"
+    ],
+    [
+      "typo, 80 M sent",
+      "queued still send",
+      "<b>halted set</b> checked pre-send",
+      "zoom"
+    ],
+    [
+      "timeout, then arrives",
+      "duplicates, SMS bill",
+      "<b>expiry, receipt wait, CAS</b>",
+      "V3"
+    ],
+    [
+      "dead tokens, bounces",
+      "throttled, leaked",
+      "<b>revoke, halt at 3 %</b>, split pools",
+      "zoom"
+    ],
+    [
+      "green, but silent",
+      "queued ≠ delivered",
+      "<b>receipts by route</b>, canaries",
+      "V4"
+    ]
   ],
   "back": {
     "component": "recap-gov",
@@ -57,17 +176,41 @@
     "erd": "erd-physical",
     "contracts": [
       [
-        "Submit intent & halt campaign (FR1, FR4)",
-        "POST /v1/notifications  Idempotency-Key: ord-882\n{\"user_id\": 42, \"template_id\": \"pw_reset_v2\", \"vars\": {\"code\": \"839201\"}}\n→ 202 {\"notif_id\": \"n-901\", \"priority\": \"critical\"}\nPOST /v1/campaigns/c-55:cancel → 200 {\"state\": \"halted\"}"
+        "Submit and halt (FR1, FR4)",
+        "POST /v1/notifications  Idempotency-Key: ord-882\n{\"user_id\": 42, \"template_id\": \"order_shipped\",\n \"vars\": {\"order\": \"882\"}}\n→ 202 {\"notif_id\": \"n-901\", \"state\": \"accepted\"}\nPOST /v1/campaigns/c-55:cancel → 200 \"halted\""
       ],
       [
-        "Atomic Lua gate on {user_id} shard (M1)",
-        "if redis.call('SET', 'dedup:{u}:'..key, 1, 'NX', 'EX', 259200) == false\n  then return 'SUPPRESSED_DUP' end\n-- check consent bitmask; if quiet hours & !critical → delay.{wake_15m}\nif priority == 'bulk' and redis.call('INCR', 'cap:{u}:'..day) > 3\n  then return 'SUPPRESSED_CAP' end"
+        "The gate, one script on shard {u} (M1)",
+        "if not **set_if_absent**(dedup(u, key), ttl=72h): DUPLICATE\nif not pref(u).allows(category): SUPPRESSED\nif quiet(u, now) and not urgent: DEFER(next_wake)\nif marketing and **incr(cap(u))** > 3: SUPPRESSED\nreturn SEND        # sweeper republishes stuck rows"
       ],
       [
-        "Pre-send kill barrier & CAS fallback (M3, M4)",
-        "if cid in local_halted or redis.sismember('campaigns:halted', cid):\n  ledger.mark_halted(user_id, notif_id); return\n-- on timeout, wait T_wait=15s then atomic fallback claim:\nCAS notif:n-901: set channel='email' IF status != 'delivered'"
+        "Stop barrier and fallback (M3, M4)",
+        "before send: if campaign in **halted**: resolve HALTED\n410 → fall back now; timeout → retry, **same IDs**\npush expiry ≤ 15 s wait, then\nCAS channel = next **IF not delivered**"
       ]
+    ],
+    "ops": {
+      "sli": "<b>receipts ÷ accepted</b> by channel, vendor, prefix (under 80 %: shift vendor) · critical canary over 3 s pages · conservation of intents every minute",
+      "cost": "SMS is 97 % of ~$12.4 M a month: track <b>SMS $ per team per day</b>; levers: critical-only fallback, per-team money cap",
+      "rollout": "ship the gate in shadow, then team by team; templates reviewed in CI; kill switch drilled monthly",
+      "org": "contract: <b>template + idempotency key</b>; team faults (422, bounce halt, budget) page the team; platform pages on intake, latency, receipts, halt"
+    }
+  },
+  "ask": [
+    "Who calls, in what shape? (20 teams; single and 400 M)",
+    "What must a user never see? (twice · opted out · 3 a.m.)",
+    "How fast must a wrong campaign stop? (seconds)"
+  ],
+  "traps": [
+    "Read the key, then send: two copies both read nothing",
+    "Push timed out, send SMS: duplicates and an SMS storm"
+  ],
+  "crux": {
+    "estimates": [
+      3,
+      4
+    ],
+    "challenges": [
+      1
     ]
   }
 }

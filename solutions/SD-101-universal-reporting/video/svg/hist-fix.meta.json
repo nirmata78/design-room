@@ -1,0 +1,43 @@
+{
+  "key": "hist-fix",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:log",
+    "e:src",
+    "e:flat",
+    "e:ver",
+    "e:hist",
+    "e:sink",
+    "e:epoch",
+    "e:olap"
+  ],
+  "edge_keys": [
+    "l:src-log",
+    "l:src-flat",
+    "l:flat-ver",
+    "l:ver-hist",
+    "l:ver-sink",
+    "l:hist-sink",
+    "l:sink-olap",
+    "l:sink-epoch",
+    "l:epoch-log"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-ingest",
+  "full": false,
+  "source": "comp-ingest",
+  "overflow": [],
+  "renderer": "native"
+}

@@ -1,0 +1,21 @@
+[
+  [
+    "e:user"
+  ],
+  [
+    "e:rep",
+    "l:user-rep"
+  ],
+  [
+    "e:surf",
+    "l:surf-rep"
+  ],
+  [
+    "e:acl",
+    "l:rep-acl"
+  ],
+  [
+    "e:oltp",
+    "l:oltp-rep"
+  ]
+]

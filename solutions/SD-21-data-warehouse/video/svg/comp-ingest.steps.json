@@ -1,0 +1,26 @@
+[
+  [
+    "e:src",
+    "e:reader",
+    "e:consumer",
+    "e:log",
+    "l:reader-src",
+    "l:consumer-src",
+    "l:reader-log",
+    "l:consumer-log"
+  ],
+  [
+    "e:check",
+    "e:registry",
+    "l:check-log",
+    "l:check-registry"
+  ],
+  [
+    "e:lander",
+    "e:lake",
+    "e:catalog",
+    "l:check-lander",
+    "l:lander-lake",
+    "l:lander-catalog"
+  ]
+]

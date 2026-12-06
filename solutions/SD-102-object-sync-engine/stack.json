@@ -1,0 +1,248 @@
+{
+  "_doc": "Single source for SD-102's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py.",
+  "stack": [
+    {
+      "id": "client",
+      "heading": "Client SDK: a local store with an overlay of pending edits",
+      "kicker": "Technology · client SDK",
+      "title": "IndexedDB on the web, SQLite on phones and desktop, one SDK API",
+      "pick": "A TypeScript SDK over IndexedDB on the web; the same API over SQLite on iOS, Android and desktop",
+      "why": "The UI reads and writes a local database inside one frame, works offline for days, and every platform speaks the same sync protocol.",
+      "how": "Server rows live in a local table with their version; pending mutations sit in a durable queue, applied on top as an overlay. Live queries re-run on the changed keys only.",
+      "detail": "The SDK, not each feature, owns the store, the queue, the rebase and the migrations: a product team writes a projection and a mutator.",
+      "rejected": [
+        [
+          "An HTTP cache or a service-worker cache of API responses",
+          "Responses are screens, not rows: no queries across them, no overlay for pending edits, nothing to evict by scope."
+        ],
+        [
+          "Replicating the whole server database to the device",
+          "A 5 M-object workspace is 5 GB; and a full replica cannot drop the rows one member lost access to."
+        ]
+      ],
+      "summary": [
+        "Client SDK",
+        "IndexedDB · SQLite, one API",
+        "HTTP cache, full replica",
+        "rows, not screens; an overlay; partial by query"
+      ],
+      "course": "design-room theory, chapter 14 (local-first sync) and chapter 9 (real-time and connections)"
+    },
+    {
+      "id": "sync",
+      "heading": "Sync server: a Go WebSocket tier that holds sessions",
+      "kicker": "Technology · sync server",
+      "title": "One socket per client: subscriptions, fingerprints, reach",
+      "pick": "A Go service holding WebSockets, about 50 k sessions per instance",
+      "why": "500 ms needs a held connection; Go keeps tens of thousands of sockets per instance at a few kilobytes each, plus each session's fingerprints.",
+      "how": "A session registers subscriptions (a projection and its arguments); the server records which objects and versions the session holds and through which homes each reaches it. It reads the change feed, decides per session put, patch or evict, and writes frames on two lanes, evictions first.",
+      "detail": "Sessions are sticky to an instance by workspace where possible, so one workspace's feed is read by few instances. Everything it holds can be rebuilt from the client's cursor and a re-subscribe, which is what makes it drainable.",
+      "rejected": [
+        [
+          "HTTP long-polling",
+          "A new request per change: per-request auth and routing at 400 k deltas a second, and ordering across requests is the client's problem."
+        ],
+        [
+          "A managed pub/sub topic per project",
+          "Fan-out without a per-session decision: a message published to a project topic cannot be withheld from a member who just lost access."
+        ]
+      ],
+      "summary": [
+        "Sync server",
+        "Go WebSocket, ~50 k sessions each",
+        "long-polling, a topic per project",
+        "a per-session decision on every frame"
+      ],
+      "course": "design-room theory, chapter 9 (real-time and connections: held connections, fan-out)"
+    },
+    {
+      "id": "log",
+      "heading": "Change log: logical decoding into Kafka, one partition per workspace",
+      "kicker": "Technology · change log",
+      "title": "The database's own log, ordered per workspace",
+      "pick": "PostgreSQL logical decoding (via Debezium) into Kafka, keyed by workspace",
+      "why": "Every committed change, in commit order per workspace, with before and after images, without touching the write path.",
+      "how": "Each transaction bumps its workspace's sequence and stamps the rows it writes with it. A connector per shard reads the write-ahead log and produces each row change keyed by workspace, so one workspace is one ordered stream. Seven days are kept: that is the catch-up window.",
+      "detail": "Membership and visibility changes are rows too, so they arrive in the same stream, in the same order as the data they govern.",
+      "rejected": [
+        [
+          "Dual writes from the application",
+          "A commit that reaches the database but not the second system is a client that never hears of it."
+        ],
+        [
+          "LISTEN/NOTIFY or polling updated_at",
+          "Not durable and not replayable: a reconnecting client has nothing to catch up from."
+        ]
+      ],
+      "summary": [
+        "Change log",
+        "logical decoding → Kafka, by workspace",
+        "dual writes, NOTIFY, polling",
+        "one durable order per workspace"
+      ],
+      "course": "design-room theory, chapter 6 (messaging and streams: logs, ordering, change capture)"
+    },
+    {
+      "id": "inval",
+      "heading": "Invalidator: a Go consumer group keyed by workspace",
+      "kicker": "Technology · invalidator",
+      "title": "Coalesce changes per object, route them to the instances that care",
+      "pick": "A Go consumer group on the change log, partitioned by workspace",
+      "why": "Turns raw row changes into compact invalidations once per change, not once per subscriber, and is the one place that can slow a noisy workspace down.",
+      "how": "Within a 50 ms window per workspace it keeps only the newest version of each object, joins the object's homes, and publishes one invalidation (id, version, changed fields, homes, lane) per object to the topic of each sync instance that holds that workspace.",
+      "detail": "Access changes go on a separate priority lane. A workspace over its budget gets a wider window, so its own members wait a little, and nobody else does.",
+      "rejected": [
+        [
+          "Re-running every affected subscription's query",
+          "400 k queries a second, and 50 M on one shard for one automation: the database becomes the fan-out."
+        ],
+        [
+          "Database triggers that notify each session",
+          "The fan-out runs inside the write transaction: a bulk edit holds locks while it notifies thousands of sessions."
+        ]
+      ],
+      "summary": [
+        "Invalidator",
+        "Go consumers, by workspace, 50 ms window",
+        "re-query per change, triggers",
+        "one invalidation per object, not per subscriber"
+      ],
+      "course": "design-room theory, chapter 11 (feeds and fan-out) and chapter 6 (streams)"
+    },
+    {
+      "id": "db",
+      "heading": "Work graph database: PostgreSQL, sharded by workspace",
+      "kicker": "Technology · work graph database",
+      "title": "PostgreSQL: one workspace on one shard, mutators in transactions",
+      "pick": "PostgreSQL, sharded by workspace; the largest workspaces on their own shards",
+      "why": "A move across projects is several rows that must change together; one workspace on one shard makes every mutator a local transaction with one sequence.",
+      "how": "Every mutator runs as one transaction: it checks the invariant against current rows, writes them, bumps the workspace's sequence and records the client's last applied mutation. Logical decoding publishes the result.",
+      "detail": "30 TB in all, a few hundred gigabytes per shard. The sequence row is the one hot row per workspace; at 10,000 tasks in one automation it is batched: one transaction, one sequence bump per batch.",
+      "rejected": [
+        [
+          "A document store, one document per task",
+          "No transaction across a task, its homes and the sequence: a move can be half applied."
+        ],
+        [
+          "A globally replicated SQL database",
+          "Each workspace is homed in one region; paying cross-region consensus on every write buys nothing here."
+        ]
+      ],
+      "summary": [
+        "Work graph DB",
+        "PostgreSQL, sharded by workspace",
+        "document store, global SQL",
+        "one transaction and one sequence per workspace"
+      ],
+      "course": "design-room theory, chapter 3 (partitioning) and chapter 7 (correctness under failure)"
+    },
+    {
+      "id": "loader",
+      "heading": "Object loader: a stateless tier that reads and writes for brokers",
+      "kicker": "Technology · object loader",
+      "title": "Stateless loaders: hydrate subscriptions, run mutators",
+      "pick": "A stateless Go service behind the sync servers, deployed on its own",
+      "why": "Everything that touches the database leaves the tier that holds sockets: loaders deploy daily, the socket tier rarely.",
+      "how": "A sync server asks a loader to hydrate a subscription (a projection and its arguments, under a scope) or to run a mutator. The loader reads rows by key through the object cache, falls back to a shard on a miss, and runs mutators as transactions.",
+      "detail": "Product teams' projections and mutators ship in the loader, so their daily deploys never touch a socket.",
+      "rejected": [
+        [
+          "Loading inside the sync servers (V1)",
+          "Every code change to a projection redeploys the tier that holds 2 M sockets, and each restart is a cold-cache stampede."
+        ],
+        [
+          "A GraphQL subscription server",
+          "Resolvers and sockets in one process: the same coupling, with a query per subscriber per change."
+        ]
+      ],
+      "summary": [
+        "Object loader",
+        "stateless Go, its own deploys",
+        "load in the socket tier, GraphQL subscriptions",
+        "deploys never drop a socket"
+      ],
+      "course": "design-room theory, chapter 8 (reliability: blast radius, deploys)"
+    },
+    {
+      "id": "cache",
+      "heading": "Object cache: Redis, rows by version",
+      "kicker": "Technology · object cache",
+      "title": "A shared cache that survives every deploy",
+      "pick": "A Redis cluster per region, keys object:version",
+      "why": "Hydration after a reconnect reads rows that someone else read seconds ago; a shared cache makes that a cache hit no matter which instance restarted.",
+      "how": "Keys are the object ID and its version, so an entry is never stale, only superseded; the invalidator writes after-images, loaders read through. Misses for one key are coalesced.",
+      "detail": "The working sets of open sessions fit: 2 M sessions share most objects, and a few hundred gigabytes cover the hot ones.",
+      "rejected": [
+        [
+          "Only an in-process cache in each instance",
+          "Cold after every restart: exactly when a drained instance's sessions arrive somewhere else."
+        ],
+        [
+          "A CDN in front of the loaders",
+          "Rows are filtered per member: an edge copy keyed by URL would serve one member's rows to another."
+        ]
+      ],
+      "summary": [
+        "Object cache",
+        "Redis, object:version",
+        "in-process only, CDN",
+        "warm across deploys, never stale"
+      ],
+      "course": "design-room theory, chapter 5 (caching: keys, stampedes)"
+    }
+  ],
+  "challenges": {
+    "1": {
+      "rejected": [
+        "Stop sending updates and let the copy go stale",
+        "the rows the member lost stay on the device, readable offline, for as long as it keeps them."
+      ],
+      "runner_ups": [
+        {
+          "id": "R1",
+          "name": "A lease on local data",
+          "view": "ru-lease",
+          "how_title": "Rows expire unless the client re-validates them",
+          "breaks_at": "Correct after the lease; wrong for the whole lease",
+          "number_ref": "E-budget",
+          "number_text": "a 15-min lease is 900 × the 1 s target; a 1-s lease is 2 M sessions × 5 k objects = 10 B checks a second",
+          "keeps_title": "What the pick keeps from R1, and what it adds",
+          "winner_keeps": "The client **deletes** what it may no longer hold: revocation is a write on the device, not a hidden row.",
+          "winner_adds": "The server **tells** it, at once and by **scope**: access changes ride the same ordered feed, so nothing is checked on a timer.",
+          "how_seq": "seq-ru1-how",
+          "breaks_seq": "seq-ru1-breaks"
+        },
+        {
+          "id": "R2",
+          "name": "Resync every affected session",
+          "view": "ru-resync",
+          "how_title": "Any access change resets the member's sessions",
+          "breaks_at": "Correct, but 200 GB for one project made private",
+          "number_ref": "E-revoke",
+          "number_text": "4,950 sessions × a 40 MB working set ≈ 200 GB re-read and re-sent; a multi-homed task disappears and comes back",
+          "keeps_title": "What the pick keeps from R2, and what it adds",
+          "winner_keeps": "Correctness by **recomputing reach** from current access, never trusting what was sent before.",
+          "winner_adds": "Only the **difference**: one tombstone per lost scope, objects still reachable through another home **kept**, on a lane that overtakes data.",
+          "how_seq": "seq-ru2-how",
+          "breaks_seq": "seq-ru2-breaks"
+        }
+      ]
+    },
+    "2": [
+      "Re-running every affected subscription's query per change",
+      "10,000 changes × 5,000 sessions = 50 M queries on the one shard that holds the workspace."
+    ],
+    "3": [
+      "Last write wins on the whole object",
+      "about 12 of 50 offline edits silently lost, and a move that breaks an invariant still applied."
+    ],
+    "4": [
+      "Rolling a monolithic sync tier one instance at a time",
+      "each step reconnects 50 k sessions into cold caches: 250 M row reads in about 30 s."
+    ],
+    "5": [
+      "Socket uptime and error-rate dashboards",
+      "a client missing one update, or holding a revoked row, reports nothing: only checks with known answers see it."
+    ]
+  }
+}

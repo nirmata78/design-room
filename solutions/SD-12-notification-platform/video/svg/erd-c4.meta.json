@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "C4", "introduces": ["c:da.notif_id", "c:da.attempt_no", "c:da.channel", "c:da.vendor_msg_id", "c:da.status"]}

@@ -1,0 +1,43 @@
+{
+  "key": "recap-dlv",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:push",
+    "e:gw",
+    "e:log",
+    "e:consumer",
+    "e:members",
+    "e:locator",
+    "e:pusher",
+    "e:offline",
+    "e:reg"
+  ],
+  "edge_keys": [
+    "l:consumer-log",
+    "l:consumer-members",
+    "l:members-locator",
+    "l:locator-reg",
+    "l:locator-pusher",
+    "l:pusher-gw",
+    "l:locator-offline",
+    "l:offline-push"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-dlv",
+  "full": false,
+  "source": "comp-dlv",
+  "overflow": [],
+  "renderer": "native"
+}

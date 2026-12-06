@@ -15,7 +15,8 @@ def text(x, y, s, size=22, fill=INK, anchor="start", weight=400, halo=False, ext
             f'text-anchor="{anchor}" font-weight="{weight}"{h}{extra}>{s if s.startswith("<tspan") else esc(s)}</text>')
 
 def svg(w, h, body):
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
+    import dg
+    return dg.google(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
             f'<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">'
             f'<path d="M0,0 L10,5 L0,10 z" fill="#5b6672"/></marker></defs>'
             f'<rect width="{w}" height="{h}" fill="#fff"/>' + "".join(body) + "</svg>\n")

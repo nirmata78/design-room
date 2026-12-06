@@ -1,0 +1,169 @@
+#! title: Feeds and fan-out
+#! short: Feeds
+
+= th | System design at Staff depth · Part 19 of 24 | Feeds and fan-out | Pull, push, the line derived from both sides, timelines as sorted sets of identifiers, the read path in order, rebuilds, cursors, and the scale below which none of it is needed.
+N: Part nineteen, feeds. Home timelines, inboxes, activity streams: they all ask what everyone I follow has done recently. That is a join between a follow graph and a stream of posts, and the whole design is about when the join is computed. Part ten showed fan-out as a messaging problem. This part designs the product around it.
+
+## 19.0 Why this part decides rounds
+N: First, a story about a feed that was healthy and wrong.
+
+= panel trap | The opening story | Every request returned in time, and a third of posts were missing
+A routing change sends one **tier of authors** to a queue nobody consumes.
+Every feed request still returns **success in 140 ms**. Dashboards stay green.
+For a day, readers simply never see those posts.
+N: A routing change sends one tier of authors to a queue that nobody consumes. Every feed request still succeeds, in a hundred and forty milliseconds. The dashboards stay green. For a whole day, readers never see those posts, and the first report comes from an author. Server health says nothing about whether a post arrived.
+
+= cards c3 | FEED-01 · From the ground up | A feed, a timeline, a post
+A post :: Written once by an author. Its **body** is text and links.
+A timeline :: The list of post **identifiers** one reader will be shown, newest or best first.
+A fan-out :: Turning one post into an entry in many readers' timelines.
+> A timeline is a **materialised view**: computed ahead, and rebuildable.
+N: From the ground up. A post is written once by its author, and it has a body. A timeline is the list of post identifiers one reader will be shown. Fan-out is turning one post into an entry in many timelines. And a timeline is a materialised view: something computed ahead of time to make reading cheap, which you can throw away and compute again.
+
+= list | Map of the part | Five questions
+- **Pull or push**: what each costs, and what breaks it
+- **Where the line sits**: derived from both sides
+- **What a timeline is**: identifiers in a sorted set
+- **The read path**: merge, filter, rank, hydrate, page
+- **When not to**: the crossover number
+N: Five questions. Pull or push. Where the line between them sits. What a timeline physically is. What happens when a reader opens the app. And the scale below which you do none of this.
+
+## 19.1 The two pure answers
+N: We start with the two pure designs, and what breaks each.
+
+= table | FEED-01 · Tier A · The failure | Pull and push, side by side
+@ FEED-01
+Question | Pull: join on open | Push: join on write
+On a new post | one write to the author's list | one write **per follower**
+On an open | read every followee's list, merge | read **one** timeline
+Cost grows with | followees times opens | followers times posts
+Breaks on | the **read rate** | the **follower tail**
+Deletes and blocks | one copy of everything | every copy is stale
+N: Pull computes the join when the reader opens. A post is one write, and every open reads the list of every account followed, and merges them. Push computes it when the post is written: one write per follower, and an open reads one key. Pull grows with followees times opens, and breaks on read rate. Push grows with followers times posts, and breaks on the tail. And push leaves copies everywhere, which matters for deletes.
+
+= math | FEED-01 · Tier A · The arithmetic | Each pure answer fails on one number
+$$90{,}000 \times 200 = 18\ \text{M reads/s}$$ :: pull: every open reads 200 followed accounts
+$$\frac{110{,}000{,}000\ \text{followers}}{120{,}000\ \text{inserts/s}} \approx 917\ \text{s}$$ :: push: one post occupies the whole fleet for 15 minutes
+> Reads outnumber writes, so push; the tail is enormous, so **not for everyone**.
+N: Put numbers on them. Ninety thousand opens a second, each reading two hundred followed accounts, is eighteen million reads a second. So pull fails. One post from an account with a hundred and ten million followers, at a hundred and twenty thousand timeline inserts a second for the whole fleet, takes about nine hundred seconds. Fifteen minutes during which nothing else is delivered. So push fails too, at the tail.
+
+= th | FEED-01 · the line to say | Reads far outnumber writes, so I precompute timelines by pushing identifiers, and above a follower line I pull instead.
+V: Reads far outnumber writes, so I precompute a timeline per reader by pushing post identifiers. But the follower distribution has a very long tail, so above a line I do not push. Those authors are pulled and merged when the reader opens.
+[pause: 0.8]
+
+## 19.2 Where the line sits
+N: Next, the line itself. The grade is on how you derive it.
+
+= table | FEED-02 · Tier A · The mechanism | Bounded from above and from below
+@ FEED-02
+Side | The constraint | Arithmetic | So the line is
+Write | fan-out must finish inside the freshness target | 10 k followers: 0.08 s. 1 M: 8 s | **at most** around 100 k
+Read | every pulled author costs a read on every open | 20 lists at 0.5 ms: 10 ms of 200 ms | **high enough** that readers follow few pulled authors
+N: The line is bounded from both sides. On the write side, a post's fan-out must finish well inside the freshness target. At a hundred and twenty thousand inserts a second, ten thousand followers take under a tenth of a second, and a million take eight seconds. So push stops somewhere between. On the read side, every pulled author costs a read on every open. Twenty lists at half a millisecond are ten milliseconds of a two hundred millisecond budget. So the line must be high enough that a typical reader follows only a few pulled authors.
+
+= dia | FEED-02 · Tier A · The design | Three tiers, and a gap so accounts do not flap
+p19-tiers
+N: So there are three tiers. Below about ten thousand followers, push to followers active in the last thirty days. In a middle tier up to about a hundred thousand, push only to followers active in the last day. Above a hundred thousand, pull. And an account is promoted at a hundred thousand but demoted only below fifty thousand. That gap is hysteresis, so an account near the line does not switch back and forth every hour.
+
+= panel key | FEED-02 · Tier A · One level down | Crossing the line needs no backfill
+Posts already **pushed** stay in timelines and age out.
+New posts are read from the **author's own list**.
+The merge **removes duplicates** by post identifier.
+A reader who follows hundreds of pulled authors gets that merge **precomputed** every few minutes.
+N: When an account crosses the line, nothing is rewritten. Posts already pushed stay where they are and age out. New posts come from the author's list. The merge removes duplicates by post identifier. And the unusual reader who follows hundreds of pulled authors has that part of the merge computed in the background every few minutes.
+
+= th | FEED-02 · the line to say | The line is set by the write time against freshness and the merge cost against the latency budget, with hysteresis, and no backfill.
+V: I set the line from both sides: fan-out time against the freshness target, and merge cost against the latency budget. Promote high, demote lower, and crossing needs no backfill because the merge removes duplicates.
+[pause: 0.8]
+
+## 19.3 What a timeline is, physically
+N: Next, what a timeline physically is, and why it holds identifiers only.
+
+= math | FEED-03 · Tier A · The arithmetic | Identifiers or bodies
+@ FEED-03
+$$500\ \text{M} \times 500 \times 16\ \text{B} = 4\ \text{TB}$$ :: identifiers: five hundred million readers, five hundred entries each
+$$500\ \text{M} \times 500 \times 1\ \text{KB} = 250\ \text{TB}$$ :: the same timelines holding bodies
+> Bodies live **once**, in a post cache, and are fetched only for the posts shown.
+N: Five hundred million readers, five hundred entries each, sixteen bytes per entry, is four terabytes. Put one kilobyte bodies in instead, and it is two hundred and fifty terabytes, more than sixty times the memory, and every edit has to chase every copy. So a timeline holds identifiers. Bodies live once in a post cache, and are fetched, or hydrated, only for the fifty or so posts actually shown.
+
+= cards c4 | FEED-03 · Tier A · One level down | Four properties of the structure
+blue Sorted set :: Member is the post identifier, score is time or rank. Inserting twice **changes nothing**.
+blue Bounded :: Trimmed to a hard size, say five hundred. Memory is **predictable**.
+grn Time-ordered IDs :: A 64-bit identifier with milliseconds first **sorts by time**, minted without coordination.
+amb Active readers only :: An idle reader has no timeline. It is **rebuilt by pull** on the next open.
+N: The structure is a sorted set per reader. The member is the post identifier and the score is the time. Inserting the same member twice changes nothing, which makes at-least-once fan-out safe. It is trimmed to a hard size. The identifiers are sixty-four bit numbers that begin with the timestamp, so they sort by time and need no coordination to create. And idle readers keep no timeline at all.
+
+= panel watch | FEED-03 · Tier A · The failure to name | A rebuild wave
+A lost cache shard is **latency**, not data loss: timelines are derived.
+But every reader on it now rebuilds **at once**, against the store everyone depends on.
+**Coalesce** rebuilds per reader, and **rate-limit** them in total.
+N: Because timelines are derived, losing a cache shard loses no data. It costs latency. But now every reader on that shard rebuilds at once, against the same store all other readers depend on. So coalesce rebuilds per reader, so that ten requests cause one rebuild, and rate-limit rebuilds in total.
+
+= th | FEED-03 · the line to say | A timeline is a bounded sorted set of identifiers per active reader, derived, so it can be rebuilt under a rate limit.
+V: A timeline is a bounded sorted set of post identifiers, kept only for active readers. It is derived data, so I can rebuild it, with one rebuild per reader and a limit on the total.
+[pause: 0.8]
+
+## 19.4 The read path
+N: Next, what happens when a reader opens the app, in order.
+
+= dia | FEED-04 · Tier A · The mechanism | Merge, filter, rank, hydrate, page
+@ FEED-04
+p19-read
+N: Five steps. One: read the reader's timeline, and the lists of the pulled authors they follow, and merge them. Two: filter visibility now. Blocks, mutes, audience and deletes. Three: rank a few hundred candidates under a hard deadline, with a simple fallback. Four: hydrate the winning fifty from the post cache in one call. Five: return a cursor for the next page.
+
+= table | FEED-04 · Tier A · One level down | Three choices inside those steps
+Choice | Do this | Not this | Because
+Delete or block | **Filter on read**, plus a short list of recent removals | delete from every timeline | that fans out as wide as the post and races inserts
+Ranking is slow | a **deadline** and a local fallback, and count fallbacks | wait | your latency becomes the ranker's worst day
+Next page | a **cursor**: last score and post ID over a snapshot | an offset | new posts shift offsets: items repeat or vanish
+N: Three choices matter. For a delete or a block, filter when reading, with a short list of recently removed posts to cover a lost invalidation. Deleting from every timeline fans out as wide as the post did. For ranking, set a hard deadline, fall back to recency, and count how often you fall back. And for paging, return a cursor naming the last item, over a short-lived ranked snapshot. An offset repeats and skips items whenever new posts arrive.
+
+= th | FEED-04 · the line to say | Visibility is enforced on read, ranking has a deadline and a counted fallback, and paging uses a cursor.
+V: I enforce visibility at read time instead of chasing copies, rank under a hard deadline with a fallback that I count, and page with a cursor over a snapshot, never an offset.
+[pause: 0.8]
+
+## 19.5 Knowing it works, and when not to build it
+N: Finally, how to know posts arrive, and the scale that needs none of this.
+
+= panel key | FEED-05 · Tier A · The measure | Time from post to visible, measured per tier
+@ FEED-05
+**Synthetic authors** in every tier post on a schedule; **synthetic followers** read until they see it.
+The number is **post-to-visible** time, per tier. A missing post is a page, whatever the servers report.
+N: Remember the opening story. The measure that would have caught it is post to visible time. Synthetic authors in every tier post on a schedule, and synthetic followers read until the post appears. If a tier stops arriving, that number rises and someone is paged, whatever the server dashboards say.
+
+= math | FEED-06 · Tier B · The crossover | Below this, pull and cache
+@ FEED-06
+$$\frac{1{,}000\ \text{opens/s}}{5} = 200\ \text{misses/s}$$ :: one open in five misses a 60-second result cache
+$$200 \times 200 = 40{,}000\ \text{reads/s}$$ :: a few read replicas
+> Below about a thousand opens a second, **pull on open** is the design.
+N: And the crossover. Below roughly a thousand opens a second at peak, pull on open, with a sixty second result cache per reader, is enough. If one open in five misses, that is two hundred misses a second, each reading two hundred followees: forty thousand index reads a second, which a few read replicas serve. Name that number, and push becomes a later step.
+
+= th | FEED-06 · the line to say | I measure post to visible per tier, and below about a thousand opens a second I simply pull and cache.
+V: I measure the time from post to visible with synthetic users in every tier. And below about a thousand opens a second, I would just pull on open with a short cache, and move to push when the read arithmetic forces it.
+[pause: 0.8]
+
+## 19.6 Probe drills
+N: Last, three questions to answer aloud.
+
+= probe | Why not simply push to everyone, with more workers?
+- One post to a hundred million followers is **about 15 minutes** of the fleet
+- Workers sized for that tail sit **idle** the rest of the day
+- The tail costs a few reads on open instead
+C: Because of the tail. One post to a hundred and ten million followers is about fifteen minutes of an insert fleet sized for the average, and other authors queue behind it. Sizing for the tail wastes the fleet the rest of the day. Pulling those few authors costs a handful of reads per open, which fits the budget.
+
+= probe | A user blocks someone. How fast does it take effect?
+- **On the next read**: the filter runs when the feed is assembled
+- Copies in timelines may remain; they are **never shown**
+- A short recent-removals list covers a late invalidation
+C: On the next read. Visibility is checked when the feed is assembled, so even though identifiers may still sit in the timeline, they are filtered out. I do not try to delete every copy, which would be slow and would race with inserts still in flight.
+
+= probe | Ranking takes three hundred milliseconds today.
+- The **deadline fires**; the feed returns with the fallback order
+- The **fallback rate** is alerted on, as the ranker's service level
+- Product accepts a worse order, not a slower feed
+C: The deadline fires, and the reader gets a feed ordered by recency and affinity inside the latency budget. I alert on the fallback rate, because a silent fallback for every reader would look healthy while the product quietly got worse. The trade is a weaker order against a slow feed.
+
+= panel note | Read next | Where to go deeper
+Redis documentation, *Sorted sets*. Twitter Engineering, *Announcing Snowflake* (2010).
+The design room's reference solution for the news feed works the whole design end to end.
+N: To go deeper: the Redis documentation on sorted sets, the Snowflake announcement on time-ordered identifiers, and the news feed reference solution. Part twenty turns to feature flags and configuration.

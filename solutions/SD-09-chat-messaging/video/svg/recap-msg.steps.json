@@ -1,0 +1,17 @@
+[
+  [
+    "p:badge:router"
+  ],
+  [
+    "p:badge:dedup"
+  ],
+  [
+    "p:badge:raft"
+  ],
+  [
+    "p:badge:writer"
+  ],
+  [
+    "p:badge:outbox"
+  ]
+]

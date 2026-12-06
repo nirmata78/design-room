@@ -941,6 +941,10 @@ def write_reference_markdown(path, figdir="video/svg/", lab=None):
         h1 = _first(root, lambda x: x.tag == "h1")
         kick = _first(root, lambda x: "k" in x.cls)
         title = _clean(_text(h1).replace(_text(kick) if kick and h1 and kick in h1.kids else "", "", 1)) if h1 else ""
+        vt = _first(h1, lambda x: "vtag" in x.cls) if h1 else None
+        if vt and title.startswith(_text(vt)):                # the version tag is a separate chip on the slide: keep it readable
+            tag, rest = _text(vt).strip(), _clean(title[len(_text(vt)):])
+            title = rest if rest.startswith(tag) else f"{tag} · {rest}"
         if cls & {"qs", "say"} or ("th" in cls and not h1):
             body += [_transcript_md(s["say"]), ""]          # the question or the key line is the spoken line itself
             continue
@@ -981,6 +985,15 @@ FRS, CONSUMERS = {}, {}
 API_FIELDS = {}   # (endpoint, field) -> source line of the slide that introduced it
 APIS = []         # slide index of every api_build
 MAX_ESTIMATES, MAX_RUNNERS_PER_CHALLENGE, MAX_RUNNERS = 7, 2, 4
+
+
+def derivation_first():
+    """META["spec_version"] >= "3.0" implies META["format"] = "derivation-first" (issue #21), so a solution declares one
+    of the two; the older key alone keeps working."""
+    v = re.findall(r"\d+", str(META.get("spec_version") or ""))
+    if v and (int(v[0]), int((v + ["0"])[1])) >= (3, 0):
+        META.setdefault("format", "derivation-first")
+    return META.get("format") == "derivation-first"
 
 
 def anchor(id_):
@@ -1111,7 +1124,7 @@ def runner_up(n, ru, say):
     if len(mine) >= MAX_RUNNERS_PER_CHALLENGE or len(RUNNERS) >= MAX_RUNNERS:
         raise SystemExit(f"{_where()}: runner-up {rid}: at most {MAX_RUNNERS_PER_CHALLENGE} per challenge and {MAX_RUNNERS} per "
                          "solution; a rival that fails on one obvious axis stays one row of the options matrix")
-    if META.get("format") == "derivation-first" and not (ru.get("how_seq") and ru.get("breaks_seq")):
+    if derivation_first() and not (ru.get("how_seq") and ru.get("breaks_seq")):
         raise SystemExit(f"{_where()}: runner-up {rid}: 'how it works' and 'where it breaks' are exchanges between participants, "
                          "so they are sequence diagrams: draw them with seqsvg in diagrams.py and name them in stack.json as "
                          "how_seq and breaks_seq (GUIDELINES §4.2, §7.2)")
@@ -1174,7 +1187,7 @@ def lint_derivation(svgdir):
                 if k in intro and intro[k] != f:
                     bad.append(f"{s_['src']}: figure {f!r} introduces {k} again (first in {intro[k]!r}): show it as already drawn")
                 intro.setdefault(k, f)
-    if META.get("format") == "derivation-first":
+    if derivation_first():
         n_est = len(USED_IN)
         if n_est < 5: bad.append(f"derivation-first: {n_est} major estimates; chapter 2 needs at least 5 (GUIDELINES §3.3)")
         if n_est > MAX_ESTIMATES: bad.append(f"derivation-first: {n_est} major estimates; at most {MAX_ESTIMATES}, the rest go in the summary table")

@@ -1,7 +1,7 @@
 #! title: Partitioning and placement
 #! short: Partitioning
 
-= th | System design at Staff depth · Part 6 of 17 | Partitioning and placement | Hash and range, consistent hashing, splits and moves, hot keys, routing, secondary indexes, failure domains, tenants and IDs.
+= th | System design at Staff depth · Part 6 of 24 | Partitioning and placement | Hash and range, consistent hashing, splits and moves, hot keys, routing, secondary indexes, failure domains, tenants and IDs.
 N: Part six, partitioning. As soon as data outgrows one machine it is split, and the way you split it decides which queries are cheap, where the hot spots form, and what moves when the cluster grows. In a round, the partition key is often the single decision the interviewer cares about most, because every later answer depends on it.
 
 ## 6.0 Why this part decides rounds

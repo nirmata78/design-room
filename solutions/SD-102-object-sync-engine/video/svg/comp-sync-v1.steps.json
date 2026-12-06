@@ -1,0 +1,30 @@
+[
+  [
+    "e:client",
+    "e:hs",
+    "l:client-hs"
+  ],
+  [
+    "e:reg",
+    "e:scope",
+    "l:hs-reg",
+    "l:hs-scope"
+  ],
+  [
+    "e:feed",
+    "e:log",
+    "l:feed-log",
+    "l:feed-reg",
+    "l:feed-scope"
+  ],
+  [
+    "e:diff",
+    "e:fp",
+    "e:lanes",
+    "l:feed-diff",
+    "l:diff-scope",
+    "l:diff-fp",
+    "l:diff-lanes",
+    "l:lanes-client"
+  ]
+]

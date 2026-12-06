@@ -1,0 +1,30 @@
+[
+  [
+    "e:sender"
+  ],
+  [
+    "e:gw",
+    "l:sender-gw"
+  ],
+  [
+    "e:msg",
+    "l:gw-msg"
+  ],
+  [
+    "e:store",
+    "l:msg-store"
+  ],
+  [
+    "e:reg",
+    "l:gw-reg",
+    "l:msg-reg"
+  ],
+  [
+    "e:recip",
+    "l:recip-gw"
+  ],
+  [
+    "e:push",
+    "l:msg-push"
+  ]
+]

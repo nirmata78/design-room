@@ -1,0 +1,39 @@
+{
+  "_doc": "The animated social card (kit/social_card.py, ref_solution.py social SD-21): one 1080x1350 loop for LinkedIn, X and the README. Every figure comes from sheet.json, stack.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves (the arrow may point the other way).",
+  "thesis": "Land once, build reproducibly, and publish only an audited snapshot: late beats wrong.",
+  "kpis": [
+    ["50 TB", "landed a day"],
+    ["100", "source services"],
+    ["08:00 · 99 %", "tier 1 on time"],
+    ["0", "wrong numbers published"],
+    ["13 months", "rebuildable from raw"]
+  ],
+  "api": [
+    ["SPEC", "dataset spec (YAML)", "inputs · dt · tier · deadline · blocking checks · owner"],
+    ["GET", "/v1/tables/{name}/status", "as_of · state · snapshot_id · late, never wrong"],
+    ["POST", "/v1/statement + team", "dt filter required · bytes charged to the team"]
+  ],
+  "math": [
+    ["580 MB/s", "50 TB ÷ 86,400 s", "change capture from the logs; the night only transforms"],
+    ["CP ≤ 3 h", "(8 − 1 − 0.5) ÷ 2", "one full retry fits before 08:00"],
+    ["~1.5 bad / week", "schema changes + volume anomalies", "audit every build before it publishes"]
+  ],
+  "data": [
+    ["snapshot", "Iceberg catalog", "the table pointer; one compare-and-swap publishes a day", true],
+    ["raw/", "object storage, Parquet", "immutable, hourly, 13 months", false],
+    ["run", "PostgreSQL run store", "every attempt with its pinned input snapshots", false]
+  ],
+  "tradeoffs": [
+    ["Write-audit-publish on a branch", "tests after publish, _SUCCESS markers", "late, never wrong"],
+    ["Lakehouse on object storage", "one columnar database + dbt", "past ~0.75 TB a day"]
+  ],
+  "guardrail": ["Silent-failure SLI", "completeness: the minimum source watermark passes midnight before a day publishes; page on the projected finish"],
+  "paths": {
+    "write": {"label": "Land and build: CDC → raw → Spark → snapshot",
+              "legs": ["src->ingest", "ingest->lake", "orch->spark", "spark->lake", "spark->catalog"]},
+    "read": {"label": "Query: analyst → Trino → published snapshot → files",
+             "legs": ["analyst->query", "query->catalog", "query->lake"]}
+  },
+  "crux": {"label": "Crux: audit the branch, then fast-forward main",
+           "elements": ["gate", "catalog"], "edges": ["gate-catalog", "spark-catalog"], "math": 3}
+}

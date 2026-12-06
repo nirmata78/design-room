@@ -1,0 +1,23 @@
+[
+  [
+    "p:badge:ui"
+  ],
+  [
+    "p:badge:store"
+  ],
+  [
+    "p:badge:queue"
+  ],
+  [
+    "p:badge:rebase"
+  ],
+  [
+    "p:badge:conn"
+  ],
+  [
+    "p:badge:bus"
+  ],
+  [
+    "p:badge:mig"
+  ]
+]

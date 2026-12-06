@@ -1,6 +1,6 @@
 # Archetype C · Storage, data & consistency
 
-**SD-15 – SD-23, plus SD-96.** Slice with `grep -n '^### SD-15' questions/C-storage-data-consistency.md`, then
+**SD-15 – SD-23, plus SD-96 and SD-102.** Slice with `grep -n '^### SD-15' questions/C-storage-data-consistency.md`, then
 Read with `offset`. Do not read this file whole.
 
 **What this archetype tests as a family:** whether they are **honest about consistency**. Every question
@@ -324,6 +324,146 @@ de-risking prototype before committing the team.
 depth accordingly. Putting cursor updates through the durable log (correct-looking, catastrophic for
 volume). Assuming last-write-wins is acceptable for text — it silently destroys work, and they should
 say so.
+
+---
+
+### SD-102 · Reactive multi-platform object sync engine (Work Graph / local-first state sync)   [T1 · G★ MS]
+
+**Read aloud:** *"We build a work-management product — workspaces, projects, tasks, comments — on web,
+mobile and desktop. Design the sync engine underneath it, so the app reads from a local copy, edits feel
+instant, and everyone sees everyone else's changes live."*
+
+**Frequency:** Google (Staff / L6 EM — a flagship of this archetype) and Microsoft (Principal / M2,
+collaboration-suite teams); also asked at productivity-SaaS companies that run their own sync layer.
+Most revealing at Staff, Principal and EM.
+
+**Crux.** **The engine must keep thousands of partial, permission-filtered local replicas of a
+relational object graph correct — including taking data *away* when access changes — while the server
+fleet underneath redeploys.** Four decisions carry it: (1) **permission-aware reactivity** — an
+access change must push an eviction (tombstone) to every client holding the object, not merely stop
+future updates; (2) **connections decoupled from data loading** — long-lived socket state on light
+brokers, query execution on stateless loaders behind a shared cache, so a deploy is not a reconnect
+storm into a cold database; (3) **query-driven partial sync** — clients subscribe to declarative
+projections, because an enterprise workspace does not fit on a phone; (4) **an explicit conflict
+policy** for optimistic writes — field-level last-writer-wins or server-authoritative mutators that the
+client rebases over. Unlike SD-18 (opaque files) and SD-19 (an ordered text sequence), the unit here
+is a **row in a graph with permissions**, and correctness includes *who may still see it*.
+
+**If they ask (give these, briefly and decisively):**
+
+| Question | Answer |
+|---|---|
+| How many users? | 10M daily active users, 2M concurrent live sessions at peak |
+| Write rate? | 50,000 object writes per second at peak across all tenants; reads are local, so the server sees subscriptions and deltas, not page loads |
+| Tenant size? | Most workspaces have a few thousand objects; the largest enterprise workspaces hold 500,000 to 5M objects and 20,000 members |
+| Object size? | About 1 KB per task row with its fields; comments and descriptions up to 10 KB |
+| Propagation target? | A remote edit visible on other open clients within 500 ms at p95; a local edit visible instantly |
+| Offline? | Yes — mobile clients go offline for hours to days (up to 30 days) and must keep reading and queueing edits |
+| Platforms? | Web (several tabs per user is normal), iOS, Android, desktop; mobile binaries stay in the field for months |
+| Permissions? | Private projects, guests, team-scoped visibility; a revoked user must lose the data, **not just stop getting updates** |
+| Consistency? | Per object, every client converges to the server's state; cross-object atomicity only within one user action (a task move) |
+| Regions? | Global users; each tenant is homed in one region |
+| Out of scope? | Free cut: rich-text co-editing inside a description (treat a description as one field). Keep the rest for them to find |
+
+**A good design contains (listen for — not an ordering, not a completeness requirement):**
+- **A local store per client** (the browser's embedded database on web, an embedded SQL store on
+  mobile and desktop) that the UI reads from synchronously, **optimistic writes** applied locally and
+  recorded in a **durable pending-mutation queue** with client-allocated IDs (so objects created
+  offline can be referenced before the server acks them) and idempotency keys for retry.
+- **Declarative subscriptions** — the client asks for a *projection* (my tasks, project P's board, this
+  task's comments), not for raw tables; the server tracks the **many-to-many map from subscriptions to
+  objects** so an object shared by overlapping views is sent once and kept while any view needs it
+  (reference counting on the client too).
+- **A change feed from the primary database's replication log** with a **monotonic per-tenant sequence
+  number**, turned into invalidations matched against subscriptions; clients hold a **cursor** and on
+  reconnect ask "everything after N", falling back to a **snapshot reset** when N is older than the
+  retained log.
+- **Deltas, not payloads**: per-object versions or **content fingerprints** tracked per session, so a
+  re-evaluated query sends only the rows that changed, appeared or left — never the whole result.
+- **← The senior insight (1): revocation is a write to the client.** A membership removal or a task
+  moving into a private project must emit **eviction tombstones** on a **priority lane** ahead of
+  ordinary updates, with permission evaluated on the *server* for every delta, a bounded revocation
+  SLA, and a story for the offline device that comes back (it purges on reconnect before rendering).
+- **← The senior insight (2): split session brokers from object loaders.** Brokers hold sockets, the
+  subscription registry and per-session fingerprints and do no queries; loaders are stateless, run
+  queries through a **shared distributed cache**, and scale and deploy independently — a loader deploy
+  disconnects nobody, a broker deploy drains slowly with jittered reconnects and resumable cursors.
+- **A conflict policy stated as a product decision**: field-level last-writer-wins by server order for
+  most fields, and **server-authoritative mutators** for invariants (move, reorder, assign) where the
+  server may reject or transform the write and the client **rebases** its pending queue on top of the
+  authoritative state.
+- **Escape hatches** for what partial sync cannot answer locally: full-text search and org-wide
+  aggregates are server queries, not local ones.
+- Multi-tab coordination (one tab holds the socket and the store's writer, others listen on a
+  same-origin channel), and **schema versioning** of the protocol so old mobile binaries keep syncing.
+
+**Probe ladder:**
+- *Requirements:* "What's out of scope, and why that line?" · "When a user is removed from a private project, what must be true on their phone one second later?" · "Does every client need the whole workspace?"
+- *Estimation:* "How big is the largest workspace on disk, and where can it live?" · "50,000 writes a second — how many messages leave the servers per second after fan-out, and what does that force?" · "2M sockets — how many brokers, and what happens when all of them reconnect in the same minute?"
+- *Design — data model & protocol:* the walk of one edit, from a keystroke on web to the task updating on a colleague's phone · "What exactly does a client subscribe to, and what crosses the wire when a row changes?" · "Two open views both contain task T. How many times is it sent, and when is it deleted locally?" · "A task created offline gets a comment offline. Whose ID does it have?"
+- *Deep dive — reactivity & invalidation:* "Walk me from a committed row in the primary to the right set of sockets." · "A client's connection blips for 20 seconds. How does it know what it missed?" · "Someone bulk-edits 1,000 tasks in a hot workspace. What hits the database?"
+- *Deep dive — permissions (the crux):* **"A task moves into a project this user can't see. Walk me through what their open tab and their offline phone each experience."** · "What stops a delta for an object they lost access to from slipping out in the gap?"
+- *Deep dive — offline & multi-platform:* "A phone comes back after five days. Delta or reset — where's the threshold?" · "You ship a schema change; a mobile client is three versions old. What happens?" · "The user has six tabs open. How many sockets and how many writers to the local store?" · "The server rejects an edit that's under three other pending edits. What does the user see?"
+- *Deep dive — scale, deploys & failure:* "You roll the fleet that holds the sockets. Walk me through it without 2M reconnects at once." · "One tenant's automation is generating a tenth of all writes. Who else notices?" · "Invalidation lag climbs to 30 seconds. What do you shed, and what must you never shed?"
+- *EM bar:* "How would you split this across teams, and what is the contract between them?" · "What are the SLOs, and which alert fires before a customer notices?" · "How do you roll out a protocol change when you can't force-upgrade phones?" · "What would you ship first, and what would you deliberately not support in v1?"
+
+**EM / leadership overlay (`em`, `senior-em`; Staff answers the same questions at the technical-direction altitude):**
+- **Team boundaries (Conway's law).** Listen for three owners with a contract between each: a
+  **sync platform / invalidation infra** team (change feed, brokers, loaders, cache, SLOs), a **client
+  SDK / local store** team (store, mutation queue, rebase, multi-tab, migrations, one SDK per
+  platform) and **product feature teams** that author declarative projections and mutators *without*
+  touching the pipeline. The strong answer names the contract: the projection definition and the
+  mutator signature, versioned and reviewed, with permission rules declared once and enforced by the
+  platform.
+- **SLOs and guardrails.** Invalidation lag p99; edit-to-visible p95 (500 ms); reconnect-storm
+  recovery time after a broker deploy; **revocation latency with a zero-leakage target**, measured by
+  a canary user whose access is revoked continuously; client-side divergence detected by periodic
+  fingerprint audits.
+- **Rollout.** Protocol changes behind capability negotiation; web ships daily, mobile is pinned, so
+  the server supports N-2 protocol versions and a forced snapshot reset is the escape valve. Broker
+  deploys progressive by cell, with a reconnect budget per minute.
+
+**Curveball:** *"A bulk automation rule updates 10,000 tasks in one enterprise workspace while 5,000
+employees have it open on web and mobile — and at the same moment an admin makes one of those
+projects private."* Listen for: **coalescing** invalidations per subscription (one batched delta per
+window, not 10,000 per client), loaders reading through the shared cache once per object rather than
+once per subscriber, **revocations on a separate priority lane** that overtakes the bulk backlog, and
+client-side batching of applies so the UI does not re-render 10,000 times. A candidate who processes
+the privacy change in arrival order behind the bulk edit has leaked data for as long as the backlog
+lasts — ask how long that is.
+
+**Weak / Strong / Exceptional:**
+- *Weak* — REST endpoints the client polls, or a socket that pushes the full result of every query on
+  any change; the whole workspace loaded into each client or into one server's memory; permissions
+  checked at subscribe time only, so revoked data stays on the device; socket servers that also run
+  the queries, so every deploy is a reconnect storm against a cold database; "last write wins" with no
+  statement of which writes need more.
+- *Strong* — local store with optimistic writes and a pending queue; declarative projections with a
+  server-side subscription map; a change feed with per-tenant sequence numbers and resumable cursors;
+  object-level deltas; brokers separate from loaders with a shared cache; explicit eviction on
+  permission change; a stated conflict policy.
+- *Exceptional* — quantifies fan-out, the largest workspace and the reconnect rate, and lets those
+  numbers choose partial sync, broker count and drain speed; puts revocations on a priority lane with
+  a measured zero-leakage SLO; designs rebase of pending mutations over server-transformed writes;
+  handles old mobile protocol versions and the delta-vs-reset threshold; sequences an MVP (one
+  platform, read-mostly projections, LWW fields) and splits the teams along the projection and mutator
+  contracts.
+
+**Traps** (do not warn them; note whether they catch it):
+- Polling REST endpoints and calling it "real time".
+- Pushing full query payloads on every change instead of fingerprinted object deltas.
+- Treating permission revocation as "stop sending updates" — the data already on the device is the leak.
+- Assuming the whole workspace fits in the client store or in one server's memory.
+- Coupling WebSocket termination to database query execution, so scaling or deploying either one
+  disturbs the other.
+- Ordering by client clocks, or treating a server rejection of an optimistic write as an error dialog
+  instead of a rebase.
+
+**Deep reference:** `theory/09-real-time-and-connections.md` (long-lived connections, reconnect
+storms), `theory/06-messaging-and-streams.md` (log-based change feeds, cursors),
+`theory/05-caching.md` (shared cache, stampedes) and `theory/04-replication-and-consistency.md`
+(conflict policies); the SD-22 (CDC) and SD-20 (distributed cache) sheets for the two building blocks
+this question assumes; the public literature on local-first software and query-driven sync.
 
 ---
 

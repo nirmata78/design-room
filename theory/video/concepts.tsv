@@ -216,3 +216,50 @@ BLK-21	Workflow engine	block	17	full
 BLK-22	Cluster manager	block	17	full
 BLK-24	Config / feature-flag service	block	17	full
 BLK-26	Tracing and logging backends	block	17	full
+GEO-01	Spatial keys	A	18	full
+GEO-02	Hexagon grids and H3	A	18	full
+GEO-03	Cell size from arithmetic	A	18	full
+GEO-04	The in-memory location index	A	18	full
+GEO-05	The database crossover for location	B	18	full
+FEED-01	Pull and push feeds	A	19	full
+FEED-02	The hybrid line	A	19	full
+FEED-03	Timelines as sorted sets	A	19	full
+FEED-04	The feed read path	A	19	full
+FEED-05	Post-to-visible measurement	A	19	full
+FEED-06	The pull-on-open crossover	B	19	full
+FLAG-01	Local flag evaluation	A	20	full
+FLAG-02	Sticky percentage bucketing	A	20	full
+FLAG-03	Versioned delta delivery	A	20	full
+FLAG-04	Static stability of configuration	A	20	full
+FLAG-05	Flags on phones	B	20	full
+FLAG-06	A flag change as a deploy	A	20	full
+FLAG-07	Delivery measured at receivers	A	20	full
+FLAG-08	The files-in-a-repository crossover	B	20	full
+CODE-01	Code space and fill	A	21	full
+CODE-02	Code generation	A	21	full
+CODE-03	Range leases and keyed permutation	A	21	full
+CODE-04	Redirect statuses and layers	A	21	full
+CODE-05	The hot link	A	21	full
+CODE-06	Withdrawal from every copy	A	21	full
+CODE-07	Click counting	B	21	full
+SYNC-01	Optimistic overlay and rebase	A	22	full
+SYNC-02	Named mutations	A	22	full
+SYNC-03	Ordered feed and cursor	A	22	full
+SYNC-04	Partial replicas and fan-out by key	A	22	full
+SYNC-05	Revocation as eviction	A	22	full
+SYNC-06	Brokers and loaders	A	22	full
+TIME-01	Lambda, Kappa and one code run twice	A	23	full
+TIME-02	Event, server and processing time	A	23	full
+TIME-03	Watermarks and firings	A	23	full
+TIME-04	Closing beyond allowed lateness	A	23	full
+TIME-05	The exactly-once boundary	A	23	full
+TIME-06	Skew in streams	B	23	full
+COL-01	Row and column layout	A	24	full
+COL-02	Parquet row groups and statistics	A	24	full
+COL-03	Small files and compaction	A	24	full
+COL-04	Partition pruning	A	24	full
+COL-05	Why files are not a table	A	24	full
+COL-06	Table formats and snapshots	A	24	full
+COL-07	Write-audit-publish	A	24	full
+COL-08	Reproducible builds and backfills	A	24	full
+COL-09	Completeness watermarks	A	24	full

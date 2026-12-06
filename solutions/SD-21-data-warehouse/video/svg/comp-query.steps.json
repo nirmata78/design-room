@@ -1,0 +1,24 @@
+[
+  [
+    "e:analyst",
+    "e:coord",
+    "e:catalog",
+    "l:analyst-coord",
+    "l:coord-catalog"
+  ],
+  [
+    "e:guard",
+    "e:meter",
+    "l:coord-guard",
+    "l:guard-meter",
+    "l:coord-meter"
+  ],
+  [
+    "e:groups",
+    "e:workers",
+    "e:lake",
+    "l:coord-groups",
+    "l:groups-workers",
+    "l:workers-lake"
+  ]
+]

@@ -1,0 +1,206 @@
+{
+  "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-21): what to re-read the evening before. Short forms of chapters 1-4; the pictures are video/svg/recap.svg, recap-orch.svg and erd-physical.svg. <b>, <i>, <code>, <br> allowed.",
+  "id": "SD-21",
+  "title": "Data warehouse / batch analytics platform",
+  "level": "Staff L6/L7",
+  "thesis": "Land everything once, immutable and partitioned by day; build every table as a reproducible function of the layer below; publish only as an atomic, audited snapshot, because a wrong number on time is worse than a right number late.",
+  "scale": [
+    [
+      "100 · 50 TB / day",
+      "sources · ≈ 1.5 PB a month"
+    ],
+    [
+      "13 months · ~5 PB",
+      "kept, compressed, all layers"
+    ],
+    [
+      "08:00 UTC",
+      "~40 tier-1 tables due"
+    ],
+    [
+      "~2,000 tables",
+      "the rest by noon"
+    ],
+    [
+      "500 · 10 k / day",
+      "analysts · queries"
+    ]
+  ],
+  "fr": [
+    [
+      "FR1 Land",
+      "every source change into immutable raw, ≤ 1 h"
+    ],
+    [
+      "FR2 Build",
+      "clean + marts per day; any past day again"
+    ],
+    [
+      "FR3 Publish",
+      "a day visible only whole; freshness readable"
+    ],
+    [
+      "FR4 Query",
+      "SQL for 500 analysts; cost per team"
+    ]
+  ],
+  "out": "streaming analytics (SD-03), the BI tool, a feature store, reverse ETL. Privacy erasure: follow-up 2.",
+  "nfr": [
+    [
+      "08:00 · 99 %",
+      "tier 1 on time"
+    ],
+    [
+      "0",
+      "wrong tier-1 numbers published"
+    ],
+    [
+      "≤ 1 h p99",
+      "source change → raw"
+    ],
+    [
+      "13 months",
+      "any day rebuildable"
+    ],
+    [
+      "p95 ≤ 30 s",
+      "90 days of one mart"
+    ]
+  ],
+  "estimates": [
+    [
+      "580 MB/s",
+      "50 TB ÷ 86,400 s",
+      "CDC from logs; the night only transforms"
+    ],
+    [
+      "~5 PB",
+      "8.3 TB/day × 395 + layers",
+      "object storage ~$105 k/mo"
+    ],
+    [
+      "~7,000 core-h",
+      "250 TB ÷ 10 MB/s/core",
+      "~950 night cores for tier 1"
+    ],
+    [
+      "CP ≤ 3 h",
+      "(8 − 1 − 0.5) ÷ 2",
+      "one full retry fits; 30 min audit"
+    ],
+    [
+      "~1.5 bad / week",
+      "schema + volume anomalies",
+      "audit before publish"
+    ],
+    [
+      "1.15 M files/day",
+      "8,000 parts × 144 × ~7 MB",
+      "compact to 512 MB; manifests"
+    ],
+    [
+      "$10,000 / query",
+      "2 PB × $5/TB",
+      "dt filter, plan-time cap"
+    ]
+  ],
+  "api": [
+    [
+      "change event (cdc topic)",
+      "op, pk, <b>lsn</b>, ts_ms, after, schema_version",
+      "FR1"
+    ],
+    [
+      "dataset spec (YAML)",
+      "inputs, dt, tier, deadline, <b>checks</b>, owner",
+      "FR2"
+    ],
+    [
+      "GET /v1/tables/{name}/status",
+      "as_of, state, <b>snapshot_id</b>",
+      "FR3"
+    ],
+    [
+      "POST /v1/statement + team",
+      "processedBytes charged to the team",
+      "FR4"
+    ]
+  ],
+  "view": "recap",
+  "v1": "CDC lands hourly raw Parquet; Airflow runs per-day Spark jobs that overwrite partitions in place; Trino reads the files.",
+  "challenges": [
+    [
+      "the 3 a.m. job fails",
+      "readers see 60 % of a day",
+      "<b>write-audit-publish</b>: branch, audit, fast-forward",
+      "V2"
+    ],
+    [
+      "a source renames a column",
+      "nulls, found 15 h later",
+      "<b>contracts at ingest</b> + quarantine + page",
+      "zoom"
+    ],
+    [
+      "re-run last month",
+      "half-old month; tier 1 waits",
+      "<b>backfill</b>: pinned inputs, low pool, one publish",
+      "zoom"
+    ],
+    [
+      "an analyst scans 2 PB",
+      "$10,000 or 9 h",
+      "<b>scan guard</b> + team pools + cost meter",
+      "zoom"
+    ],
+    [
+      "all green, number short",
+      "a stalled partition",
+      "<b>watermarks</b> + <b>projected finish</b> paging",
+      "V3"
+    ]
+  ],
+  "ask": [
+    "What is due by 8 a.m.? (~40 tier-1 tables)",
+    "Late or wrong: which is worse? (wrong)",
+    "How far back do we rebuild? (13 months)"
+  ],
+  "traps": [
+    "Publishing when the job succeeds: a job succeeds on bad input",
+    "Overwriting the files readers read: commit a snapshot, swap one pointer"
+  ],
+  "crux": {
+    "estimates": [
+      4,
+      5
+    ],
+    "challenges": [
+      1
+    ]
+  },
+  "back": {
+    "component": "recap-orch",
+    "component_title": "Orchestrator",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Write-audit-publish (M1)",
+        "SET spark.wap.branch = 'audit_r7';   -- **never main**\nINSERT OVERWRITE mart.revenue_daily … WHERE dt = :day;\nrun blocking checks on branch 'audit_r7'\nif all pass: fast_forward(main → audit_r7)\n  -- **one compare-and-swap of the pointer**\nelse: main keeps yesterday; status = late"
+      ],
+      [
+        "First-class backfill (M3)",
+        "subgraph = lineage(below='clean.fx_convert')\nfor day in November:\n  run(day, inputs=**pinned snapshot IDs**,\n      priority=**low (tier 1 preempts)**, branch='bf_nov')\naudit 30 days → **fast-forward main once**"
+      ],
+      [
+        "Scan guard at plan time (M4)",
+        "if no dt predicate on a big table: **reject**\nif est_bytes > **5 TB** or > team budget: **reject**\nadmit into resource_group(team)\ncharge(team, processed_bytes)"
+      ]
+    ],
+    "ops": {
+      "sli": "<b>tier-1 on time</b> (99 %, paged on the <b>projection</b>) · <b>completeness</b> (min watermark vs midnight) · blocked publishes",
+      "cost": "~$160 k/month, <b>storage two thirds</b>; raw after 30 days to a cold tier, expire snapshots, spot builds",
+      "rollout": "CDC + raw first; tier 1 behind write-audit-publish table by table, a week of shadow audits first",
+      "org": "<b>ingest</b> · <b>platform</b> · <b>analytics engineering</b>"
+    }
+  }
+}

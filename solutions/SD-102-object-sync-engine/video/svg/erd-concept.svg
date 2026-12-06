@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 640" width="1600" height="640">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-k="n:t"><path d="M230.0,286.8 L230.0,187.6" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:p"><path d="M772.0,286.8 L707.5,187.1" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:p"><path d="M828.0,286.8 L892.5,187.1" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:m"><path d="M1370.0,286.8 L1370.0,187.6" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:in"><path d="M330.0,330.0 L415.5,330.0" fill="none" stroke="#3c4043" stroke-width="7"/><path d="M330.0,330.0 L415.5,330.0" fill="none" stroke="#ffffff" stroke-width="3"/></g>
+<g data-k="n:in"><path d="M614.5,330.0 L700.0,330.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:bt"><path d="M1270.0,330.0 L1199.4,330.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:bt"><path d="M970.6,330.0 L900.0,330.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:t"><rect x="130.0" y="286.8" width="200.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="230.0" y="339.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">TASK</text></g>
+<g data-k="n:p"><rect x="700.0" y="286.8" width="200.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="800.0" y="339.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">PROJECT</text></g>
+<g data-k="n:m"><rect x="1270.0" y="286.8" width="200.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="1370.0" y="339.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">MEMBER</text></g>
+<g data-k="n:in"><path d="M515.0,277.2 L614.5,330.0 L515.0,382.8 L415.5,330.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="515.0" y="337.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">HOMED IN</text></g>
+<g data-k="n:bt"><path d="M1085.0,277.2 L1199.4,330.0 L1085.0,382.8 L970.6,330.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="1085.0" y="337.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">BELONGS TO</text></g>
+<g data-k="n:t"><ellipse cx="230.0" cy="160.0" rx="70.7" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="230.0" y="166.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">task_id</text>
+<line x1="189.7" y1="171.9" x2="270.3" y2="171.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:p"><ellipse cx="690.0" cy="160.0" rx="91.6" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="690.0" y="166.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">project_id</text>
+<line x1="632.4" y1="171.9" x2="747.6" y2="171.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:p"><ellipse cx="910.0" cy="160.0" rx="91.6" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="910.0" y="166.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124">visibility</text></g>
+<g data-k="n:m"><ellipse cx="1370.0" cy="160.0" rx="70.7" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="1370.0" y="166.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">user_id</text>
+<line x1="1329.7" y1="171.9" x2="1410.3" y2="171.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:in"><text x="372.7" y="359.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="n:in"><text x="657.3" y="359.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">M</text></g>
+<g data-k="n:bt"><text x="1234.7" y="319.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="n:bt"><text x="935.3" y="319.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">M</text></g>
+<g data-k="note:0"><rect x="240" y="500" width="1080" height="82.1" rx="6" fill="#fef7e0" stroke="#b06000" stroke-width="1.2"/>
+<text x="254" y="528.5" font-family="Inter, Roboto, sans-serif" font-size="22.8" fill="#202124">A task reaches a member through ANY of its homes; lose every path and it must leave the</text>
+<text x="254" y="559.3" font-family="Inter, Roboto, sans-serif" font-size="22.8" fill="#202124">device</text></g>
+<g data-k="legend"><rect x="1334" y="462" width="36" height="16" fill="#e8f0fe" stroke="#4285f4" stroke-width="1.6"/>
+<text x="1384" y="476.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">entity</text>
+<path d="M1352,492 L1372,502 L1352,512 L1332,502 Z" fill="#fef7e0" stroke="#b06000" stroke-width="1.6"/>
+<text x="1384" y="508.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">relationship</text>
+<ellipse cx="1352" cy="534" rx="20" ry="9" fill="#fff" stroke="#5f6368" stroke-width="1.4"/>
+<line x1="1343" y1="537" x2="1361" y2="537" stroke="#202124" stroke-width="1.4"/>
+<text x="1384" y="540.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">key attribute</text>
+<line x1="1332" y1="566" x2="1372" y2="566" stroke="#3c4043" stroke-width="6"/><line x1="1332" y1="566" x2="1372" y2="566" stroke="#fff" stroke-width="2.4"/>
+<text x="1384" y="572.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">total participation</text></g>
+</svg>

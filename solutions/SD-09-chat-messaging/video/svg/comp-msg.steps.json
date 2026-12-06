@@ -1,0 +1,25 @@
+[
+  [
+    "e:gw",
+    "e:router",
+    "l:gw-router"
+  ],
+  [
+    "e:dedup",
+    "e:raft",
+    "l:router-dedup",
+    "l:dedup-raft"
+  ],
+  [
+    "e:writer",
+    "e:store",
+    "l:raft-writer",
+    "l:writer-store"
+  ],
+  [
+    "e:outbox",
+    "e:log",
+    "l:writer-outbox",
+    "l:outbox-log"
+  ]
+]

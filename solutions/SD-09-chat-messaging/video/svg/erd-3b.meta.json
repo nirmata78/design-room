@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3b", "introduces": ["c:device_cursors.user_id", "c:device_cursors.device_id", "c:device_cursors.conv_id", "c:device_cursors.delivered_seq", "c:device_cursors.read_seq", "c:session_registry.user_id", "c:session_registry.device_id", "c:session_registry.gateway_id", "c:session_registry.ttl_at"]}

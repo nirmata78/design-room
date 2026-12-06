@@ -1,0 +1,15 @@
+[
+  [
+    "e:catalog",
+    "p:new:catalog",
+    "l:spark-catalog",
+    "l:query-catalog"
+  ],
+  [
+    "e:gate",
+    "p:new:gate",
+    "l:orch-gate",
+    "l:gate-spark",
+    "l:gate-catalog"
+  ]
+]

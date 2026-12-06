@@ -11,7 +11,7 @@ workspace "SD-12 · Notification and push platform" "Govern, prioritize and deli
 
     model {
         team = person "Product teams" "20 services & campaign tools."
-        user = person "User" "Reads inbox; sets prefs."
+        user = person "User" "Inbox, prefs, app acks."
         prov = softwareSystem "Channel providers" "APNs, FCM, SES, Twilio." "External"
 
         np = softwareSystem "Notification platform" "Governs and delivers alerts." {
@@ -26,7 +26,7 @@ workspace "SD-12 · Notification and push platform" "Govern, prioritize and deli
             }
             store = container "Ledger store" "Ledger and templates." "Cassandra" "Database"
             cache = container "State cache" "Prefs, dedup, halts." "Redis" "Database"
-            bus   = container "Priority queues" "Critical, high, bulk." "Kafka" "Queue"
+            bus   = container "Delivery queues" "Jobs awaiting send." "Kafka" "Queue"
             disp  = container "Dispatchers" "Adapters and fallback." "Go" "App" {
                 guard = component "Pre-send guard" "Kill flag & dedup lease." "Go"
                 pace  = component "Provider pacer" "Token bucket & breaker." "Go"
@@ -37,24 +37,27 @@ workspace "SD-12 · Notification and push platform" "Govern, prioritize and deli
             }
             hook   = container "Webhook ingest" "Receipts, bounces, STOP." "Go" "App"
             prober = container "Canary prober" "Canaries, carrier SLI." "Go" "App"
+            # runner-up R1 only (the board view): governance as a transaction in sharded PostgreSQL
+            pdb    = container "Policy database" "Keys, caps, prefs." "PostgreSQL" "Database"
             # chapter 5 only: the single-service design on one Postgres primary
             mono   = container "Notif worker" "Inline prefs, PG queue." "Go" "App"
+            pg     = container "Primary database" "Queue, keys, rows." "PostgreSQL" "Database"
         }
 
         # ── L1 context ── arrows from caller to what it uses (C4 "uses" direction)
         team -> np "Submits intents, halts" "HTTPS"
-        user -> np "Inbox, preferences" "HTTPS"
+        user -> np "Inbox, prefs, acks" "HTTPS"
         np -> prov "Dispatches messages" "HTTPS"
 
         # ── L2 containers ──
         team -> np.api "Submits, halts" "HTTPS"
-        user -> np.api "Inbox, prefs" "HTTPS"
+        user -> np.api "Inbox, prefs, acks" "HTTPS"
         np.api -> np.store "Intents, inbox" "CQL"
-        np.api -> np.cache "Prefs, halts" "Redis"
+        np.gov -> np.store "Reads" "SQL"
+        np.api -> np.cache "Halts" "Redis"
         np.api -> np.bus "Enqueues" "Kafka"
         np.api -> np.gov "Evaluates" "gRPC"
         np.gov -> np.cache "Dedup, caps" "Redis"
-        np.gov -> np.store "Templates" "SQL"
         np.gov -> np.bus "Routes lane" "Kafka"
         np.disp -> np.bus "Consumes" "Kafka"
         np.disp -> np.cache "Halts, leases" "Redis"
@@ -66,10 +69,13 @@ workspace "SD-12 · Notification and push platform" "Govern, prioritize and deli
         np.prober -> np.api "Canaries" "HTTPS"
         np.prober -> np.store "Audits" "CQL"
 
+        # ── runner-up R1 (the board view only)
+        np.api -> np.pdb "Claims keys" "SQL"
+
         # ── the alternate path (chapter 5): below ~1,000 notifications/s one Go service + one PostgreSQL primary is enough.
         team -> np.mono "POSTs intents" "HTTPS"
         user -> np.mono "Inbox, prefs" "HTTPS"
-        np.mono -> np.store "PG queue + rows" "SQL"
+        np.mono -> np.pg "PG queue + rows" "SQL"
         np.mono -> prov "Sends alerts" "HTTPS"
 
         # ── L3 governance engine ──
@@ -113,9 +119,15 @@ workspace "SD-12 · Notification and push platform" "Govern, prioritize and deli
             autoLayout tb 80 30
         }
 
+        # Runner-up R1: the master layout with the policy database drawn into the cell the policy gate later takes.
+        container np "board" "Notification platform — runner-up board" {
+            include team user prov np.api np.pdb np.store np.cache np.bus np.disp np.hook np.prober
+            autoLayout tb 80 30
+        }
+
         # Chapter 5: one service backed by PostgreSQL SKIP LOCKED (a different system, not a delta of V4).
         container np "alt" "Notification platform — the one-service alternate" {
-            include team user prov np.mono np.store
+            include team user prov np.mono np.pg
             autoLayout lr 200 80
         }
 

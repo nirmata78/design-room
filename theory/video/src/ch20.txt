@@ -1,0 +1,162 @@
+#! title: Feature flags and config delivery
+#! short: Flags
+
+= th | System design at Staff depth · Part 20 of 24 | Feature flags and config delivery | Local evaluation, sticky percentages, versioned delta streams, starting without the flag system, phones, a flag change as a deploy, and measuring delivery where it lands.
+N: Part twenty, feature flags and configuration. A flag looks like one if statement and a settings file. At scale it is the opposite: that statement is evaluated in every service of the company, millions of times a second, and a change reaches production faster than any deploy. It is a production change system, and this part designs it as one.
+
+## 20.0 Why this part decides rounds
+N: First, a story about the flag service going down.
+
+= panel trap | The opening story | The flag service was down for nine minutes, so was everything else
+A flag service restarts during an incident.
+Services that happen to be **restarting** wait for it before serving.
+Autoscaling adds instances, and **none of them becomes ready**.
+N: A flag service goes down during an ordinary incident. Services already running are fine. But every service that happens to be restarting waits for the flag service before it will serve. Autoscaling adds instances to cope, and none of them becomes ready. The system built to turn features off safely has taken the site down. The dangerous dependency was not at run time. It was at start-up.
+
+= cards c3 | FLAG-01 · From the ground up | Three words
+A flag :: A named switch the code asks about: should this user see the new checkout?
+A rule :: How the answer is chosen: by attribute, by segment, by percentage. Else a **default**.
+A ruleset :: All the flags a service uses, as one object it keeps in memory.
+> The default is **what the code did before the flag existed**.
+N: From the ground up. A flag is a named switch the code asks about. A rule is how the answer is chosen: by an attribute, by a named segment, or by a percentage, and the first rule that matches decides. If none does, the default applies, and the default means what the code did before the flag existed. A ruleset is all the flags one service uses, a few hundred, kept in memory as one object.
+
+= list | Map of the part | Three requirements that pull against each other
+- **Fast**: no network call on a check
+- **Unbreakable**: an outage of the flag system never stops a service
+- **Urgent**: a kill switch beats every cache
+N: Three requirements, and they pull against each other. Fast: a check never crosses the network. Unbreakable: when the flag system is down, services still start and serve. And urgent: a kill switch takes effect faster than any cache would like.
+
+## 20.1 Evaluate in the process
+N: We start with where a flag is evaluated.
+
+= math | FLAG-01 · Tier A · The failure | Why a check cannot be a call
+@ FLAG-01
+$$2{,}000 \times 100{,}000 = 2 \times 10^{8}\ \text{/s}$$ :: instances, times checks a second in each
+> Two hundred million a second **cannot cross a network**.
+N: Two thousand instances, each evaluating flags a hundred thousand times a second, is two hundred million checks a second. No service answers that over a network, and no request path can afford the round trip. So the software library inside each service evaluates in process, against a ruleset it already holds.
+
+= dia | FLAG-01 · Tier A · The mechanism | Definitions flow down, evaluations stay local
+p20-flow
+N: The shape is this. People change flags in a control service, which writes the definition and a version number to its store. Relays stream changes down to every instance. Inside each instance, the library keeps an immutable ruleset in memory and answers checks from it. A check never sees half a change, because the library builds a new ruleset and swaps one pointer.
+
+= th | FLAG-01 · the line to say | The library evaluates in process against an immutable ruleset; the design is about getting that ruleset there and surviving when it cannot.
+V: Checks are evaluated inside the process against an immutable ruleset. The whole design is about getting that ruleset there quickly, and surviving when it cannot be delivered.
+[pause: 0.8]
+
+## 20.2 Sticky percentages
+N: Next, percentage rollouts, which must not flicker.
+
+= table | FLAG-02 · Tier A · The choice | Four ways to pick ten percent
+@ FLAG-02
+Approach | Stable per user | Why not
+A random number per check | no | ten percent of **requests**: a refresh flips the variant
+Hash of the user, mod 100 | yes | every flag picks the **same** unlucky users
+A stored assignment per user | yes | users times flags rows, and a lookup per check
+**Hash of salt and user, mod 10,000** | yes, per flag | the key itself must be chosen deliberately
+N: A random number per check picks ten percent of requests, not of users, so a refresh flips the variant. Hashing the user alone is stable, but every flag then picks the same unlucky people first. Storing an assignment per user means a huge table and a lookup. The usual answer hashes a salt belonging to the flag together with the user's key, into ten thousand buckets.
+
+= math | FLAG-02 · Tier A · One level down | The bucket ignores the rollout
+$$\text{bucket} = \text{hash}(\text{salt} + \text{key}) \bmod 10{,}000$$ :: enabled when the bucket is below the rollout in hundredths of a percent
+$$\frac{1}{10{,}000} = 0.01\,\%$$ :: the smallest step
+> Raising a rollout only **adds** users; lowering it removes **the last to join**.
+N: The salt makes flags independent of each other. Ten thousand buckets give steps of a hundredth of a percent. And the bucket does not depend on the rollout percentage, so raising it only ever adds users, and rolling back removes exactly the last to join. Every language library implements the same function, and shared test cases prove they agree.
+
+= th | FLAG-02 · the line to say | A salted hash of a stable key into ten thousand buckets: sticky per user, independent per flag, monotonic as it ramps.
+V: I bucket by a salted hash of a stable key into ten thousand buckets. It is sticky for a user, independent between flags, and raising the percentage only ever adds people.
+[pause: 0.8]
+
+## 20.3 Delivery
+N: Next, delivery: how a change reaches every instance.
+
+= table sm | FLAG-03 · Tier A · The choice | Four delivery designs
+@ FLAG-03
+Design | Worst case for a kill | Cost of nothing changing | What breaks
+Poll the whole ruleset | the period, say 30 s | everything, each time | bandwidth and the kill target
+Poll with a version tag | 5 to 8 s at a 5 s period | a short not-modified | every instance re-downloads at once
+Watch a consensus store | under 1 s | nothing | thousands of watchers on the store that runs your locks
+**Relays streaming versioned deltas** | about 2 s | a keepalive | a relay restart: resume by version
+N: Four designs. Polling the whole ruleset is simple, but its worst case is the polling period. Polling with a version tag costs little when nothing changes, but when something does, every instance downloads at once. Watching a consensus store is fast, but it puts thousands of watchers on the store that probably also runs your locks. Relays that stream versioned changes cost a keepalive when idle, and about two seconds in the worst case.
+
+= dia | FLAG-03 · Tier A · The mechanism | One counter, one stream, no holes
+p20-versions
+N: Four rules make the stream safe. One version counter per environment, incremented inside the change's own transaction, so versions commit in order with no holes. Relays tail the change log and send each change with its version. A reconnecting library says the last version it holds, and gets the missing rules, or a snapshot if the gap is large. And it applies version n only after n minus one. If it holds eight hundred and twelve and receives eight hundred and fourteen, it applies nothing and reconnects.
+
+= panel watch | FLAG-03 · Tier A · The trap | A database sequence is not that counter
+A sequence hands out numbers **outside** the transaction.
+So version 814 can commit **before** 813, or 813 can roll back and leave a hole.
+A library that advances past a hole reports a **kill that never happened**.
+N: Do not use a database sequence for that counter. A sequence hands out numbers outside the transaction, so eight hundred and fourteen can commit before eight hundred and thirteen, or thirteen can roll back and leave a hole. A library that moves past the hole believes it has applied a change it never saw, including, one day, a kill.
+
+= th | FLAG-03 · the line to say | Versions are assigned inside the change transaction, streamed by relays, resumed by version, and applied only in order.
+V: Each change gets a version inside its own transaction. Relays stream the changes, a library resumes from the version it holds, and it applies them strictly in order, never across a hole.
+[pause: 0.8]
+
+## 20.4 Static stability and phones
+N: Next, starting without the flag system, and clients you do not control.
+
+= dia | FLAG-04 · Tier A · The mechanism | Four sources, tried in order
+@ FLAG-04
+p20-start
+N: A service never waits for the flag system to start. It gives the stream a fraction of a second, about two hundred milliseconds. Then it loads a signed snapshot from a replicated blob store. Then the last known good file on its local disk. Then the defaults compiled into the code. It serves at once, and it exports how old its ruleset is, so that staleness is visible. A service that must not run stale may refuse to start beyond a maximum age.
+
+= cards c3 | FLAG-05 · Tier B · Phones | A cached object, evaluated on the device
+@ FLAG-05
+red Never :: evaluate per user at the origin: a push campaign becomes tens of thousands of uncacheable calls a second.
+grn Instead :: compile one ruleset per app and schema version, serve it from a CDN with a version tag, evaluate on the device.
+amb And state it :: propagation targets **per client class**: seconds for servers, minutes for phones in use.
+N: Phones are different. Never evaluate flags per user at your servers, because one notification campaign then becomes tens of thousands of uncacheable calls a second. Compile one client ruleset per application and schema version, containing only what the device may know, serve it from a content delivery network, and evaluate on the device. A rule an old app cannot read becomes its default. And promise different propagation times: seconds for servers, minutes for phones.
+
+= th | FLAG-04 · the line to say | A service starts from a snapshot, a disk copy or compiled defaults, and reports the age of what it is running.
+V: The flag system is never a start-up dependency. A service starts from a snapshot, the last known good copy on disk, or the compiled defaults, and it reports how old its rules are.
+[pause: 0.8]
+
+## 20.5 A flag change is a deploy
+N: Next, treating the change itself as a production change.
+
+= table | FLAG-06 · Tier A · The controls | What protects a change
+@ FLAG-06
+Control | What it does
+Approval **by risk** | review the dangerous ones; a rubber stamp on everything delays kills
+Staged ramp: 1, 10, 50, 100 percent | one region first, with a bake at each step
+**Guard** | compares users on the new variant with users on the old **at the same moment**, and reverts
+Kill switches | reviewed when created; **no approver needed to flip**
+Audit | written in the **same transaction** as the version
+N: A change is approved according to its risk, because a rubber stamp on everything only delays the kills. It ramps from one percent to ten, fifty and a hundred, one region first, with time to bake. A guard compares users on the new variant against users on the old one at the same moment, and reverts on a breach. Kill switches are reviewed when they are created, so nobody has to approve flipping one. And the audit record commits with the version.
+
+= panel key | FLAG-07 · Tier A · The measure | Measure delivery where it lands
+@ FLAG-07
+Every library exports its **applied version**, its age, its source, and defaults served.
+A **heartbeat flag** flips each minute; time until each library applies it is the **propagation** measure.
+Alert on **version skew** per zone. The same counters find dead flags; release flags get an **expiry date**.
+N: And measure delivery at the receiver. The sender can be perfectly healthy while some receiver is hours behind. Every library exports the version it has applied, its age and its source. A heartbeat flag flips every minute, and the time until each library applies it is your propagation measure. Alert on version skew by zone. And give every release flag an owner and an expiry date.
+
+= th | FLAG-06 · the line to say | I ramp a flag like a deploy with an automatic guard, and I measure propagation at the receivers.
+V: A flag change ramps in stages with a guard that reverts it automatically, a kill needs no approval, and I measure propagation from what each receiver has actually applied.
+[pause: 0.8]
+
+## 20.6 When you do not need it
+N: Last, the crossover, and probe drills.
+
+= panel note | FLAG-08 · Tier B · The simple design | Files in a repository
+@ FLAG-08
+Below about **1,000 instances**, a few dozen changes a week, no phones, and a **one-minute** kill:
+flags as files in a repository, continuous integration publishes a signed ruleset to a bucket,
+the library **polls every 30 s** and keeps a disk copy.
+N: Below about a thousand instances, with a few dozen changes a week, no phones and a one minute kill target, flags can be files in a repository. The build pipeline publishes a signed ruleset to a storage bucket, and the library polls every thirty seconds and keeps a copy on disk. Say that crossover number aloud.
+
+= probe | The flag service is down for an hour. What breaks?
+- Running services: **nothing**; they evaluate the ruleset they hold
+- Starting services: **snapshot**, then disk, then defaults
+- Changes and kills are **delayed**; say so, and have a break-glass path
+C: Running services notice nothing, because evaluation is local. New instances start from the snapshot, their disk copy or compiled defaults. What is lost is the ability to change flags, including kills, for that hour. That is the real cost, so the delivery path is replicated and there is a documented break-glass way to publish a snapshot.
+
+= probe | A kill must land everywhere in five seconds.
+- A **stream** of deltas, not a poll of tens of seconds
+- A poll as fallback, under the budget
+- Prove it with the **heartbeat flag** measured at receivers
+C: A streaming path gets it there in about two seconds in the worst case, with a short poll as a fallback inside the budget. Servers, not phones: phones get a different number, minutes, because I cannot push to a closed app reliably. And I prove it with a heartbeat flag timed at every receiver.
+
+= panel note | Read next | Where to go deeper
+The OpenFeature specification. The WHATWG HTML standard, *Server-sent events*.
+The design room's reference solution for feature flags works the whole design end to end.
+N: To go deeper: the open feature specification, the server sent events section of the HTML standard, and the feature flags reference solution. Part twenty-one turns to short codes and redirects.

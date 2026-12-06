@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3a", "introduces": ["c:messages.conv_id", "c:messages.seq", "c:messages.sender_id", "c:messages.body", "c:messages.server_ts", "c:conversations.conv_id", "c:conversations.type", "c:conversations.member_count", "c:conversations.created_at"]}

@@ -1,0 +1,31 @@
+[
+  [
+    "e:member"
+  ],
+  [
+    "e:client",
+    "l:member-client"
+  ],
+  [
+    "e:sync",
+    "l:client-sync"
+  ],
+  [
+    "e:db",
+    "l:sync-db"
+  ],
+  [
+    "e:log",
+    "l:db-log",
+    "l:sync-log"
+  ],
+  [
+    "e:auto",
+    "l:auto-sync"
+  ],
+  [
+    "e:search",
+    "l:member-search",
+    "l:client-search"
+  ]
+]

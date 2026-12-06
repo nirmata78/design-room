@@ -1,0 +1,462 @@
+{
+ "_doc": "Every C4 picture of SD-102, drawn by c4-diagrams from workspace.dsl. Each exported view has a grid; derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view; before challenge 4 the loader (and the audit checker of challenge 5) are hidden.",
+ "views": {
+  "c4-context": {
+   "slot": "stage",
+   "box": [
+    380,
+    170
+   ],
+   "grid": [
+    " .     member  .     ",
+    "auto  eng     search",
+    " .     admin   .     "
+   ],
+   "steps": [
+    "member",
+    "eng",
+    "admin",
+    "auto",
+    "search"
+   ]
+  },
+  "containers": {
+   "slot": "stage",
+   "box": [
+    280,
+    170
+   ],
+   "grid": [
+    "member  search  auto    .    ",
+    "client  sync    loader  cache",
+    "inval   log     db      .    "
+   ]
+  },
+  "alt": {
+   "slot": "stage",
+   "box": [
+    360,
+    170
+   ],
+   "grid": [
+    "member  client  sync  db"
+   ],
+   "alternate": [
+    "sync"
+   ]
+  },
+  "comp-sync": {
+   "slot": "stage",
+   "box": [
+    290,
+    150
+   ],
+   "grid": [
+    "client  hs     reg    loader",
+    "lanes   scope  feed   log   ",
+    ".       diff   fp     audit "
+   ],
+   "steps": [
+    [
+     "client",
+     "hs"
+    ],
+    [
+     "reg",
+     "scope"
+    ],
+    [
+     "feed",
+     "log"
+    ],
+    [
+     "diff",
+     "fp",
+     "lanes"
+    ],
+    [
+     "loader"
+    ],
+    [
+     "audit"
+    ]
+   ]
+  },
+  "comp-sync-v1": {
+   "from": "comp-sync",
+   "slot": "stage",
+   "hide": [
+    "loader",
+    "audit"
+   ],
+   "steps": [
+    [
+     "client",
+     "hs"
+    ],
+    [
+     "reg",
+     "scope"
+    ],
+    [
+     "feed",
+     "log"
+    ],
+    [
+     "diff",
+     "fp",
+     "lanes"
+    ]
+   ]
+  },
+  "comp-client": {
+   "slot": "stage",
+   "box": [
+    290,
+    150
+   ],
+   "grid": [
+    "member  ui     store   mig",
+    ".       queue  rebase  bus",
+    ".       .      conn    sync"
+   ],
+   "steps": [
+    [
+     "member",
+     "ui"
+    ],
+    [
+     "store"
+    ],
+    [
+     "queue"
+    ],
+    [
+     "rebase"
+    ],
+    [
+     "conn",
+     "sync"
+    ],
+    [
+     "bus",
+     "mig"
+    ]
+   ]
+  },
+  "v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "inval",
+    "loader",
+    "cache"
+   ],
+   "steps": [
+    "member",
+    "client",
+    "sync",
+    "db",
+    "log",
+    "auto",
+    "search"
+   ]
+  },
+  "flow-v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "inval",
+    "loader",
+    "cache"
+   ],
+   "flow": [
+    "member->client",
+    "client->sync",
+    "sync->db",
+    "db->log",
+    "sync->log"
+   ]
+  },
+  "v1-break": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "inval",
+    "loader",
+    "cache"
+   ],
+   "breaks": [
+    "sync",
+    "db"
+   ]
+  },
+  "ru-lease": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "inval",
+    "loader",
+    "cache"
+   ],
+   "steps": [
+    [
+     "member",
+     "auto",
+     "search",
+     "client",
+     "sync",
+     "db",
+     "log"
+    ]
+   ],
+   "runner_up": [
+    "client",
+    "sync"
+   ]
+  },
+  "ru-resync": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "inval",
+    "loader",
+    "cache"
+   ],
+   "steps": [
+    [
+     "member",
+     "auto",
+     "search",
+     "client",
+     "sync",
+     "db",
+     "log"
+    ]
+   ],
+   "runner_up": [
+    "sync",
+    "db"
+   ]
+  },
+  "v2": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "loader",
+    "cache"
+   ],
+   "new": [
+    "inval"
+   ]
+  },
+  "v2-break": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "loader",
+    "cache"
+   ],
+   "breaks": [
+    "sync"
+   ]
+  },
+  "v3": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "sync->db"
+   ],
+   "new": [
+    "loader",
+    "cache"
+   ]
+  },
+  "recap": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "sync->db"
+   ],
+   "badges": {
+    "client": "M3 overlay + rebase",
+    "sync": "M1 reach, tombstones",
+    "inval": "M2 by key, lanes",
+    "loader": "M4 stateless",
+    "log": "one order per workspace"
+   }
+  },
+  "recap-sync": {
+   "from": "comp-sync",
+   "slot": "stage",
+   "badges": {
+    "hs": "purge before render",
+    "reg": "held objects",
+    "feed": "one lane per kind",
+    "scope": "reach by home",
+    "diff": "put, patch, evict",
+    "fp": "versions held",
+    "lanes": "evictions first",
+    "audit": "divergence audit"
+   }
+  },
+  "recap-client": {
+   "from": "comp-client",
+   "slot": "stage",
+   "badges": {
+    "ui": "one frame",
+    "store": "rows + versions",
+    "queue": "durable, by ID",
+    "rebase": "server + pending",
+    "conn": "one leader tab",
+    "bus": "tabs re-read",
+    "mig": "schema N-2"
+   }
+  },
+  "revoke-break": {
+   "from": "comp-sync",
+   "slot": "stage",
+   "hide": [
+    "loader",
+    "audit"
+   ],
+   "keep": [
+    "feed",
+    "diff",
+    "fp"
+   ],
+   "breaks": [
+    "diff"
+   ]
+  },
+  "revoke-fix": {
+   "from": "comp-sync",
+   "slot": "stage",
+   "hide": [
+    "loader",
+    "audit"
+   ],
+   "keep": [
+    "scope",
+    "diff",
+    "lanes"
+   ],
+   "fix": [
+    "scope",
+    "lanes"
+   ]
+  },
+  "purge-fix": {
+   "from": "comp-sync",
+   "slot": "stage",
+   "hide": [
+    "loader",
+    "audit"
+   ],
+   "keep": [
+    "hs",
+    "scope",
+    "lanes"
+   ],
+   "fix": [
+    "hs"
+   ]
+  },
+  "fanout-fix": {
+   "from": "comp-sync",
+   "slot": "stage",
+   "hide": [
+    "loader",
+    "audit"
+   ],
+   "keep": [
+    "feed",
+    "reg",
+    "diff",
+    "fp"
+   ],
+   "fix": [
+    "feed",
+    "diff"
+   ]
+  },
+  "lanes-fix": {
+   "from": "comp-sync",
+   "slot": "stage",
+   "hide": [
+    "loader",
+    "audit"
+   ],
+   "keep": [
+    "feed",
+    "diff",
+    "lanes"
+   ],
+   "fix": [
+    "lanes"
+   ]
+  },
+  "audit-fix": {
+   "from": "comp-sync",
+   "slot": "stage",
+   "keep": [
+    "audit",
+    "fp",
+    "hs"
+   ],
+   "fix": [
+    "audit"
+   ]
+  },
+  "rebase-break": {
+   "from": "comp-client",
+   "slot": "stage",
+   "keep": [
+    "queue",
+    "rebase",
+    "store"
+   ],
+   "breaks": [
+    "rebase"
+   ]
+  },
+  "rebase-fix": {
+   "from": "comp-client",
+   "slot": "stage",
+   "keep": [
+    "queue",
+    "rebase",
+    "store"
+   ],
+   "fix": [
+    "rebase",
+    "queue"
+   ]
+  },
+  "tabs-fix": {
+   "from": "comp-client",
+   "slot": "stage",
+   "keep": [
+    "conn",
+    "bus",
+    "store"
+   ],
+   "fix": [
+    "conn",
+    "bus"
+   ]
+  },
+  "mig-fix": {
+   "from": "comp-client",
+   "slot": "stage",
+   "keep": [
+    "mig",
+    "store",
+    "conn"
+   ],
+   "fix": [
+    "mig"
+   ]
+  }
+ }
+}

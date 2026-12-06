@@ -1,7 +1,7 @@
 #! title: Coordination services
 #! short: Coordination
 
-= th | System design at Staff depth · Part 4 of 17 | Coordination services | The Chubby model, etcd primitives, leader election with an epoch, locks for efficiency and for correctness, membership, and configuration push.
+= th | System design at Staff depth · Part 4 of 24 | Coordination services | The Chubby model, etcd primitives, leader election with an epoch, locks for efficiency and for correctness, membership, and configuration push.
 N: Part four, coordination services. Part three built a consensus log. This part is about the small, strongly consistent service that almost every large system puts on top of one: the place where leaders are elected, locks are held, members are listed and configuration is published. Interviewers love it, because a shallow answer says lock, and a deep answer says what happens when the holder stops for twenty seconds.
 
 ## 4.0 Why this part decides rounds

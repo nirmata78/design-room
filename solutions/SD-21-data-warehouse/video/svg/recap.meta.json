@@ -1,0 +1,50 @@
+{
+  "key": "recap",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:analyst",
+    "e:src",
+    "e:bi",
+    "e:ingest",
+    "e:lake",
+    "e:orch",
+    "e:spark",
+    "e:query",
+    "e:catalog",
+    "e:gate",
+    "e:sla"
+  ],
+  "edge_keys": [
+    "l:ingest-src",
+    "l:ingest-lake",
+    "l:orch-spark",
+    "l:spark-lake",
+    "l:query-lake",
+    "l:analyst-query",
+    "l:bi-query",
+    "l:spark-catalog",
+    "l:query-catalog",
+    "l:orch-gate",
+    "l:gate-spark",
+    "l:gate-catalog",
+    "l:sla-orch"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:containers",
+  "full": false,
+  "source": "containers",
+  "overflow": [],
+  "renderer": "native"
+}

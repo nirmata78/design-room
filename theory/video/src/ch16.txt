@@ -1,7 +1,7 @@
 #! title: Security, operating and evolving systems, the manager layer
 #! short: Operate and lead
 
-= th | System design at Staff depth · Part 16 of 17 | Security, operating and evolving systems, the manager layer | Authentication and tenants, rollout and migration, version skew, background work, kill switches, testing, regions, cost, and the decisions a lead owns.
+= th | System design at Staff depth · Part 16 of 24 | Security, operating and evolving systems, the manager layer | Authentication and tenants, rollout and migration, version skew, background work, kill switches, testing, regions, cost, and the decisions a lead owns.
 N: Part sixteen. A correct design is half of a Staff answer. The other half is how it is secured, changed, operated and paid for, and how a team delivers it. This part covers authentication and tenant isolation, the mechanics of changing a running system safely, and then the manager layer: phases, team seams, build or buy, risks, objectives as contracts, and readiness.
 
 ## 16.0 Why this part decides rounds
@@ -580,4 +580,4 @@ N: Every design's wrap-up takes rollout, kill switches, regions, cost and the ma
 Rae et al., *Online, Asynchronous Schema Change in F1*.
 *Software Engineering at Google*, chapter 14 (*Larger Testing*), chapter 15 (*Deprecation*), chapter 22 (*Large-Scale Changes*).
 *Designing Data-Intensive Applications*, chapter 4 (rolling upgrades). The operational-excellence pillar of the Google Cloud Well-Architected Framework.
-N: To go deeper: chapters seventeen and twenty-seven of the S-R-E book, on testing and launches. The F1 paper on online schema change. Chapters fourteen, fifteen and twenty-two of Software Engineering at Google, on larger tests, deprecation and large-scale changes. Chapter four of Designing Data-Intensive Applications, on rolling upgrades. And the operational excellence pillar of the Well-Architected Framework. The last part opens up the building blocks.
+N: To go deeper: chapters seventeen and twenty-seven of the S-R-E book, on testing and launches. The F1 paper on online schema change. Chapters fourteen, fifteen and twenty-two of Software Engineering at Google, on larger tests, deprecation and large-scale changes. Chapter four of Designing Data-Intensive Applications, on rolling upgrades. And the operational excellence pillar of the Well-Architected Framework. Part seventeen opens up the building blocks.

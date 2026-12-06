@@ -1,0 +1,283 @@
+{
+  "_doc": "Single source for SD-21's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py (tech cards in chapter 4, the matrix in chapter 6). Container technologies on the C4 boxes live in workspace.dsl. Text is Markdown-lite: `code` and **bold** only.",
+  "stack": [
+    {
+      "id": "ingest",
+      "heading": "Ingest: log-based change capture and event topics, landed hourly",
+      "kicker": "Technology · ingest",
+      "title": "Read each database's change log; land hourly raw files",
+      "pick": "Debezium readers + Kafka topics per source table + Kafka Connect landing hourly Parquet",
+      "why": "580 MB/s of changes arrive all day; reading the log spreads them over 24 hours and never re-reads unchanged rows.",
+      "how": "A Debezium reader per database tails its replication log into a topic per table, keyed by primary key. A connector lands each topic as hourly raw Parquet; topics keep 7 days for replay.",
+      "detail": "Each event carries the source's log position (`lsn`), so a replay after a crash produces the same rows in the same order. The reader holds one replication slot per database, which costs the source a little log retention and nothing else. Kafka's 7 days are the buffer that lets a landing outage of hours lose nothing.",
+      "rejected": [
+        [
+          "A nightly full extract (SELECT * per table)",
+          "7 GB/s off production in a 2-hour window, and it re-reads every unchanged row."
+        ],
+        [
+          "Query-based polling (`WHERE updated_at > last`)",
+          "misses deletes and every intermediate state, and needs a reliable `updated_at` on every table."
+        ]
+      ],
+      "summary": [
+        "Ingest",
+        "Debezium CDC + Kafka",
+        "nightly dumps, polling",
+        "580 MB/s all day; replay by lsn"
+      ],
+      "course": "building-blocks course, part 10 §10.2 and §10.14",
+      "parts": "10 §10.2, §10.14"
+    },
+    {
+      "id": "lake",
+      "heading": "Lake storage: one durable copy on object storage, columnar",
+      "kicker": "Technology · lake storage",
+      "title": "Object storage holds every layer, as Parquet",
+      "pick": "Object storage (S3-class), Parquet with zstd, one prefix per layer, partitioned by day",
+      "why": "5 PB at ~$21 per TB-month is ~$105 k a month; on replicated local disks it is over ten times that.",
+      "how": "Every layer is Parquet under its own prefix, partitioned by event day. Like values compress ~6 ×, and each row group carries min and max per column.",
+      "detail": "Object storage is eleven nines durable and is paid per byte stored, not per machine, so the night build and the analysts each bring their own compute and leave. Raw is written once and never rewritten; lifecycle rules later move old raw to a cheaper tier (challenge 4).",
+      "rejected": [
+        [
+          "One MPP warehouse with local disks",
+          "storage tied to compute: ~100 nodes for disk alone, paid 24 hours, shared by builds and analysts."
+        ],
+        [
+          "HDFS on our own cluster",
+          "3 × replication on disks we run and grow ourselves, for data that object storage keeps more durably for less."
+        ]
+      ],
+      "summary": [
+        "Lake storage",
+        "object storage + Parquet",
+        "local-disk MPP, HDFS",
+        "5 PB for ~$105 k a month"
+      ],
+      "course": "building-blocks course, part 14 §14.9 and part 7 §7.10",
+      "parts": "14 §14.9, 7 §7.10"
+    },
+    {
+      "id": "orch",
+      "heading": "Orchestrator: one DAG of declared datasets, triggered by data",
+      "kicker": "Technology · orchestrator",
+      "title": "A DAG built from dataset specs, not a crontab",
+      "pick": "Airflow, a DAG generated from the dataset specs in git, data-aware triggers",
+      "why": "~2,000 tables with real dependencies: a task must start when its inputs are ready, not at a guessed time.",
+      "how": "A planner builds one DAG from the specs' inputs. A day's task runs when its inputs are ready, retries twice, and runs in its tier's pool: tier 1 first.",
+      "detail": "Cron at fixed times couples every job to the slowest upstream's typical finish time: when the upstream is late, the downstream runs on yesterday's or half of today's data. Generating the DAG from specs means a new table is a reviewed YAML file, and lineage is a query over the same edges.",
+      "rejected": [
+        [
+          "Cron jobs at fixed times",
+          "a late upstream means the downstream runs on partial data, silently."
+        ],
+        [
+          "Hand-written DAG code per team",
+          "2,000 tables of copy-pasted dependencies drift from what the jobs actually read."
+        ]
+      ],
+      "summary": [
+        "Orchestrator",
+        "Airflow, data-aware DAG",
+        "cron, hand-written DAGs",
+        "runs when inputs are ready"
+      ],
+      "course": "building-blocks course, part 15 §15.2 and §15.9",
+      "parts": "15 §15.2, §15.9"
+    },
+    {
+      "id": "spark",
+      "heading": "Batch compute: Spark on Kubernetes, one job per dataset and day",
+      "kicker": "Technology · batch compute",
+      "title": "Spark jobs that are pure functions of their inputs",
+      "pick": "Spark on Kubernetes, ephemeral clusters per pool, spot nodes for the night",
+      "why": "~7,000 core-hours a day, ~1,000 cores for 3 hours at night and close to nothing at noon.",
+      "how": "Each job reads inputs at pinned snapshot IDs and writes one day; nothing else is touched. The night pool scales to ~1,000 cores from 00:30, to zero by 08:00.",
+      "detail": "A job that reads pinned inputs and writes one partition is idempotent: running it twice gives the same files, which is what makes retries and backfills safe. Spot capacity is fine because a lost executor costs a task retry, and the budget keeps one full retry of the critical path.",
+      "rejected": [
+        [
+          "SQL inside the analysts' query engine",
+          "builds and analysts on one pool fight at 08:00, and long joins need shuffle that spills."
+        ],
+        [
+          "An always-on fixed cluster",
+          "sized for the night peak, idle 16 hours a day."
+        ]
+      ],
+      "summary": [
+        "Batch compute",
+        "Spark on Kubernetes",
+        "one fixed cluster",
+        "pinned inputs; cores only at night"
+      ],
+      "course": "building-blocks course, part 10 §10.13 and part 16 §16.7",
+      "parts": "10 §10.13, 16 §16.7"
+    },
+    {
+      "id": "catalog",
+      "heading": "Table catalog: Iceberg snapshots, committed by one pointer swap",
+      "kicker": "Technology · table catalog",
+      "title": "A table is a pointer to an immutable snapshot",
+      "pick": "Apache Iceberg tables behind an Iceberg REST catalog on PostgreSQL",
+      "why": "Readers must see a day whole or not at all, and 1.15 M files a day cannot be found by listing.",
+      "how": "A commit writes new files and a new metadata tree, then swaps the table's pointer by compare-and-swap. Readers read exactly one snapshot; branches hold unpublished ones.",
+      "detail": "The catalog row is the only mutable thing in the lake: `UPDATE tables SET metadata = new WHERE name = t AND metadata = old`. Two writers racing on one table lose cleanly and retry. Manifests list files with column min and max, so planning is a metadata read, not a directory walk, and old snapshots allow time travel until they expire.",
+      "rejected": [
+        [
+          "Hive-style directories + a metastore",
+          "a partition is a directory: an overwrite is visible half-way, and planning lists millions of files."
+        ],
+        [
+          "A `_SUCCESS` marker convention",
+          "only readers that check it are protected, and analysts' engines do not."
+        ]
+      ],
+      "summary": [
+        "Table catalog",
+        "Iceberg snapshots + branches",
+        "`_SUCCESS` markers",
+        "atomic pointer swap; no listing"
+      ],
+      "course": "building-blocks course, part 8 §8.2 and §8.4, part 7 §7.15",
+      "parts": "8 §8.2, §8.4, 7 §7.15"
+    },
+    {
+      "id": "gate",
+      "heading": "Quality gate: audit a branch, then fast-forward main",
+      "kicker": "Technology · quality gate",
+      "title": "Checks run on exactly the snapshot about to be published",
+      "pick": "A gate service running SQL checks on the audit branch; Great Expectations-style declarations in the dataset spec",
+      "why": "~1.5 bad inputs a week; a tier-1 table that fails a blocking check must stay unpublished, not be fixed later.",
+      "how": "The gate runs the spec's checks on the run's branch: volume vs baseline, nulls, uniqueness, reconciliations. All blocking checks pass → fast-forward main; else main keeps yesterday.",
+      "detail": "Checks have a severity: blocking for tier-1 invariants (revenue reconciles to payments within 0.1 %), warning for the rest, which publish with a label. A set of tables that must agree is fast-forwarded together, after all of them pass.",
+      "rejected": [
+        [
+          "Tests after publishing (dbt tests on main)",
+          "the wrong day is visible and already read for the hours until someone looks."
+        ],
+        [
+          "Assertions inside each job before commit",
+          "cannot check tables against each other, and every check change is a job redeploy."
+        ]
+      ],
+      "summary": [
+        "Quality gate",
+        "audit branch → fast-forward",
+        "tests after publish",
+        "late, never wrong"
+      ],
+      "course": "building-blocks course, part 7 §7.15 and part 16 §16.4",
+      "parts": "7 §7.15, 16 §16.4"
+    },
+    {
+      "id": "query",
+      "heading": "Query engine: Trino on its own pool, guarded per team",
+      "kicker": "Technology · query engine",
+      "title": "A query engine that plans from metadata and prices before it runs",
+      "pick": "Trino on Kubernetes, reading Iceberg; resource groups per team; a scan guard",
+      "why": "10,000 queries a day from seconds to an hour; one unpruned query is 2 PB, ~$10,000 or 9 hours of the cluster.",
+      "how": "The coordinator prunes by partition and min/max from the snapshot's manifests and estimates bytes before any worker starts. Team resource groups; bytes charged per team.",
+      "detail": "Pruning makes a 7-day, one-country query read ~50 GB of a 2 PB table. The guard rejects a plan over the team's per-query cap and points to the partition filter it is missing; an approved large job runs in a batch group at night.",
+      "rejected": [
+        [
+          "Pay-per-scan serverless SQL, unguarded",
+          "every analyst holds a $10,000 button, and the bill arrives a month later."
+        ],
+        [
+          "The night Spark pool for analyst queries",
+          "seconds-long interactive queries wait behind three-hour builds."
+        ]
+      ],
+      "summary": [
+        "Query engine",
+        "Trino + scan guard",
+        "unguarded SQL",
+        "priced before it runs, per team"
+      ],
+      "course": "building-blocks course, part 12 §12.7 and §12.9, part 16 §16.11",
+      "parts": "12 §12.7, §12.9, 16 §16.11"
+    },
+    {
+      "id": "sla",
+      "heading": "SLA monitor: completeness and projected finish, not task status",
+      "kicker": "Technology · SLA monitor",
+      "title": "Page on the projected finish, label every reader",
+      "pick": "A small Python service reading source watermarks, run history and publish times",
+      "why": "A green DAG can publish 70 % of a day; an alert at 08:01 is three hours too late to do anything.",
+      "how": "Every few minutes: source watermarks, the remaining tier-1 path with p90 durations, publish times. A projected finish past the deadline pages the owner and marks the table late.",
+      "detail": "The watermark is committed with each raw snapshot: the event time up to which every change of that source has landed. A day is complete when every input's watermark has passed midnight, which is a fact, not a guess based on the clock.",
+      "rejected": [
+        [
+          "Alerting when a task fails",
+          "a task that succeeds on 70 % of the day is green, and a late chain pages at 08:01."
+        ],
+        [
+          "A fixed `wait until 02:00` before building",
+          "fast days wait for nothing; slow days build on partial raw anyway."
+        ]
+      ],
+      "summary": [
+        "SLA monitor",
+        "watermarks + projected finish",
+        "task-failure alerts",
+        "pages at 05:00, not 08:01"
+      ],
+      "course": "building-blocks course, part 14 §14.2 and §14.8, part 10 §10.11",
+      "parts": "14 §14.2, §14.8, 10 §10.11"
+    }
+  ],
+  "challenges": {
+    "1": {
+      "rejected": [
+        "`_SUCCESS` markers on overwritten partitions",
+        "readers that never check the marker see the half-written day, and a failed re-run has already deleted the good one."
+      ],
+      "runner_ups": [
+        {
+          "id": "R1",
+          "name": "Overwrite the day, then a `_SUCCESS` marker",
+          "view": "ru-marker",
+          "how_title": "Delete the day, write it again, drop a marker",
+          "breaks_at": "Readers who never look at the marker",
+          "number_ref": "E-files",
+          "number_text": "72 k files a day for one big table: listing and deleting them takes minutes, and readers see every minute of it",
+          "keeps_title": "What the pick keeps from R1, and what it adds",
+          "winner_keeps": "One day is the unit of work, and \"done\" is a single fact written last.",
+          "winner_adds": "The fact becomes a **pointer swap in the catalog**, which every reader resolves, so no reader can bypass it; the old files stay until the swap, so a failed re-run deletes nothing.",
+          "how_seq": "seq-ru1-how",
+          "breaks_seq": "seq-ru1-breaks"
+        },
+        {
+          "id": "R2",
+          "name": "Atomic snapshot commits straight to main",
+          "view": "ru-direct",
+          "how_title": "Write new files, swap the pointer, test afterwards",
+          "breaks_at": "Correct atomicity; a wrong day published whole",
+          "number_ref": "E-change",
+          "number_text": "~1.5 bad inputs a week, ~75 a year: each one a complete, atomic, wrong day",
+          "keeps_title": "What the pick keeps from R2, and what it adds",
+          "winner_keeps": "The snapshot commit exactly: new files, one compare-and-swap of the table pointer, readers never see a mix.",
+          "winner_adds": "**Commit to a branch first**, run the blocking checks on that branch, and only the gate **fast-forwards main**. Same atomic swap, one step later.",
+          "how_seq": "seq-ru2-how",
+          "breaks_seq": "seq-ru2-breaks"
+        }
+      ]
+    },
+    "2": [
+      "Silent schema evolution in the lander",
+      "a renamed column becomes a new column plus nulls in the old one: every job still succeeds, and revenue drops to zero."
+    ],
+    "3": [
+      "Looping `airflow backfill` over the shared pool",
+      "thirty days of jobs queue in front of tonight's tier-1 path, and each day publishes on its own, so the month is half old, half new."
+    ],
+    "4": [
+      "A per-query timeout",
+      "the 2 PB query has already read 1 PB and cost $5,000 when the timeout fires, and a legitimate one-hour query dies with it."
+    ],
+    "5": [
+      "Alerting on task failure at 08:01",
+      "a task that succeeds on 70 % of the day is green, and the late chain is discovered after the deadline it could have been saved from."
+    ]
+  }
+}

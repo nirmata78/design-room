@@ -68,7 +68,7 @@
     [
       "6 GB/s",
       "30 M × 200 B; × 3 replicas = 18 GB/s",
-      "~1,024 partitions, ~80 brokers"
+      "1,024 partitions by event ID, ~80 brokers"
     ],
     [
       "390 TB",
@@ -83,7 +83,7 @@
     [
       "0.7 TB",
       "dedup: 30 M/s × 600 s × 40 B",
-      "keyed state over 512 tasks, not one Redis set"
+      "keyed state in 512 subtasks, not Redis"
     ],
     [
       "2 M/s one key",
@@ -104,7 +104,7 @@
     ],
     [
       "GET /v1/campaigns/{id}/live?step=1m",
-      "live minutes, asOf, provisional: true",
+      "live minutes, as_of, provisional: true",
       "FR2"
     ],
     [
@@ -113,8 +113,8 @@
       "FR3"
     ],
     [
-      "POST /v1/invalidations",
-      "event IDs with their hours, a reason, the rule version",
+      "topic fraud.invalidations",
+      "event_id, hour, reason, rule_version; append only",
       "FR4"
     ]
   ],
@@ -124,19 +124,19 @@
     [
       "an hour is too late",
       "pacing needs spend in 10 s; V1 answers in two days",
-      "<b>one aggregation, run twice</b>: streaming for live, bounded per hour for the bill",
+      "<b>one aggregation, run twice</b>: stream, then batch mode per hour",
       "V2"
     ],
     [
       "the same click, three times",
-      "a retry is counted again",
-      "<b>idempotency by event ID</b>, minted at the source; keep the first copy",
+      "a phone's retry is a new write to Kafka",
+      "<b>idempotency by event ID</b>, in checkpointed state",
       "V2"
     ],
     [
       "yesterday's events at 6 a.m.",
-      "processing time bills the wrong hour",
-      "<b>event time + watermarks</b>; early results, then final",
+      "arrival time bills the wrong hour",
+      "<b>event time, clamped</b>; watermarks",
       "V2"
     ],
     [
@@ -169,16 +169,39 @@
       ],
       [
         "Read (FR2, FR3): every number says what it is",
-        "GET /v1/campaigns/{id}/live?step=1m\n  → asOf, provisional: true\nGET /v1/billing/hours?advertiser=&month=\n  → version, manifest_id, final: true"
+        "GET /v1/campaigns/{id}/live?step=1m\n  → as_of, provisional: true\nGET /v1/billing/hours?advertiser=&month=\n  → version, manifest_id, final: true"
       ],
       [
         "Dedup and event time, per event",
-        "if seen(event_id, 10 min): drop          # keep the first copy\nhour = clamp(client_ts, server_ts ± 48 h)\nwindow(ad, minute) += 1; fire early, then at the watermark"
+        "if seen(event_id, 10 min): drop          # keep the first copy\nt = client_ts if within server_ts −72 h … +5 min, else server_ts\nwindow(ad, minute) += 1; fire early, on the watermark, late ≤ 1 h"
       ],
       [
         "A correction never edits an invoice (FR4)",
         "billing_hour v(n + 1) = re-run(hour, pinned snapshot)\nadjustment = v(n + 1) − invoiced  → a credit line"
       ]
+    ],
+    "ops": {
+      "sli": "<b>live vs final</b> per closed hour (page > 0.5 %) · <b>canaries</b> exactly once · conservation per hop · clamped share < 0.1 % · watermark lag",
+      "cost": "~80 brokers, the 512-subtask stream job and its 0.7 TB state, 0.6 PB a month in the lake; levers: compression, retention, batch re-runs only on dirty hours",
+      "rollout": "new job versions replay into a shadow table and must match the reconciler; config (TTLs, horizons) is reviewed as code; SDK releases watched by clamped share",
+      "org": "two seams: <b>ingest + log</b> (platform) · <b>aggregation + billing</b> (money); contracts: the event schema and the billing_hour version"
+    }
+  },
+  "ask": [
+    "Is live the bill? (no: final at H + 48 h)",
+    "Who mints the event ID? (the SDK)",
+    "Edit a sent invoice? (never)"
+  ],
+  "traps": [
+    "“Kafka is exactly-once”",
+    "Counting by arrival time"
+  ],
+  "crux": {
+    "estimates": [
+      7
+    ],
+    "challenges": [
+      2
     ]
   }
 }

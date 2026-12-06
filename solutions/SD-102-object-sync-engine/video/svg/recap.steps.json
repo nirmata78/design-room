@@ -1,0 +1,17 @@
+[
+  [
+    "p:badge:client"
+  ],
+  [
+    "p:badge:sync"
+  ],
+  [
+    "p:badge:inval"
+  ],
+  [
+    "p:badge:loader"
+  ],
+  [
+    "p:badge:log"
+  ]
+]

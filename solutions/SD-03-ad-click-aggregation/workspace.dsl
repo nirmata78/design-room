@@ -41,6 +41,8 @@ workspace "SD-03 · Event counting and billing rollups" "Count ad impressions an
             }
             bill   = container "Billing tables" "Hour × version." "Iceberg" "Database"
             api    = container "Reporting API" "Live hours and final hours." "Go" "App"
+            # Only runner-up R3 (challenge 2) has this box: a central store of seen event IDs. Drawn in on the whiteboard.
+            dds    = container "Dedup store" "Seen IDs, SET NX, 10 min." "Redis" "Database"
         }
 
         # ── L1 context ── arrows point from the user to what it uses (C4 "uses" direction), which also keeps the layout shallow
@@ -61,6 +63,10 @@ workspace "SD-03 · Event counting and billing rollups" "Count ad impressions an
         ac.api -> ac.live "Open hours" "SQL"
         ac.api -> ac.bill "Final hours" "SQL"
         fraud -> ac.batch "Invalidations" "Kafka topic"
+
+        # ── runner-ups of challenges 1 and 2, drawn on the whiteboard only (excluded from the master view by tag)
+        ac.stream -> ac.bill "Writes hourly totals" "Iceberg" "Kappa"
+        ac.stream -> ac.dds "SET NX per event" "RESP" "Board"
 
         # ── the alternate path (chapter 5): below ~200,000 events/s one ClickHouse cluster is buffer, truth and dashboard.
         # Tagged so the master container view leaves it out.
@@ -99,6 +105,24 @@ workspace "SD-03 · Event counting and billing rollups" "Count ad impressions an
 
         # The master container view: every container that ever appears. V1 … V4 are filters of it (views.json).
         container ac "containers" "Ad event counting — containers" {
+            include cli adv fraud ac.col ac.log ac.stream ac.live ac.lake ac.batch ac.bill ac.api
+            exclude "relationship.tag==Alternate"
+            exclude "relationship.tag==Kappa"
+            autoLayout tb 80 30
+        }
+
+        # The whiteboards for the runner-ups (GUIDELINES §4.2): the master view plus the one thing only a runner-up has, so
+        # every box stays where the viewer already saw it and only the runner-up's boxes change colour.
+        # board: R3's central dedup store in a free cell inside the boundary.
+        container ac "board" "Ad event counting — the whiteboard for challenge 2" {
+            include cli adv fraud ac.col ac.log ac.stream ac.live ac.lake ac.batch ac.bill ac.api ac.dds
+            exclude "relationship.tag==Alternate"
+            exclude "relationship.tag==Kappa"
+            autoLayout tb 80 30
+        }
+
+        # board-kappa: R2's stream job writing the bill directly.
+        container ac "board-kappa" "Ad event counting — the whiteboard for Kappa" {
             include cli adv fraud ac.col ac.log ac.stream ac.live ac.lake ac.batch ac.bill ac.api
             exclude "relationship.tag==Alternate"
             autoLayout tb 80 30

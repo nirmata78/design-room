@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "C1", "introduces": ["c:messages.client_msg_id", "c:conv_sequencer.conv_id", "c:conv_sequencer.last_seq", "c:conv_sequencer.raft_term", "c:conv_sequencer.dedup_window"]}

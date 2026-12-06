@@ -1,0 +1,41 @@
+{
+  "key": "zoom-msg-fix",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:gw",
+    "e:router",
+    "e:dedup",
+    "e:raft",
+    "e:writer",
+    "e:outbox",
+    "e:store",
+    "e:log"
+  ],
+  "edge_keys": [
+    "l:gw-router",
+    "l:router-dedup",
+    "l:dedup-raft",
+    "l:raft-writer",
+    "l:writer-store",
+    "l:writer-outbox",
+    "l:outbox-log"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-msg",
+  "full": false,
+  "source": "comp-msg",
+  "overflow": [],
+  "renderer": "native"
+}

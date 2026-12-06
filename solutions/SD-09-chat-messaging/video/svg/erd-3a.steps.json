@@ -1,0 +1,1 @@
+[["legend", "t:conversations"], ["c:messages.conv_id", "c:messages.seq"], ["c:messages.sender_id", "c:messages.body", "c:messages.server_ts"], ["t:messages", "r:0"]]

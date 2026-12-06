@@ -21,6 +21,10 @@ before any design, V1 → V3 and then a C4 container walk of the same boxes, a 5
 challenges). A real round never does that. The old pipeline also used three diagram generators (PlantUML, hand-placed `c4svg`,
 `basesvg`), kept a hand-written booklet beside the video sources, and left PDFs, frames and HTML behind. All of that is gone.
 
+**Spec version: 3.0.** `VERSION.json` lists the capabilities a current solution has, `ref_solution.py audit` checks them and
+`MIGRATIONS.md` says how to close each gap. A new rule here is registered there in the same commit (Skill Evolution Protocol).
+`dsl.META["spec_version"] = "3.0"` declares the derivation-first format.
+
 ## 1 · What it is for
 
 The viewer is preparing for a system-design round and wants to know **what the interviewer expects to hear**, and what comes after

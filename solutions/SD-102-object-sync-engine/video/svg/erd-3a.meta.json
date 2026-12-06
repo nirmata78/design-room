@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3a", "introduces": ["c:tk.ws_id", "c:tk.task_id", "c:tk.title", "c:tk.status", "c:tk.assignee_id", "c:tk.version", "c:ws.ws_id", "c:ws.seq"]}

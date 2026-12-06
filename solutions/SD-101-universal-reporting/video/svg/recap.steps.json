@@ -1,0 +1,17 @@
+[
+  [
+    "p:badge:api"
+  ],
+  [
+    "p:badge:cache"
+  ],
+  [
+    "p:badge:olap"
+  ],
+  [
+    "p:badge:live"
+  ],
+  [
+    "p:badge:agent"
+  ]
+]

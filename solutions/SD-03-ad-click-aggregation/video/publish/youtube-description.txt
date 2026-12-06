@@ -1,29 +1,35 @@
-Counting clicks sounds like n = n + 1. At thirty million events a second, with retries, phones that were offline for a day and a fraud team that changes its mind a week later, the hard part is counting once, in the right hour, and proving it. A Staff-bar (L6/L7) reference solution run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. 58 minutes, 116 numbered slides.
+Counting clicks sounds like n = n + 1. At thirty million events a second, with retries, phones that were offline for a day and a fraud team that changes its mind a week later, the hard part is counting once, in the right hour, and proving it. A Staff-bar (L6/L7) reference solution run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. 133 minutes, 200 numbered slides.
 
 The thesis: count once, from one log, with one piece of code run twice, fast and provisional for the dashboard, exact and pinned for the bill. Never increment a number you can recompute: replace it, and keep every version you billed.
 
 IN THIS VIDEO
-• Estimates from one scale line: 10 M events a second, 6 GB/s at peak, 0.7 TB of dedup state, and $375 M a month in duplicate clicks if retries are not removed
-• V1 → V2 → V3 on one C4 container view, with component zooms for every fix
-• Six challenges: a dashboard that must be 10 s fresh, the same click three times (and a four-hour replay), late and skewed events, one ad at 2 million a second, fraud after the invoice, and a wrong number nobody notices
-• Mechanisms where they are needed: one aggregation run twice, event IDs, watermarks, two-stage aggregation, replace-not-increment, versions and adjustments
+• Two primers first: batch vs stream jobs, Lambda vs Kappa; event, server and processing time, and what a watermark is
+• Seven estimates as causal chains: 30 M events a second, why 1,024 partitions and ~80 brokers, 0.7 TB of dedup state, one ad at 2 M/s, $375 M a month in duplicates
+• The API and data model derived step by step from one journey per requirement
+• Kafka one level down: the key, acks=all, why min.insync.replicas = 2, a zone lost mid-write, and why not Pub/Sub or Kinesis
+• Iceberg one level down: snapshots, manifests, a commit as one pointer swap, pinned snapshots for reproducible bills
+• Flink from three angles (components, the parallel job graph, checkpoints) and in batch mode for the bill
+• Six challenges with four runner-ups deep-dived before each pick: Lambda, Kappa, Redis SET NX, Kafka exactly-once
 
 HOW TO USE IT
 Run the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first.
 
 CHAPTERS
 0:00 1 Prompt, questions and context
-8:29 2 Estimates
-12:00 3 API and data model
-15:27 4 Design, driven by challenges
-17:56 4.1 Challenge 1: An hour is too late
-23:04 4.2 Challenge 2: The same click, three times
-29:30 4.3 Challenge 3: Yesterday's events at 6 a.m.
-37:22 4.4 Challenge 4: One ad at 2 million a second
-42:31 4.5 Challenge 5: Fraud after the invoice
-47:22 4.6 Challenge 6: “Your numbers are 3 % high”
-51:11 5 When you don't need all this
-52:41 6 Recap
+19:00 2 Estimates
+29:24 3 API and data model
+29:46 3.1 Journeys → API
+37:42 3.2 Entities and names
+39:33 3.3 The physical model
+41:45 4 Design, driven by challenges
+59:35 4.1 Challenge 1: An hour is too late
+1:20:15 4.2 Challenge 2: The same click, three times
+1:34:12 4.3 Challenge 3: Yesterday's events at 6 a.m.
+1:46:38 4.4 Challenge 4: One ad at 2 million a second
+1:52:33 4.5 Challenge 5: Fraud after the invoice
+2:00:33 4.6 Challenge 6: “Your numbers are 3 % high”
+2:05:15 5 When you don't need all this
+2:06:49 6 Recap
 
 LINKS
 Written reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-03-ad-click-aggregation/SD-03_Ad_Click_Aggregation_Reference_Design.md

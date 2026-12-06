@@ -1,0 +1,34 @@
+[
+  [
+    "e:member",
+    "e:ui",
+    "l:member-ui"
+  ],
+  [
+    "e:store",
+    "l:ui-store"
+  ],
+  [
+    "e:queue",
+    "l:ui-queue",
+    "l:queue-store"
+  ],
+  [
+    "e:rebase",
+    "l:rebase-store",
+    "l:rebase-queue"
+  ],
+  [
+    "e:conn",
+    "e:sync",
+    "l:conn-rebase",
+    "l:conn-queue",
+    "l:conn-sync"
+  ],
+  [
+    "e:bus",
+    "e:mig",
+    "l:rebase-bus",
+    "l:mig-store"
+  ]
+]

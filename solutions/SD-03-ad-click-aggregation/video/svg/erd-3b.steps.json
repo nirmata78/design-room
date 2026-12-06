@@ -1,0 +1,1 @@
+[["t:bh", "c:bh.campaign_id", "c:bh.ad_id", "c:bh.hour"], ["c:bh.version"], ["c:bh.impressions", "c:bh.clicks", "c:bh.cost_micros"], ["c:bh.manifest_id", "t:mf", "r:0"]]

@@ -1,0 +1,21 @@
+Every job was green. The revenue dashboard was short by a third. That's the data warehouse question.
+
+I've published a 101-minute reference solution for a batch analytics platform at the Staff bar: the design starts as one C4 container view and evolves through five interviewer challenges, on 159 numbered slides.
+
+The idea that unlocks it: a job succeeding is not a table being right. Every build commits a snapshot to a branch, blocking checks run on exactly that snapshot, and main moves by one compare-and-swap only if they pass. Late beats wrong.
+
+What it goes into:
+→ Write-audit-publish, as SQL
+→ A source renaming a column at 2 a.m.
+→ Re-running last month without starving tonight
+→ The two-petabyte query, stopped at plan time
+
+Best on a second pass: pause after each question and answer it first.
+
+▶ [YouTube link: rerun publish_kit.py with --youtube-url]
+
+It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.
+
+What does your platform publish when a job succeeds on bad input?
+
+#SystemDesign #DataEngineering #SoftwareEngineering

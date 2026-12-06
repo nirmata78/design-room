@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>etcd Consensus Groups — Interactive Visual Infographic</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .tab-btn { transition: all 0.15s ease; }
+    .tab-btn.active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .node-card { transition: all 0.2s ease; cursor: pointer; }
+    .node-card:hover { transform: translateY(-1px); }
+    .code-block {
+      background: var(--content);
+      color: var(--code-foreground);
+      border: 1px solid var(--border);
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 md:p-6">
+  <div class="max-w-6xl mx-auto space-y-5">
+
+    <!-- Header Banner -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span class="pill" style="background: color-mix(in srgb, var(--primary) 18%, transparent); color: var(--primary);">SD-24 · DISTRIBUTED LOCK LAB</span>
+          <span class="pill" style="background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success);">CONSENSUS GROUP DEEP DIVE</span>
+        </div>
+        <h1 class="text-xl md:text-2xl font-bold tracking-tight">etcd Consensus Groups — Multi-Perspective Infographic</h1>
+        <p class="text-xs md:text-sm text-[var(--muted-foreground)] mt-1">
+          Explore what you run vs. what you build, etcd's internal Raft/MVCC/bbolt engine, Revision fencing tokens, gRPC v3 API, and multi-cluster sharding.
+        </p>
+      </div>
+      <div class="grid grid-cols-3 gap-2 text-center shrink-0">
+        <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg px-3 py-2">
+          <div class="text-base font-bold font-mono" style="color: var(--chart-1);">~15k/s</div>
+          <div class="text-[11px] text-[var(--muted-foreground)]">Writes / Group</div>
+        </div>
+        <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg px-3 py-2">
+          <div class="text-base font-bold font-mono" style="color: var(--chart-2);">17 ms</div>
+          <div class="text-[11px] text-[var(--muted-foreground)]">p99 Acquire</div>
+        </div>
+        <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg px-3 py-2">
+          <div class="text-base font-bold font-mono" style="color: var(--chart-3);">64-bit</div>
+          <div class="text-[11px] text-[var(--muted-foreground)]">Epoch|Rev Token</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex flex-wrap gap-2" role="tablist">
+      <button onclick="switchTab('stack')" id="tab-stack" class="tab-btn active px-3.5 py-2 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--card)]">
+        1. Run vs. Build (Docker vs Java/Go)
+      </button>
+      <button onclick="switchTab('internals')" id="tab-internals" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--card)]">
+        2. Inside an etcd Node
+      </button>
+      <button onclick="switchTab('fencing')" id="tab-fencing" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--card)]">
+        3. Revision Fencing Simulator
+      </button>
+      <button onclick="switchTab('api')" id="tab-api" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--card)]">
+        4. v3 gRPC API &amp; Lock Mapping
+      </button>
+      <button onclick="switchTab('sharding')" id="tab-sharding" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--card)]">
+        5. Multi-Group Sharding &amp; Quorum
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: RUN VS BUILD ==================== -->
+    <section id="panel-stack" class="space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5">
+        <h2 class="text-base font-bold mb-1">The Clear Separation: Configure Official etcd Containers + Build Lock Logic on Top</h2>
+        <p class="text-xs text-[var(--muted-foreground)] mb-4">
+          You do <strong>not</strong> implement etcd or Raft. You run unmodified <code class="font-mono text-[var(--code-foreground)]">quay.io/coreos/etcd</code> containers as your Consensus Group, and write your stateless <code class="font-mono text-[var(--code-foreground)]">lock-server</code> + <code class="font-mono text-[var(--code-foreground)]">lock-client</code> SDK in Java or Go on top of etcd's gRPC v3 API.
+        </p>
+
+        <!-- Layered Architecture Diagram (SVG) -->
+        <div class="w-full overflow-x-auto">
+          <svg viewBox="0 0 920 385" class="w-full h-auto min-w-[680px]">
+            <!-- Layer 1: App + SDK -->
+            <rect x="15" y="10" width="890" height="72" rx="10" fill="var(--content)" stroke="var(--chart-1)" stroke-width="1.5"/>
+            <text x="30" y="32" font-size="12" font-weight="700" fill="var(--chart-1)">LAYER 1 · YOUR APPLICATION + LOCK SDK (Java / Go)</text>
+            <rect x="30" y="42" width="205" height="30" rx="6" fill="var(--card)" stroke="var(--border)"/>
+            <text x="132" y="61" text-anchor="middle" font-size="11" fill="var(--foreground)">Billing Worker + LockClient</text>
+            <rect x="250" y="42" width="220" height="30" rx="6" fill="var(--card)" stroke="var(--border)"/>
+            <text x="360" y="61" text-anchor="middle" font-size="11" fill="var(--foreground)">Monotonic Deadline (0.7×TTL)</text>
+            <rect x="485" y="42" width="185" height="30" rx="6" fill="var(--card)" stroke="var(--border)"/>
+            <text x="577" y="61" text-anchor="middle" font-size="11" fill="var(--foreground)">LockLostException Callback</text>
+            <rect x="685" y="42" width="205" height="30" rx="6" fill="var(--card)" stroke="var(--warning)" stroke-dasharray="4 2"/>
+            <text x="787" y="61" text-anchor="middle" font-size="11" font-weight="600" fill="var(--warning)">Passes Token → Resource DB</text>
+
+            <!-- Arrow 1->2 -->
+            <line x1="360" y1="82" x2="360" y2="108" stroke="var(--muted-foreground)" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <text x="372" y="99" font-size="10" fill="var(--muted-foreground)">HTTP / gRPC: acquire, release, renew, heartbeat</text>
+
+            <!-- Layer 2: Lock Server (Java/Go) -->
+            <rect x="15" y="110" width="890" height="86" rx="10" fill="var(--content)" stroke="var(--chart-2)" stroke-width="1.5"/>
+            <text x="30" y="132" font-size="12" font-weight="700" fill="var(--chart-2)">LAYER 2 · YOUR STATELESS LOCK SERVICE / GATEWAY (Java Spring Boot + jetcd OR Go + clientv3)</text>
+            <rect x="30" y="144" width="195" height="38" rx="6" fill="var(--card)" stroke="var(--border)"/>
+            <text x="127" y="160" text-anchor="middle" font-size="11" font-weight="600" fill="var(--foreground)">Auth &amp; Tenant Quotas</text>
+            <text x="127" y="174" text-anchor="middle" font-size="10" fill="var(--muted-foreground)">Rate limit + 429 shed</text>
+
+            <rect x="240" y="144" width="205" height="38" rx="6" fill="var(--card)" stroke="var(--border)"/>
+            <text x="342" y="160" text-anchor="middle" font-size="11" font-weight="600" fill="var(--foreground)">LockStore SPI Seam</text>
+            <text x="342" y="174" text-anchor="middle" font-size="10" fill="var(--muted-foreground)">Swap Postgres ↔ etcd cleanly</text>
+
+            <rect x="460" y="144" width="205" height="38" rx="6" fill="var(--card)" stroke="var(--border)"/>
+            <text x="562" y="160" text-anchor="middle" font-size="11" font-weight="600" fill="var(--foreground)">Shard Router (64 Slots)</text>
+            <text x="562" y="174" text-anchor="middle" font-size="10" fill="var(--muted-foreground)">hash(key) % 64 → Group + Epoch</text>
+
+            <rect x="680" y="144" width="210" height="38" rx="6" fill="var(--card)" stroke="var(--border)"/>
+            <text x="785" y="160" text-anchor="middle" font-size="11" font-weight="600" fill="var(--foreground)">gRPC Client Pool (jetcd)</text>
+            <text x="785" y="174" text-anchor="middle" font-size="10" fill="var(--muted-foreground)">Txn + LeaseKeepAlive + Watch</text>
+
+            <!-- Arrow 2->3 -->
+            <line x1="280" y1="196" x2="280" y2="224" stroke="var(--muted-foreground)" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <line x1="650" y1="196" x2="650" y2="224" stroke="var(--muted-foreground)" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <text x="465" y="214" text-anchor="middle" font-size="10" fill="var(--muted-foreground)">gRPC v3 over TCP :2379 (Protobuf)</text>
+
+            <!-- Layer 3: etcd Containers -->
+            <rect x="15" y="226" width="890" height="148" rx="10" fill="var(--content)" stroke="var(--chart-3)" stroke-width="1.5"/>
+            <text x="30" y="248" font-size="12" font-weight="700" fill="var(--chart-3)">LAYER 3 · CONSENSUS GROUPS (Unmodified Official Docker Image: quay.io/coreos/etcd:v3.6)</text>
+
+            <!-- Group 0 -->
+            <rect x="30" y="260" width="420" height="100" rx="8" fill="var(--card)" stroke="var(--border)"/>
+            <text x="44" y="278" font-size="11" font-weight="700" fill="var(--foreground)">Consensus Group 0 (K8s StatefulSet · 3 or 5 Pods · 3 Zones)</text>
+            <rect x="44" y="290" width="118" height="54" rx="6" fill="var(--content)" stroke="var(--success)" stroke-width="1.5"/>
+            <text x="103" y="309" text-anchor="middle" font-size="11" font-weight="700" fill="var(--success)">etcd-0 (Leader)</text>
+            <text x="103" y="324" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">AZ-a · SSD PVC</text>
+            <text x="103" y="337" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">:2379 / :2380</text>
+
+            <rect x="180" y="290" width="118" height="54" rx="6" fill="var(--content)" stroke="var(--border)"/>
+            <text x="239" y="309" text-anchor="middle" font-size="11" font-weight="600" fill="var(--foreground)">etcd-1 (Follower)</text>
+            <text x="239" y="324" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">AZ-b · SSD PVC</text>
+            <text x="239" y="337" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">Raft WAL Sync</text>
+
+            <rect x="316" y="290" width="118" height="54" rx="6" fill="var(--content)" stroke="var(--border)"/>
+            <text x="375" y="309" text-anchor="middle" font-size="11" font-weight="600" fill="var(--foreground)">etcd-2 (Follower)</text>
+            <text x="375" y="324" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">AZ-c · SSD PVC</text>
+            <text x="375" y="337" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">Raft WAL Sync</text>
+
+            <!-- Group 1..N -->
+            <rect x="470" y="260" width="420" height="100" rx="8" fill="var(--card)" stroke="var(--border)" stroke-dasharray="5 3"/>
+            <text x="484" y="278" font-size="11" font-weight="700" fill="var(--foreground)">Consensus Groups 1..N (Scale Out Horizontally by Key Hash)</text>
+            <rect x="484" y="290" width="180" height="54" rx="6" fill="var(--content)" stroke="var(--border)"/>
+            <text x="574" y="311" text-anchor="middle" font-size="11" font-weight="600" fill="var(--foreground)">Separate Raft Clusters</text>
+            <text x="574" y="327" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">Independent WAL + Revision</text>
+            <rect x="680" y="290" width="196" height="54" rx="6" fill="var(--content)" stroke="var(--border)"/>
+            <text x="778" y="311" text-anchor="middle" font-size="11" font-weight="600" fill="var(--foreground)">Blast Radius Isolation</text>
+            <text x="778" y="327" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">1 dead group = 1/N keys closed</text>
+
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--muted-foreground)"/>
+              </marker>
+            </defs>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Comparison Cards: Java vs Go vs Custom Raft -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-bold">Java + jetcd on Docker/K8s etcd</h3>
+            <span class="pill" style="background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success);">YOUR LAB</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            Run official <code class="font-mono">quay.io/coreos/etcd</code> containers. Build <code class="font-mono">lock-server</code> in Spring Boot using <code class="font-mono">io.etcd:jetcd-core</code> over gRPC. Clean <code class="font-mono">LockStore</code> SPI lets you benchmark Postgres vs etcd side-by-side.
+          </p>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-bold">Go + clientv3 on Docker/K8s etcd</h3>
+            <span class="pill" style="background: color-mix(in srgb, var(--chart-1) 18%, transparent); color: var(--chart-1);">NATIVE ECOSYSTEM</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            Same external etcd containers, but Go's official <code class="font-mono">clientv3/concurrency</code> gives you <code class="font-mono">Session</code> &amp; FIFO <code class="font-mono">Mutex</code> (predecessor watch) out of the box. Lower memory &amp; zero JVM GC pauses on the gateway.
+          </p>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-bold">Custom Raft Service (etcd/raft)</h3>
+            <span class="pill" style="background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning);">ONLY ON EVIDENCE</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            Embed <code class="font-mono">go.etcd.io/raft/v3</code> (or Java Apache Ratis) to write your own lock state machine. Only worth the ~11 engineer-years TCO when you need priority queues, R/W locks, or surpass sharded etcd throughput.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: INSIDE AN ETCD NODE ==================== -->
+    <section id="panel-internals" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Left: Clickable Internal Architecture Blueprint -->
+        <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-5">
+          <h2 class="text-base font-bold mb-1">Anatomy of One etcd Member (Click Any Component)</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mb-4">Inspect how a single <code class="font-mono">Txn</code> flows from gRPC through Raft consensus, WAL fsync, MVCC, bbolt, Lessor, and WatchableStore.</p>
+
+          <div class="space-y-3">
+            <div onclick="selectInternal('grpc')" id="int-grpc" class="node-card p-3 rounded-lg border-2 border-[var(--primary)] bg-[var(--content)]">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold">1. gRPC Server (:2379) &amp; Linearizable ReadIndex</span>
+                <span class="pill" style="background: color-mix(in srgb, var(--chart-1) 18%, transparent); color: var(--chart-1);">INGRESS</span>
+              </div>
+              <p class="text-[11px] text-[var(--muted-foreground)] mt-1">Terminates HTTP/2 Protobuf RPCs (KV, Lease, Watch), checks NOSPACE quota alarm, forwards follower writes to Leader.</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div onclick="selectInternal('raft')" id="int-raft" class="node-card p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold">2. Raft Engine (:2380)</span>
+                  <span class="pill" style="background: color-mix(in srgb, var(--chart-2) 18%, transparent); color: var(--chart-2);">CONSENSUS</span>
+                </div>
+                <p class="text-[11px] text-[var(--muted-foreground)] mt-1">Leader election, Terms, Log Index, batched AppendEntries to majority quorum.</p>
+              </div>
+              <div onclick="selectInternal('wal')" id="int-wal" class="node-card p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold">3. WAL (Append-Only SSD)</span>
+                  <span class="pill" style="background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning);">FSYNC CEILING</span>
+                </div>
+                <p class="text-[11px] text-[var(--muted-foreground)] mt-1">Sequential disk log + fsync before ACK. p99 fsync latency dictates cluster health.</p>
+              </div>
+            </div>
+
+            <div onclick="selectInternal('mvcc')" id="int-mvcc" class="node-card p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold">4. MVCC Store: In-Memory keyIndex (B-Tree) + bbolt (BoltDB) on Disk</span>
+                <span class="pill" style="background: color-mix(in srgb, var(--chart-3) 18%, transparent); color: var(--chart-3);">REVISION ENGINE</span>
+              </div>
+              <p class="text-[11px] text-[var(--muted-foreground)] mt-1">Assigns cluster-global 64-bit <code class="font-mono">revision++</code>; stores immutable history keyed by <code class="font-mono">(main_rev, sub_rev)</code> in mmap'd B+Tree.</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div onclick="selectInternal('lessor')" id="int-lessor" class="node-card p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold">5. Lessor (Lease Heap)</span>
+                  <span class="pill" style="background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success);">TTL &amp; GRACE</span>
+                </div>
+                <p class="text-[11px] text-[var(--muted-foreground)] mt-1">Leader-only expiry heap. KeepAlive is RAM-only; expiry proposes Raft LeaseRevoke.</p>
+              </div>
+              <div onclick="selectInternal('watch')" id="int-watch" class="node-card p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold">6. WatchableStore</span>
+                  <span class="pill" style="background: color-mix(in srgb, var(--chart-4) 18%, transparent); color: var(--chart-4);">PUSH EVENTS</span>
+                </div>
+                <p class="text-[11px] text-[var(--muted-foreground)] mt-1">Replays from <code class="font-mono">bbolt</code> for <code class="font-mono">rev R+1</code> (unsynced) then streams live commits (synced).</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Detail Inspector Panel -->
+        <div class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-between">
+          <div id="internal-detail"></div>
+          <div class="mt-4 pt-3 border-t border-[var(--border)]">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-2">Write Latency Budget (17 ms of 20 ms p99)</div>
+            <div class="w-full h-5 rounded-md overflow-hidden flex text-[10px] font-mono font-bold text-white">
+              <div style="width:12%; background:var(--chart-1);" class="flex items-center justify-center" title="Gateway + Net: 2ms">2m</div>
+              <div style="width:18%; background:var(--chart-2);" class="flex items-center justify-center" title="Leader Batch: 3ms">3m</div>
+              <div style="width:52%; background:var(--chart-3);" class="flex items-center justify-center" title="Leader + Follower WAL fsync & RTT: 9ms">WAL + Quorum 9ms</div>
+              <div style="width:18%; background:var(--chart-4);" class="flex items-center justify-center" title="Apply + Reply: 3ms">3m</div>
+            </div>
+            <div class="flex justify-between text-[10px] text-[var(--muted-foreground)] mt-1">
+              <span>0 ms</span>
+              <span>Long pole = Cross-AZ RTT + SSD fsync</span>
+              <span>17 ms (+3ms spare)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: FENCING TOKEN SIMULATOR ==================== -->
+    <section id="panel-fencing" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-[var(--border)]">
+          <div>
+            <h2 class="text-base font-bold">Interactive Simulator: ModRevision as Fencing Token (SIGSTOP Pause)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Step through how etcd's <code class="font-mono">ModRevision</code> blocks a paused holder — and toggle the <strong>ADR-002 Bug</strong> to see what breaks if you re-read the key at write time!</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] cursor-pointer">
+              <input type="checkbox" id="bugToggle" onchange="renderFenceStep()" class="accent-[var(--error)]" />
+              <span>Simulate ADR-002 Bug (Re-read ModRevision at write)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Step Controls -->
+        <div class="flex flex-wrap items-center gap-2 mb-4">
+          <button onclick="setFenceStep(0)" id="fbtn-0" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--content)]">1. A Acquires (rev 42)</button>
+          <button onclick="setFenceStep(1)" id="fbtn-1" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--content)]">2. A Pauses (GC/SIGSTOP)</button>
+          <button onclick="setFenceStep(2)" id="fbtn-2" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--content)]">3. Lease Expires + B Acquires (rev 57)</button>
+          <button onclick="setFenceStep(3)" id="fbtn-3" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--content)]">4. B Writes to Resource</button>
+          <button onclick="setFenceStep(4)" id="fbtn-4" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--content)]">5. A Resumes &amp; Writes</button>
+        </div>
+
+        <!-- Live State Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4" id="fence-grid"></div>
+
+        <!-- Event Narrative + SQL/etcd Trace -->
+        <div id="fence-log" class="rounded-lg p-4 border border-[var(--border)] bg-[var(--content)] text-xs space-y-2"></div>
+      </div>
+
+      <!-- 4 Revision Fields Comparison Table -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5">
+        <h3 class="text-sm font-bold mb-3">Which etcd Number Should Be the Fencing Token?</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                <th class="py-2 pr-3">Field</th>
+                <th class="py-2 pr-3">Scope</th>
+                <th class="py-2 pr-3">On Delete &amp; Recreate</th>
+                <th class="py-2 pr-3">On Extend (Put)</th>
+                <th class="py-2">Verdict for Fencing</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--border)]">
+              <tr>
+                <td class="py-2 pr-3 font-mono font-bold" style="color:var(--success);">mod_revision (captured ONCE)</td>
+                <td class="py-2 pr-3">Cluster-wide</td>
+                <td class="py-2 pr-3">Strictly increases</td>
+                <td class="py-2 pr-3">Changes in etcd — keep grant token immutable!</td>
+                <td class="py-2 font-semibold" style="color:var(--success);">BEST · equals Txn header.revision</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono">create_revision</td>
+                <td class="py-2 pr-3">Per key generation</td>
+                <td class="py-2 pr-3">Strictly increases</td>
+                <td class="py-2 pr-3">Unchanged</td>
+                <td class="py-2" style="color:var(--warning);">Works only if keys are never stolen in-place</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono">version</td>
+                <td class="py-2 pr-3">Per key generation</td>
+                <td class="py-2 pr-3 font-bold" style="color:var(--error);">RESETS TO 1!</td>
+                <td class="py-2 pr-3">Increments (+1)</td>
+                <td class="py-2 font-bold" style="color:var(--error);">BROKEN · reissues old numbers</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono">lease_id</td>
+                <td class="py-2 pr-3">Session-scoped</td>
+                <td class="py-2 pr-3">Arbitrary 64-bit ID</td>
+                <td class="py-2 pr-3">Unchanged</td>
+                <td class="py-2 font-bold" style="color:var(--error);">BROKEN · not monotonic</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: GRPC V3 API ==================== -->
+    <section id="panel-api" class="hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-bold">etcd v3 gRPC Primitives → LockStore SPI</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Select an operation to inspect the exact etcd v3 transaction, Java (<code class="font-mono">jetcd</code>), and Go (<code class="font-mono">clientv3</code>) code.</p>
+          </div>
+          <div class="flex gap-1.5">
+            <button onclick="setApiLang('java')" id="lang-java" class="px-3 py-1 rounded text-xs font-semibold border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]">Java (jetcd)</button>
+            <button onclick="setApiLang('go')" id="lang-go" class="px-3 py-1 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--content)]">Go (clientv3)</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+          <button onclick="selectApiOp('acquire')" id="api-acquire" class="text-left p-3 rounded-lg border-2 border-[var(--primary)] bg-[var(--content)]">
+            <div class="text-xs font-bold">1. Atomic Acquire (Txn CAS)</div>
+            <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">If CreateRevision==0 → Put(lease)</div>
+          </button>
+          <button onclick="selectApiOp('session')" id="api-session" class="text-left p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+            <div class="text-xs font-bold">2. Session Lease &amp; KeepAlive</div>
+            <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">1 stream per client, N locks attached</div>
+          </button>
+          <button onclick="selectApiOp('release')" id="api-release" class="text-left p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+            <div class="text-xs font-bold">3. Safe Compare-and-Delete</div>
+            <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">If ModRevision==currRev → Delete</div>
+          </button>
+          <button onclick="selectApiOp('watch')" id="api-watch" class="text-left p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+            <div class="text-xs font-bold">4. Race-Free Watch (R + 1)</div>
+            <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">Eliminates polling &amp; gap races</div>
+          </button>
+          <button onclick="selectApiOp('extend')" id="api-extend" class="text-left p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+            <div class="text-xs font-bold">5. Renew (currentRev Split)</div>
+            <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">Keep grant token immutable!</div>
+          </button>
+          <button onclick="selectApiOp('revoke')" id="api-revoke" class="text-left p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+            <div class="text-xs font-bold">6. ForceRevoke + Floor Key</div>
+            <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">Atomic Delete + Floor + Audit</div>
+          </button>
+        </div>
+
+        <div id="api-viewer" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: SHARDING & QUORUM ==================== -->
+    <section id="panel-sharding" class="hidden space-y-4">
+      <!-- Interactive Quorum Simulator -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-base font-bold">Interactive Quorum &amp; Partition Lab</h2>
+            <div class="flex gap-1.5">
+              <button onclick="setClusterSize(3)" id="sz-3" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--content)]">3 Nodes</button>
+              <button onclick="setClusterSize(5)" id="sz-5" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]">5 Nodes</button>
+            </div>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] mb-3">Click any etcd pod to simulate a crash or zone partition. Watch how CP fail-closed quorum behaves.</p>
+          <div id="quorum-nodes" class="grid grid-cols-5 gap-2 mb-3"></div>
+          <div id="quorum-status" class="p-3 rounded-lg border text-xs"></div>
+        </div>
+
+        <!-- 64-Bit Composite Token Visualizer -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5">
+          <h2 class="text-base font-bold mb-1">64-Bit Composite Token (Multi-Group &amp; DR Safe)</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mb-3">Raw etcd revisions reset on cluster rebuild or differ across shards. Combine a durable Epoch with ModRevision:</p>
+
+          <div class="rounded-lg overflow-hidden border border-[var(--border)] mb-3">
+            <div class="flex text-xs font-mono font-bold text-white text-center">
+              <div style="width:28%; background:var(--chart-5);" class="py-2.5 px-2">16-bit Epoch<br/><span class="text-[10px] font-normal">bits 63..48</span></div>
+              <div style="width:72%; background:var(--chart-1);" class="py-2.5 px-2">48-bit etcd ModRevision<br/><span class="text-[10px] font-normal">bits 47..0 (up to 2.8×10¹⁴ · ~600 yrs @ 15k/s)</span></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 mb-3">
+            <label class="text-xs">
+              <span class="text-[var(--muted-foreground)] block mb-1">Epoch (bumped on DR / slot move)</span>
+              <input id="inp-epoch" type="number" min="1" max="65535" value="6" oninput="updateToken()" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] font-mono text-xs" />
+            </label>
+            <label class="text-xs">
+              <span class="text-[var(--muted-foreground)] block mb-1">etcd ModRevision</span>
+              <input id="inp-rev" type="number" min="1" value="9001" oninput="updateToken()" class="w-full px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] font-mono text-xs" />
+            </label>
+          </div>
+          <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] font-mono text-xs space-y-1">
+            <div><span class="text-[var(--muted-foreground)]">Formula:</span> (epoch &lt;&lt; 48) | modRevision</div>
+            <div><span class="text-[var(--muted-foreground)]">64-bit Decimal:</span> <strong id="tok-dec" style="color:var(--primary);"></strong></div>
+            <div><span class="text-[var(--muted-foreground)]">64-bit Hex:</span> <strong id="tok-hex" style="color:var(--chart-2);"></strong></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Slot Migration & DR Checklist -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5">
+        <h3 class="text-sm font-bold mb-3">Two High-Stakes Operational Procedures (SD-24 §6.4 &amp; §6.5)</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+            <div class="font-bold mb-1.5" style="color:var(--chart-2);">A. Moving Hash Slot S from Group 0 → Group 3</div>
+            <ol class="list-decimal pl-4 space-y-1 text-[var(--muted-foreground)]">
+              <li><strong class="text-[var(--foreground)]">Freeze</strong> new acquires for Slot S at the Gateway.</li>
+              <li><strong class="text-[var(--foreground)]">Drain</strong> held locks (wait at most 1 max lease = 60s).</li>
+              <li><strong class="text-[var(--foreground)]">Bump Epoch</strong> for Slot S in durable Epoch Store.</li>
+              <li><strong class="text-[var(--foreground)]">Unfreeze</strong> routing to Group 3 — new tokens beat old ones even if Group 3 has a lower ModRevision!</li>
+            </ol>
+          </div>
+          <div class="p-3.5 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+            <div class="font-bold mb-1.5" style="color:var(--error);">B. Disaster Recovery (Total Loss of a Group)</div>
+            <ol class="list-decimal pl-4 space-y-1 text-[var(--muted-foreground)]">
+              <li><strong class="text-[var(--foreground)]">NEVER restore yesterday's snapshot</strong> (rewinds revisions &amp; resurrects dead locks).</li>
+              <li><strong class="text-[var(--foreground)]">Increment durable Epoch</strong> in the external Epoch Store.</li>
+              <li><strong class="text-[var(--foreground)]">Start empty</strong> fresh etcd group.</li>
+              <li><strong class="text-[var(--foreground)]">Wait 60s quiet period</strong> (1 max lease so all old holders hit local deadlines) before granting.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // --- Tab Switching ---
+    const tabs = ['stack', 'internals', 'fencing', 'api', 'sharding'];
+    function switchTab(id) {
+      tabs.forEach(t => {
+        document.getElementById('panel-' + t).classList.toggle('hidden', t !== id);
+        document.getElementById('tab-' + t).classList.toggle('active', t === id);
+      });
+    }
+
+    // --- Tab 2: Internal Component Inspector ---
+    const internalDocs = {
+      grpc: {
+        title: 'gRPC Server (:2379) & Linearizable ReadIndex',
+        badge: 'Network Ingress',
+        points: [
+          'All clients (Java jetcd, Go clientv3, etcdctl) connect over multiplexed HTTP/2 gRPC on port 2379.',
+          'Followers transparently forward write RPCs to the current Raft Leader — clients can connect to any healthy endpoint.',
+          'Default Get/Txn reads are linearizable via Raft ReadIndex (leader confirms leadership via a lightweight heartbeat quorum round without writing to disk).',
+          'withSerializable() skips ReadIndex (follower read): fast, but potentially stale — permitted ONLY for Inspect/read (T-032).'
+        ]
+      },
+      raft: {
+        title: 'Raft Consensus Engine (:2380)',
+        badge: 'Strong Consistency (CP)',
+        points: [
+          'Enforces at most one Leader per Term. Leader assigns contiguous Log Indexes and replicates AppendEntries over peer port 2380.',
+          'An entry commits once a majority (2/3 or 3/5) persists it to WAL. Because any two majorities overlap, committed grants survive all leader failures.',
+          'In Kubernetes (T-056), peers MUST use a Headless Service (clusterIP: None) so each pod has a stable DNS identity.',
+          'Adding nodes (3 → 5 → 7) increases fault tolerance, NOT write throughput.'
+        ]
+      },
+      wal: {
+        title: 'Write-Ahead Log (WAL) & SSD fsync',
+        badge: 'Throughput Ceiling',
+        points: [
+          'Before acknowledging AppendEntries, every member appends the Raft entry to its sequential WAL file and calls fsync().',
+          'Leader batches concurrent lock acquires into a single WAL fsync — this batching is what gives ~10k–15k writes/sec per group.',
+          'CRITICAL OPS RULE: Never run etcd on standard HDD or GCP standard-rwo. Use premium-rwo / Local NVMe SSD so WAL fsync p99 stays < 10 ms.',
+          'If WAL fsync exceeds heartbeat interval (100 ms), followers declare the leader dead and trigger election storms.'
+        ]
+      },
+      mvcc: {
+        title: 'MVCC Store: keyIndex (RAM) + bbolt (SSD)',
+        badge: 'Monotonic Revisions',
+        points: [
+          'Every committed write transaction increments a cluster-global 64-bit revision counter. Old versions are preserved, not overwritten.',
+          'bbolt (BoltDB) is a Copy-on-Write B+Tree mmap\'d on disk whose B+Tree keys are (main_revision, sub_revision).',
+          'In-memory B-tree (keyIndex) maps logical key "/dlock/prod/lock/k" → generations → list of revisions.',
+          'You MUST enable --auto-compaction-retention and periodic defrag, or bbolt hits its quota (default 2 GB) and raises NOSPACE (read-only outage).'
+        ]
+      },
+      lessor: {
+        title: 'Lessor (Native Leases & Failover Grace)',
+        badge: 'Zero-Write Heartbeats',
+        points: [
+          'Attach N lock keys to 1 session lease. When the lease expires or is revoked, etcd deletes all N keys in a single Raft commit.',
+          'LeaseKeepAlive is a bidirectional gRPC stream refreshed in the Leader\'s RAM min-heap — ZERO Raft writes per heartbeat!',
+          'Expiry is NEVER local clock magic on followers: only the Leader checks the heap and proposes a Raft LeaseRevoke command so all replicas stay deterministic.',
+          'Failover Grace Period: a newly elected Leader resets all leases\' remaining TTL to their full TTL so elections never mass-evict clients.'
+        ]
+      },
+      watch: {
+        title: 'WatchableStore (Revision-Addressed Push)',
+        badge: 'Zero Polling / Zero Herd',
+        points: [
+          'Waiters call Watch with withRevision(observedRev + 1) from their failed tryInsert response (T-033).',
+          'If the key was deleted microseconds before Watch registered, etcd scans bbolt from R+1 (unsynced watcher) and immediately delivers the DELETE event.',
+          'Once caught up, the watcher moves to the synced pool and receives live events pushed from the Apply loop.',
+          'If R+1 was already compacted away (ErrCompacted), lock-server falls back to bounded jittered polling.'
+        ]
+      }
+    };
+
+    function selectInternal(key) {
+      Object.keys(internalDocs).forEach(k => {
+        const el = document.getElementById('int-' + k);
+        el.classList.toggle('border-2', k === key);
+        el.classList.toggle('border-[var(--primary)]', k === key);
+        el.classList.toggle('border', k !== key);
+        el.classList.toggle('border-[var(--border)]', k !== key);
+      });
+      const d = internalDocs[key];
+      document.getElementById('internal-detail').innerHTML = `
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <h3 class="text-sm font-bold">${d.title}</h3>
+          <span class="pill" style="background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary);">${d.badge}</span>
+        </div>
+        <ul class="space-y-2 text-xs text-[var(--muted-foreground)] list-disc pl-4 leading-relaxed">
+          ${d.points.map(p => `<li>${p}</li>`).join('')}
+        </ul>
+      `;
+    }
+
+    // --- Tab 3: Fencing Simulator ---
+    let fenceStep = 0;
+    function setFenceStep(s) { fenceStep = s; renderFenceStep(); }
+    function renderFenceStep() {
+      const bug = document.getElementById('bugToggle').checked;
+      for (let i = 0; i < 5; i++) {
+        const b = document.getElementById('fbtn-' + i);
+        b.style.background = i === fenceStep ? 'var(--primary)' : 'var(--content)';
+        b.style.color = i === fenceStep ? 'var(--primary-foreground)' : 'var(--foreground)';
+      }
+
+      const states = [
+        {
+          a: { status: 'ACTIVE (Holds Lock)', token: '42', color: 'var(--success)' },
+          etcd: { rev: '42', holder: 'Worker A (lease 10s)', mod: '42' },
+          b: { status: 'IDLE', token: '—', color: 'var(--muted-foreground)' },
+          res: { high: '0', bal: '$500', verdict: 'Waiting for writes', vColor: 'var(--muted-foreground)' },
+          log: '<strong>Step 1:</strong> Worker A executes <code>Txn(If CreateRevision == 0 Then Put("/locks/acct-42", "A", leaseA))</code>. Raft commits at cluster revision <strong>42</strong>. Worker A captures <code>fencingToken = 42</code> on its immutable <code>LockHandle</code>.'
+        },
+        {
+          a: { status: 'FROZEN (15s GC / SIGSTOP)', token: '42 (stale soon)', color: 'var(--warning)' },
+          etcd: { rev: '50', holder: 'Worker A (TTL ticking...)', mod: '42' },
+          b: { status: 'WAITING / WATCHING', token: '—', color: 'var(--chart-1)' },
+          res: { high: '0', bal: '$500', verdict: 'No write yet', vColor: 'var(--muted-foreground)' },
+          log: '<strong>Step 2:</strong> Worker A freezes for 15 seconds (longer than its 10s lease). It stops sending <code>LeaseKeepAlive</code> heartbeats. Other unrelated writes move cluster revision to 50.'
+        },
+        {
+          a: { status: 'STILL FROZEN', token: '42 (EXPIRED!)', color: 'var(--error)' },
+          etcd: { rev: '57', holder: 'Worker B (lease 10s)', mod: '57' },
+          b: { status: 'ACTIVE (Holds Lock)', token: '57', color: 'var(--success)' },
+          res: { high: '0', bal: '$500', verdict: 'No write yet', vColor: 'var(--muted-foreground)' },
+          log: '<strong>Step 3:</strong> etcd Lessor expires Lease A and commits <code>LeaseRevoke</code> (deletes key at rev 56). Worker B\'s Watch(R+1) fires, B runs <code>Txn(CreateRevision==0)</code> and acquires at <strong>ModRevision = 57</strong>.'
+        },
+        {
+          a: { status: 'STILL FROZEN', token: '42', color: 'var(--error)' },
+          etcd: { rev: '57', holder: 'Worker B (lease 10s)', mod: '57' },
+          b: { status: 'WRITING WITH TOKEN 57', token: '57', color: 'var(--success)' },
+          res: { high: '57', bal: '$400 (-$100)', verdict: 'ACCEPTED (57 >= 0)', vColor: 'var(--success)' },
+          log: '<strong>Step 4:</strong> Worker B withdraws $100 carrying <code>X-Fencing-Token: 57</code>. Resource runs <code>UPDATE account SET balance=balance-100, fence=57 WHERE id=\'acct-42\' AND fence &lt;= 57</code>. Accepted! High-water mark is now <strong>57</strong>.'
+        },
+        bug ? {
+          a: { status: 'RESUMED (RE-READ KEY!)', token: '57 (BUG!)', color: 'var(--error)' },
+          etcd: { rev: '57', holder: 'Worker B', mod: '57' },
+          b: { status: 'ACTIVE', token: '57', color: 'var(--success)' },
+          res: { high: '57', bal: '$300 (DOUBLE CHARGE!)', verdict: 'CORRUPTED! 57 >= 57 PASSED', vColor: 'var(--error)' },
+          log: '<strong style="color:var(--error);">Step 5 (ADR-002 BUG TRIGGERED!):</strong> Worker A wakes up and foolishly calls <code>etcd.get(key).modRevision</code> before writing! It reads <strong>B\'s revision (57)</strong> instead of its own grant token (42). The resource sees <code>57 &lt;= 57</code>, accepts the stale withdrawal, and double-charges the account!'
+        } : {
+          a: { status: 'RESUMED (SENDS TOKEN 42)', token: '42 (immutable)', color: 'var(--warning)' },
+          etcd: { rev: '57', holder: 'Worker B', mod: '57' },
+          b: { status: 'ACTIVE', token: '57', color: 'var(--success)' },
+          res: { high: '57', bal: '$400 (SAFE!)', verdict: '409 FENCED OUT (42 < 57)', vColor: 'var(--success)' },
+          log: '<strong style="color:var(--success);">Step 5 (FENCED SAFELY!):</strong> Worker A wakes up with no idea time passed and sends its captured grant token <strong>42</strong>. Resource runs <code>WHERE fence &lt;= 42</code> (57 &lt;= 42 is FALSE → 0 rows updated). Returns <code>409 FencedOutException</code>. Mutual exclusion preserved!'
+        }
+      ];
+
+      const st = states[fenceStep];
+      document.getElementById('fence-grid').innerHTML = `
+        <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+          <div class="text-[11px] font-bold text-[var(--muted-foreground)]">WORKER A</div>
+          <div class="text-xs font-bold mt-1" style="color:${st.a.color}">${st.a.status}</div>
+          <div class="text-xs font-mono mt-2">Token: <strong>${st.a.token}</strong></div>
+        </div>
+        <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+          <div class="text-[11px] font-bold text-[var(--muted-foreground)]">ETCD CONSENSUS GROUP</div>
+          <div class="text-xs font-bold mt-1">Holder: ${st.etcd.holder}</div>
+          <div class="text-xs font-mono mt-2">Cluster Rev: ${st.etcd.rev} · Key ModRev: <strong>${st.etcd.mod}</strong></div>
+        </div>
+        <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--content)]">
+          <div class="text-[11px] font-bold text-[var(--muted-foreground)]">WORKER B</div>
+          <div class="text-xs font-bold mt-1" style="color:${st.b.color}">${st.b.status}</div>
+          <div class="text-xs font-mono mt-2">Token: <strong>${st.b.token}</strong></div>
+        </div>
+        <div class="p-3 rounded-lg border-2 bg-[var(--content)]" style="border-color:${st.res.vColor}">
+          <div class="text-[11px] font-bold text-[var(--muted-foreground)]">PROTECTED RESOURCE</div>
+          <div class="text-xs font-bold mt-1" style="color:${st.res.vColor}">${st.res.verdict}</div>
+          <div class="text-xs font-mono mt-2">High-Water: <strong>${st.res.high}</strong> · Bal: <strong>${st.res.bal}</strong></div>
+        </div>
+      `;
+      document.getElementById('fence-log').innerHTML = st.log;
+    }
+
+    // --- Tab 4: API Viewer ---
+    let apiOp = 'acquire';
+    let apiLang = 'java';
+    const apiData = {
+      acquire: {
+        desc: 'Single atomic Compare-And-Swap transaction. CreateRevision == 0 means the key does not exist. Capture the fencing token directly from TxnResponse.header.revision (no extra Get round-trip!).',
+        java: `TxnResponse resp = kv.txn()\n  .If(new Cmp(lockKey, Cmp.Op.EQUAL, CmpTarget.createRevision(0)))\n  .Then(Op.put(lockKey, grantBytes, PutOption.builder().withLeaseId(leaseId).build()))\n  .Else(Op.get(lockKey, GetOption.DEFAULT))\n  .commit().get(timeoutMs, TimeUnit.MILLISECONDS);\n\nif (!resp.isSucceeded()) {\n  // Pass observedRev + 1 to Watch so no release is missed\n  return AcquireResult.held(resp.getHeader().getRevision());\n}\nlong fencingToken = resp.getHeader().getRevision(); // IMMUTABLE grant token`,
+        go: `resp, err := cli.Txn(ctx).\n  If(clientv3.Compare(clientv3.CreateRevision(lockKey), "=", 0)).\n  Then(clientv3.OpPut(lockKey, grantPayload, clientv3.WithLease(leaseID))).\n  Else(clientv3.OpGet(lockKey)).\n  Commit()\n\nif !resp.Succeeded {\n  return 0, resp.Header.Revision, ErrHeld // Watch from Header.Revision + 1\n}\nfencingToken := resp.Header.Revision // IMMUTABLE grant token`
+      },
+      session: {
+        desc: 'One etcd lease per client SESSION (not per lock). All keys acquired by this session attach to this leaseId. One bidirectional gRPC KeepAlive stream renews all locks with zero Raft writes.',
+        java: `LeaseGrantResponse grant = lease.grant(sessionTtlSeconds).get();\nlong leaseId = grant.getID();\n\nCloseableClient keepAlive = lease.keepAlive(leaseId, new StreamObserver<>() {\n  @Override public void onNext(LeaseKeepAliveResponse r) { markHealthy(r.getTTL()); }\n  @Override public void onError(Throwable t) { markSessionDead(t); } // CRITICAL!\n  @Override public void onCompleted() { markSessionDead(null); }\n});`,
+        go: `grant, err := cli.Grant(ctx, sessionTTLSeconds)\nch, err := cli.KeepAlive(ctx, grant.ID)\n\ngo func() {\n  for ka := range ch {\n    // Leader refreshed lease in RAM; update local monotonic deadline\n    markHealthy(ka.TTL)\n  }\n  // Channel closed => lease expired/revoked => fire LockLost!\n  markSessionDead()\n}()`
+      },
+      release: {
+        desc: 'Compare-and-Delete on ModRevision. An unconditional Delete(key) is a fatal bug: a stalled worker that lost its lock would delete the NEW holder\'s key!',
+        java: `TxnResponse resp = kv.txn()\n  .If(new Cmp(lockKey, Cmp.Op.EQUAL, CmpTarget.modRevision(currentGrantRev)))\n  .Then(Op.delete(lockKey, DeleteOption.DEFAULT))\n  .commit().get(timeoutMs, TimeUnit.MILLISECONDS);\n\nreturn resp.isSucceeded(); // false = we no longer owned the lock`,
+        go: `resp, err := cli.Txn(ctx).\n  If(clientv3.Compare(clientv3.ModRevision(lockKey), "=", currentGrantRev)).\n  Then(clientv3.OpDelete(lockKey)).\n  Commit()\n\nreturn resp.Succeeded // false = stale releaser blocked safely`
+      },
+      watch: {
+        desc: 'Revision-addressed Watch starting at observedRev + 1 closes the race where a lock is released between failed tryAcquire and watch registration (T-033). Wake only on DELETE, never on PUT (renew).',
+        java: `WatchOption opts = WatchOption.builder().withRevision(observedRev + 1).build();\ntry (Watch.Watcher w = watch.watch(lockKey, opts, response -> {\n  for (WatchEvent ev : response.getEvents()) {\n    if (ev.getEventType() == WatchEvent.EventType.DELETE) {\n      releasedFuture.complete(true);\n    }\n  }\n})) {\n  return releasedFuture.get(remainingMs, TimeUnit.MILLISECONDS);\n} // Always close watcher in try-with-resources to avoid stream leak!`,
+        go: `wctx, cancel := context.WithDeadline(ctx, deadline)\ndefer cancel()\nwch := cli.Watch(wctx, lockKey, clientv3.WithRev(observedRev+1))\n\nfor wresp := range wch {\n  if wresp.CompactRevision > 0 { return fallbackPoll() }\n  for _, ev := range wresp.Events {\n    if ev.Type == mvccpb.DELETE { return true }\n  }\n}`
+      },
+      extend: {
+        desc: 'If renew updates metadata via Put, etcd bumps ModRevision! Keep LockHandle.fencingToken immutable (grant revision) and track currentRevision separately for CAS predicates (T-032). Always keep withLease(leaseId)!',
+        java: `TxnResponse resp = kv.txn()\n  .If(new Cmp(lockKey, Cmp.Op.EQUAL, CmpTarget.modRevision(state.currentRev)))\n  .Then(Op.put(lockKey, newMeta, PutOption.builder().withLeaseId(leaseId).build()))\n  .commit().get();\n\nif (resp.isSucceeded()) {\n  state.currentRev = resp.getHeader().getRevision(); // for next CAS\n  return Optional.of(handle.withNewExpiry(...));     // fencingToken UNCHANGED!\n}`,
+        go: `resp, err := cli.Txn(ctx).\n  If(clientv3.Compare(clientv3.ModRevision(lockKey), "=", state.CurrentRev)).\n  Then(clientv3.OpPut(lockKey, newMeta, clientv3.WithLease(leaseID))).\n  Commit()\nif resp.Succeeded {\n  state.CurrentRev = resp.Header.Revision // update CAS tracker only\n  // Keep handle.FencingToken unchanged!\n}`
+      },
+      revoke: {
+        desc: 'Break-glass operator ForceRevoke: atomically deletes the held key AND records a high-water floor under /dlock/<ns>/floor/<key> + audit log entry in one Raft commit.',
+        java: `TxnResponse resp = kv.txn()\n  .Then(\n    Op.delete(lockKey, DeleteOption.DEFAULT),\n    Op.put(floorKey, encodeFloor(prevToken), PutOption.DEFAULT),\n    Op.put(auditKey, encodeAudit(operator, reason), PutOption.DEFAULT)\n  ).commit().get();\n// Next grant gets ModRevision > prevToken, automatically fencing old holder!`,
+        go: `resp, err := cli.Txn(ctx).\n  Then(\n    clientv3.OpDelete(lockKey),\n    clientv3.OpPut(floorKey, encodeFloor(prevToken)),\n    clientv3.OpPut(auditKey, encodeAudit(operator, reason)),\n  ).Commit()\n// Old holder is fenced on its next resource write via ModRevision monotonicity`
+      }
+    };
+
+    function setApiLang(l) {
+      apiLang = l;
+      document.getElementById('lang-java').className = l === 'java'
+        ? 'px-3 py-1 rounded text-xs font-semibold border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'px-3 py-1 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--content)]';
+      document.getElementById('lang-go').className = l === 'go'
+        ? 'px-3 py-1 rounded text-xs font-semibold border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'px-3 py-1 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--content)]';
+      renderApi();
+    }
+    function selectApiOp(op) {
+      apiOp = op;
+      Object.keys(apiData).forEach(k => {
+        const el = document.getElementById('api-' + k);
+        el.classList.toggle('border-2', k === op);
+        el.classList.toggle('border-[var(--primary)]', k === op);
+        el.classList.toggle('border', k !== op);
+        el.classList.toggle('border-[var(--border)]', k !== op);
+      });
+      renderApi();
+    }
+    function renderApi() {
+      const d = apiData[apiOp];
+      document.getElementById('api-viewer').innerHTML = `
+        <p class="text-xs text-[var(--muted-foreground)]">${d.desc}</p>
+        <pre class="code-block rounded-lg p-3.5 text-xs font-mono overflow-x-auto leading-relaxed"><code>${d[apiLang].replace(/</g,'&lt;')}</code></pre>
+      `;
+    }
+
+    // --- Tab 5: Quorum Playground & Token Calculator ---
+    let clusterSize = 5;
+    let nodeAlive = [true, true, true, true, true];
+    const zones = ['AZ-a', 'AZ-b', 'AZ-c', 'AZ-a', 'AZ-b'];
+
+    function setClusterSize(n) {
+      clusterSize = n;
+      nodeAlive = Array(n).fill(true);
+      document.getElementById('sz-3').className = n === 3
+        ? 'px-2.5 py-1 rounded text-xs font-semibold border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'px-2.5 py-1 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--content)]';
+      document.getElementById('sz-5').className = n === 5
+        ? 'px-2.5 py-1 rounded text-xs font-semibold border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+        : 'px-2.5 py-1 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--content)]';
+      renderQuorum();
+    }
+    function toggleNode(i) { nodeAlive[i] = !nodeAlive[i]; renderQuorum(); }
+    function renderQuorum() {
+      const aliveCount = nodeAlive.filter(Boolean).length;
+      const quorum = Math.floor(clusterSize / 2) + 1;
+      const hasQuorum = aliveCount >= quorum;
+      const leaderIdx = hasQuorum ? nodeAlive.findIndex(Boolean) : -1;
+
+      const container = document.getElementById('quorum-nodes');
+      container.className = `grid gap-2 mb-3 ${clusterSize === 3 ? 'grid-cols-3' : 'grid-cols-5'}`;
+      container.innerHTML = nodeAlive.map((up, i) => `
+        <button onclick="toggleNode(${i})" class="p-2.5 rounded-lg border text-center transition-all"
+          style="background:${up ? 'var(--content)' : 'color-mix(in srgb, var(--error) 12%, var(--content))'};
+                 border-color:${i === leaderIdx ? 'var(--success)' : up ? 'var(--border)' : 'var(--error)'};
+                 border-width:${i === leaderIdx ? '2px' : '1px'};">
+          <div class="text-xs font-bold font-mono">etcd-${i}</div>
+          <div class="text-[10px] text-[var(--muted-foreground)]">${zones[i]}</div>
+          <div class="text-[10px] font-bold mt-1" style="color:${i === leaderIdx ? 'var(--success)' : up ? 'var(--chart-1)' : 'var(--error)'}">
+            ${i === leaderIdx ? 'LEADER' : up ? 'FOLLOWER' : 'DOWN'}
+          </div>
+        </button>
+      `).join('');
+
+      const stEl = document.getElementById('quorum-status');
+      stEl.style.borderColor = hasQuorum ? 'var(--success)' : 'var(--error)';
+      stEl.style.background = hasQuorum
+        ? 'color-mix(in srgb, var(--success) 10%, var(--content))'
+        : 'color-mix(in srgb, var(--error) 10%, var(--content))';
+      stEl.innerHTML = hasQuorum
+        ? `<strong style="color:var(--success);">QUORUM HEALTHY (${aliveCount}/${clusterSize} up, need ${quorum})</strong> — Group commits Acquire/Release normally. Can tolerate <strong>${aliveCount - quorum}</strong> more failure(s).`
+        : `<strong style="color:var(--error);">QUORUM LOST (${aliveCount}/${clusterSize} up, need ${quorum})</strong> — CP FAIL CLOSED! No leader can commit. Clients hit local deadlines (0.7×TTL), fire <code>LockLostException</code>, and halt protected writes. Zero split brain.`;
+    }
+
+    function updateToken() {
+      const ep = BigInt(Math.max(0, Math.min(65535, parseInt(document.getElementById('inp-epoch').value || '0', 10))));
+      const rv = BigInt(Math.max(0, parseInt(document.getElementById('inp-rev').value || '0', 10)));
+      const tok = (ep << 48n) | (rv & 0x0000FFFFFFFFFFFFn);
+      document.getElementById('tok-dec').textContent = tok.toString(10);
+      document.getElementById('tok-hex').textContent = '0x' + tok.toString(16).toUpperCase().padStart(16, '0');
+    }
+
+    // Initialize all views
+    selectInternal('grpc');
+    renderFenceStep();
+    renderApi();
+    renderQuorum();
+    updateToken();
+  </script>
+</body>
+</html>

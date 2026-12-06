@@ -1,0 +1,17 @@
+[
+  [
+    "e:sender"
+  ],
+  [
+    "e:chat",
+    "l:sender-chat"
+  ],
+  [
+    "e:recip",
+    "l:recip-chat"
+  ],
+  [
+    "e:push",
+    "l:chat-push"
+  ]
+]

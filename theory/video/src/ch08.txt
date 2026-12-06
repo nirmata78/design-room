@@ -1,7 +1,7 @@
 #! title: Transactions and concurrency control
 #! short: Transactions
 
-= th | System design at Staff depth · Part 8 of 17 | Transactions and concurrency control | Anomalies as traces, optimistic and pessimistic control, snapshot reads, two-phase commit, sagas, idempotency keys, reservations and escrow.
+= th | System design at Staff depth · Part 8 of 24 | Transactions and concurrency control | Anomalies as traces, optimistic and pessimistic control, snapshot reads, two-phase commit, sagas, idempotency keys, reservations and escrow.
 N: Part eight, transactions. Two requests touch the same data at the same time, and one of them is wrong afterwards. That is the whole subject. This part shows each kind of wrongness as a short trace, names the cheapest mechanism that rules it out, and then crosses the boundary of one database, where the tools become two-phase commit, sagas and reservations.
 
 ## 8.0 Why this part decides rounds

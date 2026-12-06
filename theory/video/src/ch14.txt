@@ -1,7 +1,7 @@
 #! title: Observability and time-series storage
 #! short: Observability
 
-= th | System design at Staff depth · Part 14 of 17 | Observability and time-series storage | Series and cardinality, percentiles and sketches, push or pull, roll-ups, alerting on burn rate, logs, SLOs, golden signals, columnar storage, compression and the label index.
+= th | System design at Staff depth · Part 14 of 24 | Observability and time-series storage | Series and cardinality, percentiles and sketches, push or pull, roll-ups, alerting on burn rate, logs, SLOs, golden signals, columnar storage, compression and the label index.
 N: Part fourteen, observability. In the wrap-up of almost every round comes the question: how would you know it is broken, before a customer tells you? This part gives you the measurements to name, the arithmetic of storing them, and the alerting that turns them into a page at the right moment. Then it opens the time-series database, which is itself a design question.
 
 ## 14.0 Why this part decides rounds

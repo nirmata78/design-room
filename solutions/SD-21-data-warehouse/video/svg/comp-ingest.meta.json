@@ -1,0 +1,44 @@
+{
+  "key": "comp-ingest",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:src",
+    "e:reader",
+    "e:consumer",
+    "e:log",
+    "e:check",
+    "e:registry",
+    "e:lander",
+    "e:lake",
+    "e:catalog"
+  ],
+  "edge_keys": [
+    "l:reader-src",
+    "l:consumer-src",
+    "l:reader-log",
+    "l:consumer-log",
+    "l:check-log",
+    "l:check-registry",
+    "l:check-lander",
+    "l:lander-lake",
+    "l:lander-catalog"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-ingest",
+  "full": true,
+  "source": "comp-ingest",
+  "overflow": [],
+  "renderer": "native"
+}

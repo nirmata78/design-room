@@ -1,0 +1,13 @@
+[
+  [
+    "e:loader",
+    "p:new:loader",
+    "l:sync-loader",
+    "l:loader-db"
+  ],
+  [
+    "e:cache",
+    "p:new:cache",
+    "l:loader-cache"
+  ]
+]

@@ -1,44 +1,40 @@
-# LinkedIn kit: Chat System Design: Staff-Level Mock Interview (1B users, groups, offline, receipts)
+# LinkedIn kit: Chat & Messaging System Design: Staff Reference Solution (100M WebSockets, Raft, Groups)
 
 Post from a computer, after the YouTube video is public. The link is still pending: rerun with --youtube-url.
 
-**Post** (1613/3000; hook 112 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
+**Post** (1458/3000; hook 110 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
 
 ```text
-A chat system that never loses a message and never shows one twice. How would you design it for a billion users?
+Every chat design starts with a WebSocket. Then a 1,000-member group fires 100 million read receipts a second.
 
-I've published a 44-minute mock system design round at the Staff bar: interviewer, candidate and coach, on 85 numbered slides.
+I've published a 92-minute Staff-level reference solution for 1:1 and group chat (1 B users, 100 M concurrent sockets, 1 M msg/s), built as one C4 container view that evolves through five interviewer challenges on 141 numbered slides.
 
-The idea that unlocks it: start from the mailbox, not the socket. Store the message durably, with a server-assigned sequence number, before anything is acknowledged. Every device then catches up by cursor. Online, offline and multi-device become one code path. The WebSocket only delivers early.
+The idea that unlocks it: start from the mailbox, not the socket. Append every message durably to its shared conversation log with a server-assigned sequence number before returning ACK, and let every device catch up by cursor. Online push, offline sync, and 5-device convergence become one code path.
 
-What the round goes into:
-→ Who decides the order when two people send at once, and what happens when that leader dies mid-write
-→ The lost ACK: every crash point, and why dedup has to come before numbering
-→ The million-receipt trap in a group of 1,000, found with arithmetic
-→ Half a million sockets reconnecting at once
-→ Wire formats, C4 and sequence diagrams, the data model and code for each path
-→ 5 follow-ups, from end-to-end encryption to a channel with a million subscribers
+What it derives step by step:
+→ Multi-Raft per-conversation sequencing + dedup-before-numbering (deep-diving Snowflake & Redis INCR first)
+→ Shared conversation log + Kafka fan-out + retroactive Edit/Delete
+→ Cumulative cursor receipts + on-demand aggregation above 50 members
+→ Surviving a 500 k-socket gateway crash with 60 s jitter & TLS 1.3 resumption
+→ Synthetic end-to-end probe devices that catch silent Kafka lag
 
-Attached: the full written design, 53 pages. Every decision with its alternatives, the arithmetic, the failure cases, and the internals of each tool.
-
-▶ The video: [YouTube link: rerun publish_kit.py with --youtube-url]
+▶ [YouTube link: rerun publish_kit.py with --youtube-url]
 
 Best on a second pass: pause after each question and answer it first.
 
-It's a scripted mock with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator. More rounds are coming, one problem at a time.
+It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.
 
 Where would you push harder if you were the interviewer?
 
 #SystemDesign #SoftwareEngineering #DistributedSystems
 ```
 
-**First comment** (222/1250):
+**First comment** (275/1250):
 
 ```text
-Reference solution, stage by stage: https://nirmata78.github.io/design-room/solutions/SD-09-chat-messaging.html
+Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-09-chat-messaging/SD-09_Chat_Messaging_Reference_Design.md
 
 Run this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room
 ```
 
-**Media: attach the reference design.** In the post composer, More (+) → Add a document → `../../SD-09_Chat_Messaging_Reference_Design.pdf` (53 pages, 2.0 MB; limit 300 pages, 100 MB).
-Document title, shown on the viewer: **Chat for a billion users: a Staff-level system design, explained**. A post carries one attachment, so the video stays a link in the text, and the document is what shows in the feed.
+**Media.** The full video is too long to upload natively (about 15 minutes at most, from a computer), so it goes by link, and its preview shows the thumbnail.

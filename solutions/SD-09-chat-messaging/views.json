@@ -1,0 +1,345 @@
+{
+  "_doc": "Every C4 picture of SD-09, drawn by c4-diagrams from workspace.dsl. Every exported view has a grid; derived views use 'from' and lock the canvas so no box moves from V1 to the recap.",
+  "views": {
+    "c4-context": {
+      "slot": "stage",
+      "box": [360, 170],
+      "grid": [
+        "sender   chat   push",
+        "recip     .      .  "
+      ],
+      "steps": [
+        "sender",
+        "chat",
+        "recip",
+        "push"
+      ]
+    },
+    "containers": {
+      "slot": "stage",
+      "box": [236, 170],
+      "grid": [
+        "sender  probe   msg     .      .   ",
+        "  .     gw     store   log    push ",
+        "recip   rcpt    reg    dlv     .   "
+      ]
+    },
+    "board-r2": {
+      "slot": "stage",
+      "box": [236, 170],
+      "grid": [
+        "sender  probe   msg    rseq    .   ",
+        "  .     gw     store   log    push ",
+        "recip   rcpt    reg    dlv     .   "
+      ]
+    },
+    "alt": {
+      "slot": "stage",
+      "box": [360, 170],
+      "grid": [
+        "sender  mono   pg",
+        "recip    .     . "
+      ],
+      "alternate": [
+        "mono",
+        "pg"
+      ]
+    },
+    "comp-msg": {
+      "slot": "stage",
+      "box": [290, 146],
+      "grid": [
+        "gw     router   dedup   raft  ",
+        " .       .      outbox  writer",
+        " .       .      log     store "
+      ],
+      "steps": [
+        ["gw", "router"],
+        ["dedup", "raft"],
+        ["writer", "store"],
+        ["outbox", "log"]
+      ]
+    },
+    "comp-dlv": {
+      "slot": "stage",
+      "box": [290, 146],
+      "grid": [
+        "log    consumer  members  locator",
+        "gw     pusher       .     offline",
+        " .       .         reg    push   "
+      ],
+      "steps": [
+        ["log", "consumer"],
+        ["members", "locator", "reg"],
+        ["pusher", "gw"],
+        ["offline", "push"]
+      ],
+      "hide": [
+        "gw->reg"
+      ]
+    },
+    "v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "log",
+        "dlv",
+        "rcpt",
+        "probe"
+      ],
+      "steps": [
+        "sender",
+        "gw",
+        "msg",
+        "store",
+        "reg",
+        "recip",
+        "push"
+      ]
+    },
+    "flow-v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "log",
+        "dlv",
+        "rcpt",
+        "probe"
+      ],
+      "flow": [
+        "sender->gw",
+        "gw->msg",
+        "msg->store",
+        "msg->reg",
+        "recip->gw"
+      ]
+    },
+    "v1-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "log",
+        "dlv",
+        "rcpt",
+        "probe"
+      ],
+      "breaks": [
+        "msg",
+        "store"
+      ]
+    },
+    "ru-r1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "log",
+        "dlv",
+        "rcpt",
+        "probe"
+      ],
+      "steps": [
+        ["sender", "gw", "msg", "store", "reg", "recip", "push"]
+      ],
+      "runner_up": [
+        "msg",
+        "store"
+      ]
+    },
+    "ru-r2": {
+      "from": "board-r2",
+      "slot": "stage",
+      "hide": [
+        "log",
+        "dlv",
+        "rcpt",
+        "probe"
+      ],
+      "steps": [
+        ["sender", "gw", "msg", "store", "reg", "recip", "push"],
+        "rseq"
+      ],
+      "runner_up": [
+        "msg",
+        "rseq"
+      ]
+    },
+    "zoom-msg-fix": {
+      "from": "comp-msg",
+      "slot": "stage",
+      "keep": [
+        "dedup",
+        "raft",
+        "writer"
+      ],
+      "fix": [
+        "dedup",
+        "raft",
+        "writer"
+      ]
+    },
+    "v1-break-c2": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "log",
+        "dlv",
+        "rcpt",
+        "probe"
+      ],
+      "breaks": [
+        "msg",
+        "gw"
+      ]
+    },
+    "v2": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "rcpt",
+        "probe",
+        "msg->reg",
+        "msg->push"
+      ],
+      "new": [
+        "log",
+        "dlv"
+      ]
+    },
+    "zoom-dlv-fix": {
+      "from": "comp-dlv",
+      "slot": "stage",
+      "keep": [
+        "members",
+        "locator",
+        "pusher",
+        "offline"
+      ],
+      "fix": [
+        "pusher",
+        "offline"
+      ],
+      "hide": [
+        "gw->reg"
+      ]
+    },
+    "v2-break-c3": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "rcpt",
+        "probe",
+        "msg->reg",
+        "msg->push"
+      ],
+      "breaks": [
+        "dlv",
+        "gw"
+      ]
+    },
+    "v3": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "probe",
+        "msg->reg",
+        "msg->push"
+      ],
+      "new": [
+        "rcpt"
+      ]
+    },
+    "v3-break-c4": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "probe",
+        "msg->reg",
+        "msg->push"
+      ],
+      "breaks": [
+        "gw",
+        "rcpt"
+      ]
+    },
+    "v3-fix-c4": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "probe",
+        "msg->reg",
+        "msg->push"
+      ],
+      "fix": [
+        "gw",
+        "rcpt"
+      ]
+    },
+    "v3-break-c5": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "probe",
+        "msg->reg",
+        "msg->push"
+      ],
+      "breaks": [
+        "log",
+        "dlv"
+      ]
+    },
+    "v4": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "msg->reg",
+        "msg->push"
+      ],
+      "new": [
+        "probe"
+      ]
+    },
+    "recap": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "msg->reg",
+        "msg->push"
+      ],
+      "badges": {
+        "gw": "M4 · Jitter + drain",
+        "msg": "M1 · Raft seq + dedup",
+        "store": "M2 · Shared log",
+        "log": "M2 · conv_id Kafka",
+        "dlv": "M2 · Async fan-out",
+        "reg": "60 s TTL soft state",
+        "rcpt": "M3 · Cursor receipts",
+        "probe": "M5 · E2E probes"
+      }
+    },
+    "recap-msg": {
+      "from": "comp-msg",
+      "slot": "stage",
+      "badges": {
+        "router": "hash(conv_id)",
+        "dedup": "client_msg_id map",
+        "raft": "last_seq + 1 quorum",
+        "writer": "LOCAL_QUORUM CQL",
+        "outbox": "ordered Kafka pub"
+      }
+    },
+    "recap-dlv": {
+      "from": "comp-dlv",
+      "slot": "stage",
+      "badges": {
+        "consumer": "conv_id partition",
+        "members": "cached <= 1,000",
+        "locator": "pipelined HGETALL",
+        "pusher": "coalesced gRPC MSG",
+        "offline": "Push fallback"
+      },
+      "hide": [
+        "gw->reg"
+      ]
+    }
+  }
+}

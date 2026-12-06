@@ -1,7 +1,7 @@
 #! title: Scheduling and control planes
 #! short: Control planes
 
-= th | System design at Staff depth · Part 15 of 17 | Scheduling and control planes | Control plane and data plane, reconcile loops, placement, priority and preemption, node liveness, timers at scale, task leasing, durable workflows.
+= th | System design at Staff depth · Part 15 of 24 | Scheduling and control planes | Control plane and data plane, reconcile loops, placement, priority and preemption, node liveness, timers at scale, task leasing, durable workflows.
 N: Part fifteen, scheduling and control planes. A job scheduler, a cron service, a cluster manager, a workflow engine: all are control planes, systems that decide what should run and make it so. The interviewer's favourite question about any of them is about a crash at an awkward moment: the scheduler started a job and died before recording it. This part builds the answer.
 
 ## 15.0 Why this part decides rounds

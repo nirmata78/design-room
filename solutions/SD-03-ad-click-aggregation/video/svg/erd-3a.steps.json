@@ -1,0 +1,1 @@
+[["legend", "t:ev", "c:ev.event_id", "c:ev.type", "c:ev.impression_id"], ["c:ev.ad_id", "c:ev.device_hash"], ["c:ev.client_ts", "c:ev.server_ts"]]

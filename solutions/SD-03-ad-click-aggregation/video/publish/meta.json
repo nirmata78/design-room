@@ -6,12 +6,32 @@
     "title": "Count once.<br><em>Replace</em>, never add.",
     "sub": "Ad click counting: live in seconds, billed exactly, never edited.",
     "id": "design-room · SD-03",
-    "chips": ["25 T ads/month", "30 M events/s peak", "live in 10 s", "final in 48 h"]
+    "chips": [
+      "25 T ads/month",
+      "30 M events/s peak",
+      "live in 10 s",
+      "final in 48 h"
+    ]
   },
   "youtube": {
     "title": "Ad Click Aggregation System Design: Staff-Level Reference Solution (Dedup, Event Time, Billing)",
     "playlist": "System design reference solutions · design-room (create it once, reuse it)",
-    "tags": ["system design", "system design interview", "ad click aggregation", "ad click counter", "usage metering", "stream processing", "event time", "watermarks", "exactly once", "lambda kappa", "flink", "kafka", "staff engineer", "distributed systems"],
+    "tags": [
+      "system design",
+      "system design interview",
+      "ad click aggregation",
+      "stream processing",
+      "event time",
+      "watermarks",
+      "exactly once",
+      "lambda architecture",
+      "kappa architecture",
+      "apache flink",
+      "apache kafka",
+      "apache iceberg",
+      "staff engineer",
+      "distributed systems"
+    ],
     "title_alternatives": [
       "Design Ad Click Aggregation: Count Once, Bill Exactly (Staff System Design)",
       "System Design Interview: Ad Click Counting at 30 Million Events a Second",
@@ -20,7 +40,7 @@
     "description_top": [
       "Counting clicks sounds like n = n + 1. At thirty million events a second, with retries, phones that were offline for a day and a fraud team that changes its mind a week later, the hard part is counting once, in the right hour, and proving it. A Staff-bar (L6/L7) reference solution run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. {DURATION} minutes, {SLIDES} numbered slides.",
       "The thesis: count once, from one log, with one piece of code run twice, fast and provisional for the dashboard, exact and pinned for the bill. Never increment a number you can recompute: replace it, and keep every version you billed.",
-      "IN THIS VIDEO\n• Estimates from one scale line: 10 M events a second, 6 GB/s at peak, 0.7 TB of dedup state, and $375 M a month in duplicate clicks if retries are not removed\n• V1 → V2 → V3 on one C4 container view, with component zooms for every fix\n• Six challenges: a dashboard that must be 10 s fresh, the same click three times (and a four-hour replay), late and skewed events, one ad at 2 million a second, fraud after the invoice, and a wrong number nobody notices\n• Mechanisms where they are needed: one aggregation run twice, event IDs, watermarks, two-stage aggregation, replace-not-increment, versions and adjustments",
+      "IN THIS VIDEO\n• Two primers first: batch vs stream jobs, Lambda vs Kappa; event, server and processing time, and what a watermark is\n• Seven estimates as causal chains: 30 M events a second, why 1,024 partitions and ~80 brokers, 0.7 TB of dedup state, one ad at 2 M/s, $375 M a month in duplicates\n• The API and data model derived step by step from one journey per requirement\n• Kafka one level down: the key, acks=all, why min.insync.replicas = 2, a zone lost mid-write, and why not Pub/Sub or Kinesis\n• Iceberg one level down: snapshots, manifests, a commit as one pointer swap, pinned snapshots for reproducible bills\n• Flink from three angles (components, the parallel job graph, checkpoints) and in batch mode for the bill\n• Six challenges with four runner-ups deep-dived before each pick: Lambda, Kappa, Redis SET NX, Kafka exactly-once",
       "HOW TO USE IT\nRun the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first."
     ],
     "description_bottom": [
@@ -34,14 +54,13 @@
       "\"Use exactly-once\" is the answer that fails the ad-click question. The grade is on what you do instead.",
       "I've published a {DURATION}-minute reference solution for counting ad impressions and clicks at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, on {SLIDES} numbered slides.",
       "The idea that unlocks it: one log, one aggregation code run twice. Fast and provisional for the dashboard, exact and pinned for the bill, and every number replaced by key rather than incremented, so a retry, a replay or a fraud correction can never double anything.",
-      "What it goes into:\n→ The same click three times, and why the broker's exactly-once doesn't help\n→ Yesterday's events at 6 a.m., and a clock that says 2031\n→ One ad at 2 million impressions a second\n→ Fraud after the invoice, without editing it",
+      "What it goes into:\n→ Lambda vs Kappa, and why the bill needs neither exactly\n→ Why 1,024 Kafka partitions, and why min.insync.replicas = 2\n→ The same click three times, and why the broker's exactly-once doesn't help\n→ Yesterday's events at 6 a.m., and a clock that says 2031\n→ Fraud after the invoice, without editing it",
       "Best on a second pass: pause after each question and answer it first.",
       "▶ {YOUTUBE_URL}",
       "It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.",
       "Where does your pipeline decide which hour an event belongs to?",
       "#SystemDesign #SoftwareEngineering #DistributedSystems"
     ],
-    "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-03-ad-click-aggregation/SD-03_Ad_Click_Aggregation_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room",
-    "document": {"pdf": "../../SD-03_Ad_Click_Aggregation_Reference_Design.pdf", "title": "Event counting and billing rollups: a Staff-level reference design"}
+    "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-03-ad-click-aggregation/SD-03_Ad_Click_Aggregation_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room"
   }
 }

@@ -69,7 +69,7 @@ def load(sol: pathlib.Path):
     errs = []
     f = sol / "social.json"
     if not f.exists():
-        return None, None, [f"{f.relative_to(paths.REPO)} is missing: write it from the template in GUIDELINES §11.2"]
+        return None, None, [f"{sheet.rel(f)} is missing: write it from the template in GUIDELINES §11.2"]
     d = json.loads(f.read_text(encoding="utf-8"))
     sh = json.loads((sol / "sheet.json").read_text(encoding="utf-8")) if (sol / "sheet.json").exists() else {}
     for k, (lo, hi) in LIMITS.items():
