@@ -1,7 +1,7 @@
 #! title: Networking, the edge and API contracts
 #! short: Edge and APIs
 
-= th | System design at Staff depth · Part 11 of 17 | Networking, the edge and API contracts | DNS and anycast, load balancing and health, the gateway, RPC semantics, push transports, connection tiers, and the API contract on the wire.
+= th | System design at Staff depth · Part 11 of 24 | Networking, the edge and API contracts | DNS and anycast, load balancing and health, the gateway, RPC semantics, push transports, connection tiers, and the API contract on the wire.
 N: Part eleven, the edge and the API. A request crosses a name lookup, one or two load balancers, a gateway, several remote calls, and an interface contract, before any of the interesting design is reached. Each of those has a failure that interviewers like, because a candidate who draws a box called load balancer often cannot say what it does when a backend is half alive.
 
 ## 11.0 Why this part decides rounds

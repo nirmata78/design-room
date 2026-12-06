@@ -32,6 +32,11 @@ OUT = (ROOT / CFG.get("out", "out")).resolve()
 if not OUT.is_relative_to(REPO):
     sys.exit(f"series.json out={OUT} is outside the repository {REPO}; videos stay in the repository (use \"out\")")
 KIT = pathlib.Path.home() / ".claude/skills/slide-video-kit/scripts"
+# The look: "google" is the reference-solution theme (google.css + pdf-kit/google-theme.css) with captions beside the video
+# (.srt/.vtt), the building-blocks course since 2026-12-05. Series built with --root keep "classic" and burned captions
+# unless series.json says "theme": "google".
+THEME = CFG.get("theme", "classic" if CFG else "google")
+CAPTIONS = CFG.get("captions", "sidecar" if THEME == "google" else "burn")
 PDFPY = pathlib.Path.home() / "Projects/design-room/pdf-kit/.venv/bin/python"
 TTSPY = pathlib.Path.home() / ".cache/kokoro-tts/.venv/bin/python"
 
@@ -158,6 +163,8 @@ class Chapter:
     def slide(self, cls, inner):
         """A staged slide is two frames of one numbered slide: A hides the later parts, B (an extra, unnumbered frame) shows all.
         The script shows A, and a [reveal] cue crossfades to B."""
+        if THEME == "google" and not self.slides and cls.split()[0] == "th":
+            cls += " title"
         if self.staged:
             self._add(cls + " stageA", inner, True)
             self.b_idx = self._add(cls + " stageB extra", inner, False)
@@ -408,7 +415,9 @@ class Chapter:
         style = f'<style>.slide::after {{ content: "{self.n}." counter(sl); }}</style>'
         page = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>System design course</title>'
                 '<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="deck.css">'
-                f'<link rel="stylesheet" href="video.css"><link rel="stylesheet" href="sd.css">{style}</head><body>\n'
+                f'<link rel="stylesheet" href="video.css"><link rel="stylesheet" href="sd.css">'
+                + ('<link rel="stylesheet" href="google.css"><link rel="stylesheet" href="google-theme.css">' if THEME == "google" else "")
+                + f'{style}</head><body>\n'
                 + "\n".join(self.slides) + "\n</body></html>\n")
         (d / "video-slides.html").write_text(page, encoding="utf-8")
         sc = "\n".join(self.script)
@@ -453,8 +462,10 @@ def video_ch(nn):
     out = OUT / f"{NAME}-{UNIT}-{nn}-{slug}.mp4"
     log = d / "build.log"
     with log.open("w") as lf:
-        subprocess.run([str(TTSPY), str(TOOL / "build_cached.py"), str(d / f"ch{nn}.script.md"), "--frames", str(d / "frames"), "--out", str(out), "--dissolve", "0.5", "--chapter-gap", "0"],
+        subprocess.run([str(TTSPY), str(TOOL / "build_cached.py"), str(d / f"ch{nn}.script.md"), "--frames", str(d / "frames"), "--out", str(out), "--dissolve", "0.5", "--chapter-gap", "0", "--captions", CAPTIONS],
                        check=True, stdout=lf, stderr=subprocess.STDOUT)
+    first = sorted((d / "frames").glob("v-*.png"))
+    if THEME == "google" and first: out.with_suffix(".thumbnail.png").write_bytes(first[0].read_bytes())    # the part's title card
     youtube(out, f"{CFG.get('footer', 'System design')} · {UNIT} {c.n}: {c.title}")
     print(log.read_text().splitlines()[-1] if False else f"built {out.name}", flush=True)
 
@@ -495,8 +506,24 @@ def merge():
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(mf), "-map", "0", "-map_metadata", "1", "-map_chapters", "1",
                     "-c", "copy", "-movflags", "+faststart", str(out)], check=True)
     (OUT / "chapters.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False))
+    merge_captions(parts, out)
     real = float(probe(out)["format"]["duration"])
     print(f"{out}: {clock(real)} (sum of parts {clock(t)}), {len(rows)} chapters, {out.stat().st_size/1e9:.2f} GB")
+
+def merge_captions(parts, out):
+    """The sidecar .srt and .vtt of the parts, shifted by each part's start, as one pair beside the merged video."""
+    if not all(p.with_suffix(".srt").exists() for p in parts): return
+    def sec(t): h, m, s = t.replace(",", ".").split(":"); return int(h) * 3600 + int(m) * 60 + float(s)
+    def stamp(x, comma): ms = round(x * 1000); return f"{ms//3600000:02d}:{ms//60000%60:02d}:{ms//1000%60:02d}{comma}{ms%1000:03d}"
+    cues, t = [], 0.0
+    for p in parts:
+        for block in p.with_suffix(".srt").read_text(encoding="utf-8").strip().split("\n\n"):
+            lines = block.split("\n"); a, b = lines[1].split(" --> ")
+            cues.append((sec(a) + t, sec(b) + t, lines[2:]))
+        t += float(probe(p)["format"]["duration"])
+    out.with_suffix(".srt").write_text("".join(f"{i}\n{stamp(a, ',')} --> {stamp(b, ',')}\n" + "\n".join(x) + "\n\n" for i, (a, b, x) in enumerate(cues, 1)), encoding="utf-8")
+    out.with_suffix(".vtt").write_text("WEBVTT\n\n" + "".join(f"{stamp(a, '.')} --> {stamp(b, '.')}\n" + "\n".join(x) + "\n\n" for a, b, x in cues), encoding="utf-8")
+    print(f"captions: {len(cues)} cues → {out.with_suffix('.srt').name}, .vtt")
 
 def register():
     rows = [l.split("\t") for l in (HERE / "concepts.tsv").read_text(encoding="utf-8").splitlines()[1:] if l.strip()]
@@ -580,7 +607,7 @@ def md(s):
 def companion(nns, out=None):
     """companion/SD-Building-Blocks-Companion.md: pure extraction from the sources, no new prose."""
     reg = register()
-    doc = ["---", "title: System design · building blocks and concepts", "subtitle: Written companion to the 17-part course", "fontsize: 10pt",
+    doc = ["---", "title: System design · building blocks and concepts", f"subtitle: Written companion to the {len(chapters([]))}-part course", "fontsize: 10pt",
            "geometry: a4paper,top=0.7in,bottom=0.75in,left=0.75in,right=0.75in",
            "---", "", "# The reading plan", ""] + reading_plan() + [""]
     counts = {}

@@ -1,0 +1,86 @@
+/* Google theme layer for the building-blocks course (2026-12-05). The look of the reference-solution videos
+   (.claude/skills/reference-solution/DESIGN-TOKENS.md): a white card on a frame of colour bands, a four-colour frame on title and
+   section cards, a short Google Blue bar under each title. Loaded after sd.css; pdf-kit/google-theme.css (fonts, tokens) loads last.
+   Colour means role: red only for a failure, green only for a fix, yellow for a hedge or a cost, blue for the rest. */
+body { background: #fff; color: var(--g-ink); font-family: var(--body); }
+.slide { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1280 720' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='s' x='-5%25' y='-5%25' width='110%25' height='110%25'%3E%3CfeDropShadow dx='0' dy='2' stdDeviation='3' flood-color='%23000' flood-opacity='.35'/%3E%3C/filter%3E%3C/defs%3E%3Crect width='1280' height='720' fill='%23202124'/%3E%3Cpolygon points='0,360 0,720 520,720' fill='%23FBBC04'/%3E%3Cpolygon points='1280,200 1280,720 900,720' fill='%23DADCE0'/%3E%3Crect x='12' y='12' width='1256' height='696' fill='%23fff' filter='url%28%23s%29'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; font-family: var(--body); }
+.slide.th, .slide.qz, .slide.qs { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1280 720' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='s' x='-5%25' y='-5%25' width='110%25' height='110%25'%3E%3CfeDropShadow dx='0' dy='2' stdDeviation='3' flood-color='%23000' flood-opacity='.35'/%3E%3C/filter%3E%3C/defs%3E%3Crect width='1280' height='720' fill='%23202124'/%3E%3Cpolygon points='0,360 0,720 520,720' fill='%23FBBC04'/%3E%3Cpolygon points='1280,200 1280,720 900,720' fill='%23DADCE0'/%3E%3Crect x='12' y='12' width='1256' height='696' fill='%23fff' filter='url%28%23s%29'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; color: var(--g-ink); }
+.slide.ch-title, .slide.th.title { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1280 720' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='s' x='-5%25' y='-5%25' width='110%25' height='110%25'%3E%3CfeDropShadow dx='0' dy='3' stdDeviation='5' flood-color='%23000' flood-opacity='.35'/%3E%3C/filter%3E%3C/defs%3E%3Crect width='1280' height='720' fill='%23202124'/%3E%3Cpolygon points='0,0 720,0 0,420' fill='%234285F4'/%3E%3Cpolygon points='0,420 0,720 560,720' fill='%2334A853'/%3E%3Cpolygon points='1280,260 1280,720 520,720' fill='%23FBBC04'/%3E%3Crect x='28' y='28' width='1224' height='664' fill='%23fff' filter='url%28%23s%29'/%3E%3Cg fill='%234285F4'%3E%3Cpolygon points='120,150 146,150 386,0 360,0'/%3E%3Cpolygon points='160,150 186,150 426,0 400,0'/%3E%3Cpolygon points='200,150 226,150 466,0 440,0'/%3E%3C/g%3E%3Cg fill='%23202124'%3E%3Cpolygon points='1000,108 1012,108 1185,0 1173,0'/%3E%3Cpolygon points='1040,108 1052,108 1225,0 1213,0'/%3E%3Cpolygon points='1080,108 1092,108 1265,0 1253,0'/%3E%3C/g%3E%3Cg fill='%2334A853'%3E%3Cpolygon points='60,720 92,720 345,565 313,565'/%3E%3Cpolygon points='120,720 152,720 405,565 373,565'/%3E%3Cpolygon points='180,720 212,720 465,565 433,565'/%3E%3C/g%3E%3Cg fill='%23fff'%3E%3Cpolygon points='930,720 952,720 1012,692 990,692'/%3E%3Cpolygon points='975,720 997,720 1057,692 1035,692'/%3E%3Cpolygon points='1020,720 1042,720 1102,692 1080,692'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; color: var(--g-ink);
+  justify-content: center; align-items: center; text-align: center; padding: 0.9in 1.3in; }
+.slide .k { font: 650 12.5pt/1.2 var(--body); letter-spacing: 2.2pt; text-transform: uppercase; color: var(--g-blue-ink); margin-bottom: 7pt; }
+.slide .k.r { color: var(--g-red-ink); }
+.slide h1 { font: 650 30pt/1.14 var(--display); letter-spacing: -0.3pt; color: var(--g-ink); border: 0;
+  background: linear-gradient(var(--g-blue), var(--g-blue)) left bottom / 42pt 3pt no-repeat; }
+.slide.dia h1 { font-size: 25pt; }
+.slide .foot, .th .foot { color: var(--g-muted); font-size: 9.5pt; }
+.slide::after, .slide.th::after { background: none; color: var(--g-muted); font: 600 11pt/1 var(--body); letter-spacing: 1pt; top: auto; bottom: 0.2in; right: 0.4in; min-width: 0; padding: 0; }
+.slide .foot { left: 0.62in; right: 1.15in; }
+.slide.th.title::after, .slide.ch-title::after { display: none; }
+.lead { color: #3c4043; } .lead b { color: var(--g-ink); }
+/* statement slides: dark text on the card, the stressed words in blue */
+.th .lbl { color: var(--g-blue-ink); font-family: var(--body); }
+.th .s { font: 650 42pt/1.18 var(--display); letter-spacing: -0.8pt; color: var(--g-ink); }
+.th .s em { color: var(--g-blue-ink); }
+.th .sub { color: var(--g-muted); }
+.th mark, .th .s mark { background: none; color: var(--g-blue-ink); }
+.th ol.check li { color: var(--g-ink); }
+/* the part's opening card */
+.th.title .lbl { display: inline-block; font: 700 13pt/1 var(--body); letter-spacing: 2.4pt; background: var(--g-blue-bg);
+  border: 1pt solid var(--g-blue); border-radius: 20pt; padding: 9pt 18pt; }
+.th.title .s { font-weight: 700; font-size: 48pt; margin: 28pt 0 24pt; }
+.th.title .sub { font-size: 19pt; max-width: 10in; }
+.th.title .foot { visibility: hidden; }
+/* section cards */
+.ct-ep { color: var(--g-muted); font-size: 14pt; }
+.ct-num { color: var(--g-blue); font: 700 60pt/1 var(--display); }
+.ct-t { font: 500 50pt/1.14 var(--display); color: var(--g-ink); max-width: 10.6in; }
+.ct-sub { color: var(--g-muted); border: 0; padding: 0; font-size: 21pt; max-width: 9.8in; }
+/* cards, tiles, takeaway bars, panels */
+.cd { background: #fff; border-color: var(--g-rule); border-top-color: var(--g-blue); border-radius: 4pt; }
+.cd h3 { font-family: var(--display); font-weight: 700; } .cd p { color: #3c4043; }
+.cd.red { border-top-color: var(--g-red); } .cd.amb { border-top-color: var(--g-yellow); } .cd.grn { border-top-color: var(--g-green); }
+.tile { background: var(--g-soft); border-color: var(--g-rule); border-radius: 4pt; }
+.tile b, .tile.blue b { font-family: var(--display); color: var(--g-blue-ink); } .tile span { color: var(--g-muted); }
+.line { border-left-color: var(--g-green); background: var(--g-green-bg); color: var(--g-ink); border-radius: 0 4pt 4pt 0; }
+.line.r { border-left-color: var(--g-red); background: var(--g-red-bg); color: var(--g-ink); }
+.line.a { border-left-color: var(--g-yellow); background: var(--g-yellow-bg); color: var(--g-ink); }
+.panel { border-color: var(--g-blue); background: var(--g-blue-bg); border-radius: 0 4pt 4pt 0; }
+.panel .pl { color: var(--g-blue-ink); font-family: var(--body); } .panel p { color: var(--g-ink); }
+.panel.trap { border-color: var(--g-red); background: var(--g-red-bg); } .panel.trap .pl { color: var(--g-red-ink); }
+.panel.watch { border-color: var(--g-yellow); background: var(--g-yellow-bg); } .panel.watch .pl { color: var(--g-yellow-ink); }
+.panel.tip { border-color: var(--g-green); background: var(--g-green-bg); } .panel.tip .pl { color: var(--g-green-ink); }
+.panel.new, .panel.now { border-color: var(--g-blue); background: var(--g-soft); } .panel.new .pl, .panel.now .pl { color: var(--g-blue-ink); }
+.panel.note { border-color: var(--g-muted); background: var(--g-soft); } .panel.note .pl { color: var(--g-muted); }
+.slide.new::before, .slide.th.new::before { background: var(--g-blue-bg); color: var(--g-blue-ink); border-color: var(--g-blue); right: 0.5in; }
+.slide.aux::before, .slide.th.aux::before { background: var(--g-yellow-bg); color: var(--g-yellow-ink); border-color: var(--g-yellow); right: 0.5in; }
+/* tables: booktabs */
+.slide table.bt { border-collapse: collapse; border-top: 1.6pt solid var(--g-ink); border-bottom: 1.6pt solid var(--g-ink); background: none; }
+.slide table.bt th { font: 650 12pt/1.2 var(--body); letter-spacing: 1.4pt; text-transform: uppercase; color: var(--g-muted); background: none;
+  text-align: left; border: 0; border-bottom: 0.8pt solid var(--g-ink); }
+.slide table.bt td { background: none; border: 0; border-bottom: 0.5pt solid var(--g-hair); vertical-align: top; }
+.slide table.bt tr:last-child td { border-bottom: 0; }
+.slide table.bt.sm th { font-size: 11pt; }
+.slide td code, .slide .lead code, .big li code, .panel code, .cd code, .line code { font-family: var(--mono); background: none; color: var(--g-blue-ink); padding: 0; }
+table.cmd td:last-child { font-family: var(--mono); color: var(--g-blue-ink); }
+mark { background: var(--g-yellow-bg); }
+/* questions and probes */
+.qz .who { color: var(--g-yellow-ink); }
+.qz .stem, .qz.pr .stem, .qz.rev .stem { color: var(--g-ink); font-family: var(--display); }
+.qz.pr .stem { border-left: 5pt solid var(--g-yellow); padding-left: 18pt; }
+.qz.pr .hintA, .qz .hint { color: var(--g-muted); }
+.qz.pr .alab { color: var(--g-green-ink); } .qz.pr .big li { color: var(--g-ink); }
+.qz .opt { border-color: var(--g-rule); border-radius: 4pt; } .qz .opt b.l { background: var(--g-blue); }
+.qz.rev .opt.ok { background: var(--g-green-bg); border-color: var(--g-green); } .qz.rev .opt.ok b.l { background: var(--g-green); }
+.qz.rev .opt.no b.l { background: var(--g-muted); }
+/* formulas and code */
+math { font-family: "STIX Two Math", "Latin Modern Math", math; }
+.fx { background: var(--g-soft); border-color: var(--g-rule); border-left-color: var(--g-blue); border-radius: 0 4pt 4pt 0; }
+.fx .fm math { color: var(--g-blue-ink); } .fx .fw { color: var(--g-ink); }
+.slide pre, pre.code.hl { font-family: var(--mono); background: var(--g-soft); border: 0; border-top: 0.8pt solid var(--g-rule); border-bottom: 0.8pt solid var(--g-rule); border-radius: 0; color: var(--g-ink); }
+.slide pre code { font-family: var(--mono); }
+.hljs-keyword, .hljs-meta .hljs-keyword, .hljs-built_in, .hljs-type, .hljs-operator, .hljs-title, .hljs-title.function_, .hljs-section { color: var(--g-blue-ink); }
+.hljs-string, .hljs-regexp, .hljs-meta .hljs-string, .hljs-name, .hljs-selector-tag { color: var(--g-green-ink); }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet, .hljs-attr, .hljs-attribute, .hljs-variable, .hljs-template-variable, .hljs-params { color: var(--g-yellow-ink); }
+.hljs-comment, .hljs-quote, .hljs-meta { color: var(--g-muted); }
+.slide.gu .k { color: var(--g-green-ink); }
+.slide.gu h1 { background-image: linear-gradient(var(--g-green), var(--g-green)); }

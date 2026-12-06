@@ -49,6 +49,9 @@ means one consumer's throughput.
 **Idempotent consumers:** record processed message IDs (or a per-key high-water mark of sequence
 numbers) in the same transaction as the side effect; skip anything already seen.
 
+Stream jobs that aggregate (windows, event time, watermarks, Lambda vs Kappa, checkpointed state) are covered in
+[Stream processing and time](15-stream-processing-time.md).
+
 ## The dual-write problem and the outbox pattern
 
 A service that writes its database **and** publishes an event has two writes that can't share a

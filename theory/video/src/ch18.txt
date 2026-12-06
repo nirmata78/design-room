@@ -1,0 +1,158 @@
+#! title: Geospatial indexing
+#! short: Geospatial
+
+= th | System design at Staff depth · Part 18 of 24 | Geospatial indexing | Two dimensions into one key: geohash, trees, S2 and H3, cell sizes from arithmetic, an in-memory index that may lose data, and when none of it is needed.
+N: Part eighteen, geospatial indexing. Nearby drivers, restaurants that deliver here, geofenced alerts: they all ask which things are near this point. The trick is always the same one. Turn two dimensions into one key, so that near becomes a handful of exact lookups. This part is about which key, which cell size, and where the index lives.
+
+## 18.0 Why this part decides rounds
+N: First, a story about the nearest driver nobody could find.
+
+= panel trap | The opening story | The nearest driver was thirty metres away
+A rider opens the app. The matcher looks up the rider's own grid cell and finds **no drivers**.
+It widens to a coarser cell and returns a car four minutes away.
+A free driver sat **thirty metres** off, on the other side of a cell edge.
+N: A rider opens the app. The matcher looks up the rider's own grid cell and finds no drivers. It widens to a coarser cell, and returns a car four minutes away. All the while a free driver sat thirty metres off, just across a cell edge. The index was working exactly as built. The query was wrong, because a cell is a bucket, not a circle.
+
+= cards c3 | GEO-01 · From the ground up | Why two numbers are hard to index
+A point :: A latitude and a longitude: two numbers, both changing.
+An ordinary index :: Sorts by **one** key. Sorted by latitude, a whole strip around the planet comes back.
+A cell :: Cut the map into tiles and give each an ID. Near becomes: look up this tile and the ones around it.
+> A spatial index is a way to turn **two numbers into one key**.
+N: From the ground up. A point is a latitude and a longitude, two numbers. An ordinary index sorts by one key. Sort by latitude, and a query for things nearby returns a whole strip around the planet, which you then filter. So cut the map into tiles, and give each tile an identifier. Now near means: look up this tile, and the tiles around it. That is the whole idea. Everything else is the shape of the tile and where you keep the map from tile to things.
+
+= list | Map of the part | Four questions
+- **Which key**: geohash, trees, S2 or H3
+- **Which cell size**: arithmetic on candidates per ring
+- **Where the index lives**: memory, partitioned by city
+- **When not to**: one database with a spatial extension
+N: Four questions. Which key. Which cell size, decided by arithmetic. Where the index lives and what it is allowed to lose. And the scale below which none of this is needed.
+
+## 18.1 Four ways to index space
+N: We start with the four families of key an interviewer may name.
+
+= table sm | GEO-01 · Tier A · The choice | Four ways to turn space into a key
+@ GEO-01
+Scheme | The key | Good for | The limit
+**Geohash** | a text string; a shared prefix means the same rectangle | range scans in any sorted store | two neighbours can share no prefix
+**Quadtree, R-tree** | a tree of bounding boxes | shapes that rarely move | rebalancing on every move; hard to shard
+**S2** | a 64-bit ID along a space-filling curve | covering regions with ID ranges | square cells: two neighbour distances
+**H3** | a 64-bit ID of a hexagon | movement, density, supply and demand | children only approximate the parent
+N: Four families. A geohash is a text string, where a shared prefix means the same rectangle, so any sorted store can range-scan it. Its trap is that two points a metre apart across an edge may share no prefix at all. Trees of bounding boxes suit shapes that rarely move, but they rebalance on every movement. S2, from Google, numbers square cells along a curve, so a region becomes a few ranges of identifiers. H3, from Uber, uses hexagons, which suits things that move.
+
+= dia | GEO-02 · Tier A · The mechanism | One neighbour distance, or two
+@ GEO-02
+p18-neighbours
+N: Here is why hexagons. On the left, a square cell has eight neighbours at two different distances: the edge neighbours are close, and the corner neighbours are about forty percent further. On the right, a hexagon has six neighbours, all at the same distance from its centre. So a ring of hexagons is close to a circle, smoothing needs one coefficient, and something driving across a city is quantised evenly in every direction.
+
+= table | GEO-02 · Tier A · One level down | The H3 grid, in four facts
+Fact | What it means for you
+Hexagons on the faces of an icosahedron | A sphere cannot be tiled by hexagons alone: **12 pentagons** at every resolution
+16 resolutions; each cell has **7 children** | Each child is about a seventh of the parent's area
+Children do not tile the parent exactly | Containment is approximate on the map, **exact in the IDs**
+A cell is a **64-bit integer** | A hash-map key, a partition key or a database integer column
+N: Four facts about H3. Hexagons cannot tile a sphere alone, so every resolution also has twelve pentagons, mostly at sea, and code must tolerate them. There are sixteen resolutions, and each cell has seven children. The children do not cover the parent exactly, so containment is approximate on the map but exact in the identifiers. And a cell is a sixty-four bit integer, so it works as a hash-map key, a partition key, or an integer column.
+
+= code python | GEO-02 · Tier A · The calls to name | A radius query is a fixed number of exact lookups
+cell = h3.latlng_to_cell(lat, lng, res=8)
+for k in (1, 2, 3):                      # widen the ring
+    cells = h3.grid_disk(cell, k)        # 7, 19, 37 cells
+    found = [d for c in cells for d in drivers_in[c]]
+    if len(found) >= 20:
+        break
+N: In code it is short. Turn the pickup point into a cell at resolution eight. Then take the disk of cells around it: one ring is seven cells, two rings nineteen, three rings thirty-seven. Collect the drivers in those cells, and widen until you have enough candidates. Every step is an exact key lookup. Notice that the first query already includes ring one, so the driver across the edge is found.
+
+= th | GEO-02 · the line to say | I index positions by cell ID, so the index is a map from cell to drivers, and a radius query is a fixed number of exact lookups.
+V: I index positions by hexagon cell. The cell identifier is an integer, so the index is just a map from cell to the set of drivers in it, and a radius query is a fixed number of exact lookups, always including the first ring.
+[pause: 0.8]
+
+## 18.2 Choosing the cell size
+N: Next, the cell size, which is arithmetic and not taste.
+
+= table | GEO-03 · Tier A · Numbers worth knowing | Average H3 cells
+@ GEO-03
+Resolution | Average area | Average edge | Typical use
+7 | 5.16 km² | 1.41 km | a neighbourhood
+8 | 0.737 km² | 531 m | the nearby-driver index
+9 | 0.105 km² | 201 m | crowded downtown cells
+10 | 0.015 km² | 76 m | a block, a venue geofence
+N: Four sizes are worth remembering. Resolution seven is a neighbourhood, about five square kilometres. Resolution eight is about three quarters of a square kilometre, the usual nearby-driver index. Nine is about a tenth of a square kilometre, for crowded cells. And ten is about a block. These are averages: real cells vary with position.
+
+= math | GEO-03 · Tier A · The arithmetic | How many candidates does one query touch?
+$$\frac{\pi \times 2^2\,\text{km}^2}{0.737\,\text{km}^2} \approx 17\ \text{cells}$$ :: a two kilometre radius at resolution 8
+$$\frac{3{,}000\ \text{drivers}}{17\ \text{cells}} \approx 180\ \text{per cell}$$ :: downtown at the evening peak
+> A suburb holds half a driver per cell: **one fixed size is wrong in both places**.
+N: Take three thousand drivers within two kilometres downtown. That circle covers about seventeen cells at resolution eight, so each holds about a hundred and eighty drivers. In a suburb there may be half a driver per cell, and the query must widen ring after ring. One fixed resolution is wrong in both places. So designs index at one resolution, and split only the hot cells one level finer, say above three hundred drivers.
+
+= th | GEO-03 · the line to say | I index at one resolution, split cells that grow too hot, and widen the ring where it is sparse.
+V: I index at one resolution chosen from the candidates a ring should return, split a cell into its children when it gets too hot, and widen the ring where the area is sparse.
+[pause: 0.8]
+
+## 18.3 The index itself
+N: Now where the index lives, and what it is allowed to forget.
+
+= dia | GEO-04 · Tier A · The mechanism | Two maps in memory, one shard per city
+@ GEO-04
+p18-index
+N: Drivers report a position every few seconds. The gateway turns it into a cell, and writes to an index held in memory, one shard per city. There are two maps. One goes from driver to cell, position, sequence number and last-seen time. The other goes from cell to the set of drivers in it. A move overwrites one entry, and when the cell changes, removes the driver from one set and adds them to another. The matcher reads cells. History goes to a log, off this path.
+
+= cards c4 | GEO-04 · Tier A · The rules | Four rules that keep a lossy index honest
+amb Overwrite only :: A position is stale in seconds. No synchronous replication, no write-ahead log. After a crash the **next report refills it**.
+blue Sequence numbers :: Phones flush old fixes after a tunnel. Accept a fix only if its number is **higher** than the stored one.
+red Expiry :: A silent driver leaves the index. **Not reporting** must never look like **available**.
+grn Shard by city :: A query never crosses a city, so a shard is a failure domain that matches the product.
+N: Four rules. Overwrite only: a position is stale in seconds, so you do not replicate it synchronously, and after a crash the next report refills the index. Use sequence numbers: a phone leaving a tunnel sends old fixes late, and arrival order would move the car backwards. Expire silent drivers, because not reporting must never look like available. And shard by city, so a failure takes out one city, not a slice of everything.
+
+= panel watch | GEO-04 · Tier A · The price | Cells find candidates; roads decide
+A cell distance is **not** a travel time: two hundred metres across a river can be a twelve-minute drive.
+Take a **shortlist** from the cells, then rank it by **road arrival time** from a routing service.
+Persisting every position synchronously buys millions of writes a second to protect data that is stale in seconds.
+N: And one price. Cells find candidates, they do not rank them. Two hundred metres across a river can be a twelve minute drive. So take a shortlist from the cells, and rank it by road arrival time. And do not persist every position synchronously. That buys an enormous write load to protect data that is worthless in a few seconds.
+
+= th | GEO-04 · the line to say | The live index is in memory, overwrite only, sharded by city, with sequence numbers and expiry; history goes to a log.
+V: The live position index sits in memory, sharded by city, overwrite only. Sequence numbers reject late fixes, silent drivers expire, history goes to a log off the hot path, and the cells only shortlist candidates for a road-time ranking.
+[pause: 0.8]
+
+## 18.4 When you do not need it
+N: Next, the crossover: when one ordinary database is the right answer.
+
+= code sql | GEO-05 · Tier B · The simple design | One database with a spatial extension
+SELECT driver_id
+FROM drivers
+WHERE status = 'free'
+  AND ST_DWithin(location, :pickup, 2000)   -- metres
+ORDER BY location <-> :pickup
+LIMIT 20
+FOR UPDATE SKIP LOCKED;
+@ GEO-05
+N: Below about ten thousand moving objects, one PostgreSQL with the PostGIS extension does the job. A spatial index on the location column, a within-distance predicate for the radius, an order by nearest first, and a skip locked clause so two matchers never claim the same driver. Say this first, name the crossover number, and the in-memory cell index becomes an evolution rather than a starting point.
+
+= th | GEO-05 · the line to say | Below about ten thousand moving objects I use one database with a spatial index, and move to cells in memory when writes outgrow it.
+V: Below about ten thousand moving objects, one database with a spatial index is enough. I move to an in-memory cell index when the position writes outgrow it.
+[pause: 0.8]
+
+## 18.5 Probe drills
+N: Finally, three questions to answer aloud.
+
+= probe | Why hexagons and not squares?
+- A hexagon has **one** neighbour distance; a square has two
+- A ring of hexagons **approximates a circle**
+- The price: **twelve pentagons**, and children that only approximate the parent
+C: A hexagon's six neighbours are all at the same distance, so rings approximate a circle and movement is quantised evenly. A square has edge and corner neighbours at different distances. The price is that a sphere needs twelve pentagons at every resolution, and children do not cover their parent exactly.
+
+= probe | The index node for a city dies. What is lost?
+- Positions only, and each is **refilled by the next report**
+- Matching in that city pauses for **seconds**, not data recovery
+- Trips and money live **elsewhere**, durably
+C: Only live positions, and every driver sends a new one within a few seconds, so a replacement node fills itself. Matching in that city degrades for those seconds. Nothing about trips or payments lived in the index. They are in a durable store with their own guarantees.
+
+= probe | How do you stop two riders getting the same driver?
+- The index only **proposes** candidates
+- The claim is a **conditional update** on one authoritative record
+- The index is corrected **after** the claim
+C: The index only proposes. The claim is a conditional update on the driver's single authoritative record, free to offered, so one matcher wins and the other moves to its next candidate. The cell index is updated afterwards, and being a little stale is harmless because the claim is the gate.
+
+= panel note | Read next | Where to go deeper
+Uber Engineering, *H3: Uber's Hexagonal Hierarchical Spatial Index* (2018).
+The h3geo.org documentation: indexing, and the table of cell statistics by resolution.
+The design room's reference solution for ride matching works the whole design end to end.
+N: To go deeper: Uber's article introducing H three, the H three documentation with its table of cell sizes, and the ride matching reference solution, which works the whole design end to end. Part nineteen turns to feeds.

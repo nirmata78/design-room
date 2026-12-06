@@ -1,9 +1,9 @@
 # System design: building blocks and concepts, a narrated course
 
-Seventeen parts, about 7¾ hours, at Staff depth: 195 concepts and 22 building blocks, each explained
+Twenty-four parts, about 11 hours, at Staff depth: 242 concepts and 22 building blocks, each explained
 far enough to survive three "why?" in a row. Every part is one source file with slides and narration
 together. `course.py` compiles it, renders the slides, voices it with Kokoro, and builds a 1080p MP4
-with burned captions and chapters.
+in the Google theme with chapters, and caption files (`.srt`, `.vtt`) beside it to upload with it.
 
 The videos are not committed. They are built into `theory/video/out/` (gitignored) inside the repository
 and stay there; never `~/Movies`, Google Drive or anywhere else.
@@ -18,18 +18,27 @@ and stay there; never `~/Movies`, Google Drive or anywhere else.
 | 4 | Coordination services | 28:14 | 11 | 6 |
 | 5 | Replication | 41:10 | 18 | 14 |
 | 6 | Partitioning and placement | 32:58 | 15 | 11 |
-| 7 | Storage engines and blob storage | 42:46 | 19 | 15 |
+| 7 | Storage engines and blob storage | 42:45 | 19 | 15 |
 | 8 | Transactions and concurrency control | 33:16 | 14 | 10 |
 | 9 | Caching | 33:42 | 15 | 11 |
 | 10 | Logs, queues, streams and sketches | 45:17 | 21 | 17 |
-| 11 | Networking, the edge and API contracts | 42:26 | 20 | 16 |
+| 11 | Networking, the edge and API contracts | 42:28 | 20 | 16 |
 | 12 | Rate limiting and overload control | 27:03 | 13 | 9 |
-| 13 | Reliability patterns | 36:40 | 18 | 14 |
-| 14 | Observability and time-series storage | 26:50 | 15 | 11 |
+| 13 | Reliability patterns | 36:41 | 18 | 14 |
+| 14 | Observability and time-series storage | 26:51 | 15 | 11 |
 | 15 | Scheduling and control planes | 25:39 | 13 | 9 |
-| 16 | Security, operating and evolving systems, the manager layer | 41:47 | 22 | 18 |
-| 17 | The building blocks | 18:27 | 11 | 22 |
-| | **Full course** (`SD-Full-Course.mp4`, 273 chapters) | **9:50:25** | | **217** |
+| 16 | Security, operating and evolving systems, the manager layer | 41:51 | 22 | 18 |
+| 17 | The building blocks | 18:32 | 11 | 22 |
+| 18 | Geospatial indexing | 10:21 | 6 | 5 |
+| 19 | Feeds and fan-out | 11:17 | 7 | 6 |
+| 20 | Feature flags and config delivery | 10:51 | 7 | 8 |
+| 21 | Short codes and redirects | 8:39 | 6 | 7 |
+| 22 | Local-first sync | 9:53 | 7 | 6 |
+| 23 | Stream processing and time | 8:29 | 6 | 6 |
+| 24 | Columnar storage and table formats | 9:13 | 5 | 9 |
+| | **Full course** (`SD-Full-Course.mp4`, 317 chapters) | **10:59:22** | | **264** |
+
+Parts 18 to 24 follow `theory/` chapters 10 to 16.
 
 `INDEX.md` lists every concept with its part, section and timestamp. Task videos cite those rows
 instead of teaching a concept again.
@@ -45,6 +54,7 @@ instead of teaching a concept again.
 | `course.py` | The builder (commands below) |
 | `build_cached.py`, `say.py`, `render_check.py` | Voice cache, spoken-only respellings, frame render with an overflow check |
 | `sd.css`, `deck.css`, `video.css` | Slide styles |
+| `google.css` | The look since 2026-12-05, over the files above: the `/reference-solution` frame-and-card slides, four-colour title and section cards, fonts from `pdf-kit/google-theme.css`; `dg.py` recolours the figures to match. Series built with `--root` keep the older look unless `series.json` says `"theme": "google"` |
 | `claims/pNN.md` | The arithmetic ledger of each part: every derived number with its expression, recomputed by `claims_check.py` |
 | `claims_dump.py` | Prints the slides of a part that carry numbers, as input for a ledger |
 | `companion/SD-Building-Blocks-Companion.md` | The written companion, extracted from the sources by `course.py companion`; `build-sd-booklet.sh` turns it into a PDF (the PDF is gitignored) |
@@ -106,11 +116,13 @@ edition (2017). "Must" means assumed read.
 
 ## How it was checked
 
-- Every frame of every part looked at on contact sheets; zero lint and zero overflow.
-- Every derived number recomputed (`claims/`, 360 rows, none off); wording notes for the author are
-  at the end of each ledger.
-- Pronunciation: every respelled key and every acronym-like term in the narration was voiced and
-  transcribed with Whisper; the terms it misheard got respellings and their parts were rebuilt.
-- Each MP4: 1920×1080, AAC, chapters equal to the part's sections, no subtitle stream, a sync probe
-  near the end. **Nobody has watched the course end to end.**
+- Zero lint and zero overflow on every frame of all 24 parts; coverage 264 of 264 concepts.
+- Every derived number recomputed (`claims/`, 363 derived rows, none off); wording notes for the author are
+  at the end of some ledgers.
+- Each MP4 (2026-12-05 render): 1920×1080, H.264 and AAC, no subtitle stream, `.srt` and `.vtt` beside it, the last cue
+  within the video.
+- Pronunciation: parts 1 to 17 were checked term by term on 2026-11-12. For parts 18 to 24 only three one-minute
+  excerpts per part were transcribed with Whisper.
+- Looked at: the new figures of parts 18 to 24 and sample frames and companion pages, not every frame.
+  **Nobody has watched the course end to end.**
 - Not yet re-checked: the Google Cloud product roles in part 17 against the Architecture Center.

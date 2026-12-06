@@ -1,7 +1,7 @@
 #! title: Estimation that changes the design
 #! short: Estimation
 
-= th | System design at Staff depth · Part 1 of 17 | Estimation that changes the design | Constants, load shape, storage, the machine envelope, latency, availability, queueing, fan-out, transfer time, durability, cost.
+= th | System design at Staff depth · Part 1 of 24 | Estimation that changes the design | Constants, load shape, storage, the machine envelope, latency, availability, queueing, fan-out, transfer time, durability, cost.
 N: Part one, estimation. This part is short on theory and long on arithmetic, because that is what the first ten minutes of a design round are. You will be handed a vague problem, and the interviewer will watch one thing: whether a number you produce changes what you draw.
 
 ## 1.0 Why estimates decide rounds

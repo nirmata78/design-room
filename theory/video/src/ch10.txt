@@ -1,7 +1,7 @@
 #! title: Logs, queues, streams and sketches
 #! short: Streams
 
-= th | System design at Staff depth · Part 10 of 17 | Logs, queues, streams and sketches | Queue versus log, inside a partitioned log, replication, consumer groups, delivery semantics, ordering, redelivery, lag, fan-out, windows and watermarks, state, schemas, and three sketches.
+= th | System design at Staff depth · Part 10 of 24 | Logs, queues, streams and sketches | Queue versus log, inside a partitioned log, replication, consumer groups, delivery semantics, ordering, redelivery, lag, fan-out, windows and watermarks, state, schemas, and three sketches.
 N: Part ten, logs, queues and streams. Almost every large design moves work through some kind of message channel, and the interviewer's favourite question about it is three words long: exactly once, really? This part answers it by showing where the duplicate is created and where it dies. Then it goes on to ordering, lag, time, and the small probabilistic structures that count things in streams.
 
 ## 10.0 Why this part decides rounds

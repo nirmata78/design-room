@@ -1,0 +1,137 @@
+#! title: Stream processing and time
+#! short: Stream time
+
+= th | System design at Staff depth · Part 23 of 24 | Stream processing and time | Bounded and unbounded, Lambda, Kappa and one code run twice, three clocks and clamping, watermarks and firings, exactly-once stated precisely, and skew.
+N: Part twenty-three, stream processing and time. Any question that counts events asks for two numbers at once: one now, for a dashboard, and one that is right, for a bill. Part ten introduced streams and watermarks. This part is the layer above: which architecture, which clock to believe, what a window may publish, and what exactly once really covers.
+
+## 23.0 Why this part decides rounds
+N: First, a story about one phone with the wrong year.
+
+= panel trap | The opening story | One clock said 2031
+A single device reports an event stamped **years in the future**.
+The job's watermark jumps forward to match it.
+Every real event is now **late**, and every window stops counting.
+N: One device sends an event stamped years in the future. The stream job believes it, and its watermark jumps forward. Now every genuine event looks hopelessly late, and every window stops counting. One bad clock on one phone froze the numbers for everyone.
+
+= cards c3 | TIME-01 · From the ground up | Bounded and unbounded
+Bounded :: Input that **ends**: one hour's files. The job runs once and knows it saw everything.
+Unbounded :: Input that **never ends**: a stream. The job runs forever, keeping state.
+Completeness :: A stream job never knows it has everything. It must **guess**.
+> Batch knows it is done. A stream only **estimates** it.
+N: From the ground up. A batch job reads bounded input, which ends, so it runs once and knows it saw everything. A stream job reads unbounded input, which never ends, so it runs forever and keeps state. And it never knows it has everything. It has to guess. That one difference drives most of this part.
+
+= list | Map of the part | Five questions
+- **Which architecture**: Lambda, Kappa, or one code run twice
+- **Which clock** to believe
+- **When a window may speak**: watermarks and firings
+- **What exactly once covers**
+- **One hot key**
+N: Five questions: which architecture, which clock, when a window may publish, what exactly once covers, and what to do about one hot key.
+
+## 23.1 Lambda, Kappa, and one code run twice
+N: We start with how to get a fast number and a right number.
+
+= table | TIME-01 · Tier A · The choice | Three architectures
+@ TIME-01
+Architecture | Shape | The price
+**Lambda** | a batch layer recomputes everything; a speed layer covers the last hours | **two codebases** that drift apart
+**Kappa** | one log, one stream job; reprocess by replaying into a new table | history ends where the log does
+**One code, run twice** | the same code streams a provisional number, then runs in batch over a pinned snapshot | two runs to operate
+N: Lambda, proposed by Nathan Marz, recomputes everything in a batch layer, and covers the recent hours with a speed layer. It is correct and fresh, but the rules are written twice, and the two drift. Kappa, from Jay Kreps, keeps only a log and one stream job, and reprocesses by replaying into a new table. One codebase, but history only goes back as far as the log. The usual modern answer for money runs the same code twice: streaming for a provisional figure, and in batch mode over a frozen snapshot for the final one.
+
+= th | TIME-01 · the line to say | The same aggregation code runs streaming for the provisional number and in batch over a pinned snapshot for the final one.
+V: I run one aggregation codebase twice: as a stream for the provisional number, and in batch over a pinned snapshot of each closed period for the final one. So any difference between them is data, never logic.
+[pause: 0.8]
+
+## 23.2 Three clocks
+N: Next, which clock decides where an event belongs.
+
+= table | TIME-02 · Tier A · The choice | Three clocks
+@ TIME-02
+Clock | Says | Trust | Use it to
+**Event time** | when it happened, by the device | low: devices are wrong, or lie | pick the window, **once checked**
+**Server time** | when we received it | high: our synchronised clock | check plausibility; the fallback
+**Processing time** | when the job saw it | none: changes on every replay | **never** for counting
+N: Event time says when something happened, according to the device, and devices are wrong. Server time says when we received it, by our own synchronised clock. Processing time says when the job happened to read it, and it changes on every replay. So event time decides the window, after checking it against server time, and processing time never counts anything.
+
+= dia | TIME-02 · Tier A · The mechanism | Accept the device's time only inside a window around the server's
+p23-clamp
+N: The check is called clamping. Accept the device's timestamp only if it lies between server time minus a buffer, say seventy-two hours, which covers an app that was offline, and server time plus a small skew, say five minutes. Otherwise use server time, set a flag saying it was clamped, and count that flag per app version. The future side is the dangerous one.
+
+= th | TIME-02 · the line to say | Event time decides the window, but only after clamping it against server time; processing time never counts.
+V: Event time decides which window an event belongs to, but I accept it only within bounds of the server's receive time, and flag the rest. I never count by processing time, because a replay would move everything.
+[pause: 0.8]
+
+## 23.3 Watermarks and firings
+N: Next, when a window is allowed to speak.
+
+= panel key | TIME-03 · Tier A · The mechanism | A watermark is a claim, not a fact
+@ TIME-03
+A watermark W says: **no event older than W is still coming**.
+The common rule: the largest event time seen, **minus a bound**.
+With several inputs, take the **minimum**; so one silent input stalls everything, and an input idle too long is **set aside**.
+N: A watermark is the job's claim that no event older than this time is still coming. It is a guess. The common rule takes the largest event time seen, minus a bound. An operator with several inputs takes the minimum of their watermarks, so one silent input stalls everything, which is why an input that has been idle too long is set aside until it speaks again.
+
+= dia | TIME-03 · Tier A · The firings | Early, on time, late, and each one replaces the last
+p23-firings
+N: A window can fire several times. Early, on a timer, for a provisional number on a dashboard. On time, when the watermark passes its end. And late, once for each late event within the allowed lateness. The important part: each firing replaces the previous result. Write it by key and version. Never add it.
+
+= panel watch | TIME-04 · Tier A · Beyond lateness | A bill closes later
+@ TIME-04
+Past the **allowed lateness**, the stream path drops the event.
+A number that must count it, like an invoice, closes **later**, from a snapshot.
+Anything past **its** cutoff becomes a **new version** and an adjustment, never an edit.
+N: Anything later than the allowed lateness is dropped by the streaming path. A number that must include it, like an invoice, closes later, from a snapshot. And anything that arrives after even that cutoff becomes a new version with an adjustment. A closed period is never edited.
+
+= th | TIME-03 · the line to say | A watermark is a heuristic; windows fire early, on time and late, each result replacing the last, and the bill closes later.
+V: A watermark is a heuristic about completeness. Windows fire early, on time and for late data, each firing replacing the previous value, and anything billed closes later and records adjustments as new versions.
+[pause: 0.8]
+
+## 23.4 Exactly once, precisely
+N: Next, what exactly once covers, and where it stops.
+
+= table | TIME-05 · Tier A · The boundary | Four layers of the guarantee
+@ TIME-05
+Layer | What it gives | What it cannot see
+Engine checkpoints | state counts each record **once**: state and offsets are saved as one cut | what the job already emitted
+Output | **at least once** unless the sink is transactional or idempotent | a replay that re-emits
+Producer idempotence and transactions | no duplicates from **one producer's** retries | a phone retrying over HTTP to another collector
+End to end | at-least-once delivery plus **dedup on an ID made where the event happens** | nothing, if the dedup state is checkpointed
+N: Inside the engine, checkpoints save operator state and source positions together, so state counts each record once. Output is still at least once, unless the sink is transactional or idempotent. The log's idempotent producer removes duplicates caused by that producer's own retries, but cannot see a duplicate made before the log, when a phone retries and reaches another collector. So end to end, deliver at least once, and remove duplicates on an identifier created where the event happens.
+
+= panel trap | TIME-05 · Tier A · The trap | Dedup state beside a checkpointed job
+The job keeps seen IDs in an **external cache**.
+After a restore it replays events the cache already marked as seen.
+Those events are **lost**: the cache was not rolled back with the job.
+N: Keep that duplicate-removal state inside the job's own checkpointed state. If it lives in an external cache, then after a restore the job replays events the cache already marked as seen, skips them, and loses them, because the cache was never rolled back with the job.
+
+= th | TIME-05 · the line to say | Exactly-once holds inside checkpointed state; end to end it is at-least-once plus dedup on an ID minted at the source.
+V: Checkpoints give exactly once for the job's state. End to end I deliver at least once, remove duplicates on an identifier created at the source, keep that in checkpointed state, and write results by key and version.
+[pause: 0.8]
+
+## 23.5 Skew, and drills
+N: Last, one hot key, and probe drills.
+
+= panel key | TIME-06 · Tier B · The mechanism | Combine before the shuffle
+@ TIME-06
+A key lives on **one** worker: adding machines does not help one key.
+**Sum locally** for about a second before shuffling, then merge.
+Key the **log** by something even, such as an event ID, not by the hot dimension.
+N: A key lives on exactly one worker, so more machines do not help a hot key. Sum locally for about a second before the shuffle, then merge the partial sums. And partition the log by something evenly spread, such as the event identifier, so that skew is a processing problem and not a storage one.
+
+= probe | We use Kafka, so is it exactly once?
+- Only **inside** what the broker can see
+- A retry **before the log** makes a second record
+- Dedup on a **source-minted ID**, in checkpointed state
+C: Not end to end. Kafka's transactions cover its producers and topic to topic processing. A client that retries over the network can create two records the broker sees as different. So the event carries an identifier created at the source, and the job removes duplicates on it, in state that is checkpointed with the offsets.
+
+= probe | The dashboard and the invoice disagree.
+- **Expected**: the dashboard is provisional
+- With **one codebase**, the difference is data: lateness, dedup window
+- Publish **reconciliation**: how far apart, and why
+C: Some difference is expected, because the dashboard publishes before all events have arrived. With one codebase run twice, the gap cannot be a difference in logic, so it is late data or duplicates found later. I publish a reconciliation of the two, alert when the gap exceeds its normal range, and bill from the final run.
+
+= panel note | Read next | Where to go deeper
+Akidau and others, *The Dataflow Model*. Akidau, Chernyak and Lax, *Streaming Systems*.
+Kreps, *Questioning the Lambda Architecture*. The design room's reference solution for ad click aggregation.
+N: To go deeper: the dataflow model paper, the book Streaming Systems, the essay questioning the Lambda architecture, and the ad click aggregation reference solution. Part twenty-four turns to columnar storage.

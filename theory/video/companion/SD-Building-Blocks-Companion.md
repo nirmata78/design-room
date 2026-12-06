@@ -1,6 +1,6 @@
 ---
 title: System design · building blocks and concepts
-subtitle: Written companion to the 17-part course
+subtitle: Written companion to the 24-part course
 fontsize: 10pt
 geometry: a4paper,top=0.7in,bottom=0.75in,left=0.75in,right=0.75in
 ---
@@ -1833,4 +1833,378 @@ checked against their online tables of contents on 2026-11-12. DDIA is the first
 - Build the differentiating mechanism in depth; keep the rest as boxes
 
 > I would name the mechanisms the product provides and open the part for each. For a cache, partitioning and caching, parts six and nine. For a scheduler, consensus, coordination and part fifteen. For a blob store, replication, partitioning and storage, parts five to seven. And I would go deep on the mechanism the question is really about, keeping the rest as clearly labelled boxes.
+
+# Part 18 · Geospatial indexing
+
+**Read next.**
+
+- Uber Engineering, *H3: Uber's Hexagonal Hierarchical Spatial Index* (2018).
+- The h3geo.org documentation: indexing, and the table of cell statistics by resolution.
+- The design room's reference solution for ride matching works the whole design end to end.
+
+## Concepts
+
+| ID | Name | Tier | The line to say | Section |
+|--------|------------------|----|--------------------------------------------------------|--------------|
+| GEO-01 | Spatial keys | A |  | 18.1 Four ways to index space |
+| GEO-02 | Hexagon grids and H3 | A | I index positions by hexagon cell. The cell identifier is an integer, so the index is just a map from cell to the set of drivers in it, and a radius query is a fixed number of exact lookups, always including the first ring. | 18.1 Four ways to index space |
+| GEO-03 | Cell size from arithmetic | A | I index at one resolution chosen from the candidates a ring should return, split a cell into its children when it gets too hot, and widen the ring where the area is sparse. | 18.2 Choosing the cell size |
+| GEO-04 | The in-memory location index | A | The live position index sits in memory, sharded by city, overwrite only. Sequence numbers reject late fixes, silent drivers expire, history goes to a log off the hot path, and the cells only shortlist candidates for a road-time ranking. | 18.3 The index itself |
+| GEO-05 | The database crossover for location | B | Below about ten thousand moving objects, one database with a spatial index is enough. I move to an in-memory cell index when the position writes outgrow it. | 18.4 When you do not need it |
+
+## Figures
+
+![One neighbour distance, or two](diagrams/video-p18-neighbours.pdf){width=100%}
+
+![Two maps in memory, one shard per city](diagrams/video-p18-index.pdf){width=100%}
+
+## Traps and easy confusions
+
+**Trap · The nearest driver was thirty metres away.** A rider opens the app. The matcher looks up the rider's own grid cell and finds **no drivers**. It widens to a coarser cell and returns a car four minutes away. A free driver sat **thirty metres** off, on the other side of a cell edge.
+
+**Easy to confuse · Cells find candidates; roads decide.** A cell distance is **not** a travel time: two hundred metres across a river can be a twelve-minute drive. Take a **shortlist** from the cells, then rank it by **road arrival time** from a routing service. Persisting every position synchronously buys millions of writes a second to protect data that is stale in seconds.
+
+## Probe drills
+
+**1. Why hexagons and not squares?**
+
+- A hexagon has **one** neighbour distance; a square has two
+- A ring of hexagons **approximates a circle**
+- The price: **twelve pentagons**, and children that only approximate the parent
+
+> A hexagon's six neighbours are all at the same distance, so rings approximate a circle and movement is quantised evenly. A square has edge and corner neighbours at different distances. The price is that a sphere needs twelve pentagons at every resolution, and children do not cover their parent exactly.
+
+**2. The index node for a city dies. What is lost?**
+
+- Positions only, and each is **refilled by the next report**
+- Matching in that city pauses for **seconds**, not data recovery
+- Trips and money live **elsewhere**, durably
+
+> Only live positions, and every driver sends a new one within a few seconds, so a replacement node fills itself. Matching in that city degrades for those seconds. Nothing about trips or payments lived in the index. They are in a durable store with their own guarantees.
+
+**3. How do you stop two riders getting the same driver?**
+
+- The index only **proposes** candidates
+- The claim is a **conditional update** on one authoritative record
+- The index is corrected **after** the claim
+
+> The index only proposes. The claim is a conditional update on the driver's single authoritative record, free to offered, so one matcher wins and the other moves to its next candidate. The cell index is updated afterwards, and being a little stale is harmless because the claim is the gate.
+
+# Part 19 · Feeds and fan-out
+
+**Read next.**
+
+- Redis documentation, *Sorted sets*. Twitter Engineering, *Announcing Snowflake* (2010).
+- The design room's reference solution for the news feed works the whole design end to end.
+
+## Concepts
+
+| ID | Name | Tier | The line to say | Section |
+|--------|------------------|----|--------------------------------------------------------|--------------|
+| FEED-01 | Pull and push feeds | A | Reads far outnumber writes, so I precompute a timeline per reader by pushing post identifiers. But the follower distribution has a very long tail, so above a line I do not push. Those authors are pulled and merged when the reader opens. | 19.1 The two pure answers |
+| FEED-02 | The hybrid line | A | I set the line from both sides: fan-out time against the freshness target, and merge cost against the latency budget. Promote high, demote lower, and crossing needs no backfill because the merge removes duplicates. | 19.2 Where the line sits |
+| FEED-03 | Timelines as sorted sets | A | A timeline is a bounded sorted set of post identifiers, kept only for active readers. It is derived data, so I can rebuild it, with one rebuild per reader and a limit on the total. | 19.3 What a timeline is, physically |
+| FEED-04 | The feed read path | A | I enforce visibility at read time instead of chasing copies, rank under a hard deadline with a fallback that I count, and page with a cursor over a snapshot, never an offset. | 19.4 The read path |
+| FEED-05 | Post-to-visible measurement | A |  | 19.5 Knowing it works, and when not to build it |
+| FEED-06 | The pull-on-open crossover | B | I measure the time from post to visible with synthetic users in every tier. And below about a thousand opens a second, I would just pull on open with a short cache, and move to push when the read arithmetic forces it. | 19.5 Knowing it works, and when not to build it |
+
+## Figures
+
+![Three tiers, and a gap so accounts do not flap](diagrams/video-p19-tiers.pdf){width=100%}
+
+![Merge, filter, rank, hydrate, page](diagrams/video-p19-read.pdf){width=100%}
+
+## Traps and easy confusions
+
+**Trap · Every request returned in time, and a third of posts were missing.** A routing change sends one **tier of authors** to a queue nobody consumes. Every feed request still returns **success in 140 ms**. Dashboards stay green. For a day, readers simply never see those posts.
+
+**Easy to confuse · A rebuild wave.** A lost cache shard is **latency**, not data loss: timelines are derived. But every reader on it now rebuilds **at once**, against the store everyone depends on. **Coalesce** rebuilds per reader, and **rate-limit** them in total.
+
+## Probe drills
+
+**1. Why not simply push to everyone, with more workers?**
+
+- One post to a hundred million followers is **about 15 minutes** of the fleet
+- Workers sized for that tail sit **idle** the rest of the day
+- The tail costs a few reads on open instead
+
+> Because of the tail. One post to a hundred and ten million followers is about fifteen minutes of an insert fleet sized for the average, and other authors queue behind it. Sizing for the tail wastes the fleet the rest of the day. Pulling those few authors costs a handful of reads per open, which fits the budget.
+
+**2. A user blocks someone. How fast does it take effect?**
+
+- **On the next read**: the filter runs when the feed is assembled
+- Copies in timelines may remain; they are **never shown**
+- A short recent-removals list covers a late invalidation
+
+> On the next read. Visibility is checked when the feed is assembled, so even though identifiers may still sit in the timeline, they are filtered out. I do not try to delete every copy, which would be slow and would race with inserts still in flight.
+
+**3. Ranking takes three hundred milliseconds today.**
+
+- The **deadline fires**; the feed returns with the fallback order
+- The **fallback rate** is alerted on, as the ranker's service level
+- Product accepts a worse order, not a slower feed
+
+> The deadline fires, and the reader gets a feed ordered by recency and affinity inside the latency budget. I alert on the fallback rate, because a silent fallback for every reader would look healthy while the product quietly got worse. The trade is a weaker order against a slow feed.
+
+# Part 20 · Feature flags and config delivery
+
+**Read next.**
+
+- The OpenFeature specification. The WHATWG HTML standard, *Server-sent events*.
+- The design room's reference solution for feature flags works the whole design end to end.
+
+## Concepts
+
+| ID | Name | Tier | The line to say | Section |
+|--------|------------------|----|--------------------------------------------------------|--------------|
+| FLAG-01 | Local flag evaluation | A | Checks are evaluated inside the process against an immutable ruleset. The whole design is about getting that ruleset there quickly, and surviving when it cannot be delivered. | 20.1 Evaluate in the process |
+| FLAG-02 | Sticky percentage bucketing | A | I bucket by a salted hash of a stable key into ten thousand buckets. It is sticky for a user, independent between flags, and raising the percentage only ever adds people. | 20.2 Sticky percentages |
+| FLAG-03 | Versioned delta delivery | A | Each change gets a version inside its own transaction. Relays stream the changes, a library resumes from the version it holds, and it applies them strictly in order, never across a hole. | 20.3 Delivery |
+| FLAG-04 | Static stability of configuration | A | The flag system is never a start-up dependency. A service starts from a snapshot, the last known good copy on disk, or the compiled defaults, and it reports how old its rules are. | 20.4 Static stability and phones |
+| FLAG-05 | Flags on phones | B |  | 20.4 Static stability and phones |
+| FLAG-06 | A flag change as a deploy | A | A flag change ramps in stages with a guard that reverts it automatically, a kill needs no approval, and I measure propagation from what each receiver has actually applied. | 20.5 A flag change is a deploy |
+| FLAG-07 | Delivery measured at receivers | A |  | 20.5 A flag change is a deploy |
+| FLAG-08 | The files-in-a-repository crossover | B |  | 20.6 When you do not need it |
+
+## Figures
+
+![Definitions flow down, evaluations stay local](diagrams/video-p20-flow.pdf){width=100%}
+
+![One counter, one stream, no holes](diagrams/video-p20-versions.pdf){width=100%}
+
+![Four sources, tried in order](diagrams/video-p20-start.pdf){width=100%}
+
+## Traps and easy confusions
+
+**Trap · The flag service was down for nine minutes, so was everything else.** A flag service restarts during an incident. Services that happen to be **restarting** wait for it before serving. Autoscaling adds instances, and **none of them becomes ready**.
+
+**Easy to confuse · A database sequence is not that counter.** A sequence hands out numbers **outside** the transaction. So version 814 can commit **before** 813, or 813 can roll back and leave a hole. A library that advances past a hole reports a **kill that never happened**.
+
+## Probe drills
+
+**1. The flag service is down for an hour. What breaks?**
+
+- Running services: **nothing**; they evaluate the ruleset they hold
+- Starting services: **snapshot**, then disk, then defaults
+- Changes and kills are **delayed**; say so, and have a break-glass path
+
+> Running services notice nothing, because evaluation is local. New instances start from the snapshot, their disk copy or compiled defaults. What is lost is the ability to change flags, including kills, for that hour. That is the real cost, so the delivery path is replicated and there is a documented break-glass way to publish a snapshot.
+
+**2. A kill must land everywhere in five seconds.**
+
+- A **stream** of deltas, not a poll of tens of seconds
+- A poll as fallback, under the budget
+- Prove it with the **heartbeat flag** measured at receivers
+
+> A streaming path gets it there in about two seconds in the worst case, with a short poll as a fallback inside the budget. Servers, not phones: phones get a different number, minutes, because I cannot push to a closed app reliably. And I prove it with a heartbeat flag timed at every receiver.
+
+# Part 21 · Short codes and redirects
+
+**Read next.**
+
+- RFC 9110, *HTTP Semantics*, for the redirect statuses. RFC 9111, *HTTP Caching*.
+- The design room's reference solution for the URL shortener works the whole design end to end.
+
+## Concepts
+
+| ID | Name | Tier | The line to say | Section |
+|--------|------------------|----|--------------------------------------------------------|--------------|
+| CODE-01 | Code space and fill | A | A random code collides as often as the space is full, so I size the length from every name I will ever hold and keep the fill in the low percent. | 21.1 The code space |
+| CODE-02 | Code generation | A | The store's unique key is the only authority on a name. To avoid a round trip per create I lease ranges of numbers to each server and shuffle them with a keyed permutation, so codes are unique and cannot be walked. | 21.2 Making codes |
+| CODE-03 | Range leases and keyed permutation | A |  | 21.2 Making codes |
+| CODE-04 | Redirect statuses and layers | A | I redirect with a temporary status by default. A permanent redirect saves servers, but the browser keeps it, so it can never be counted or taken back. | 21.3 The redirect on the wire |
+| CODE-05 | The hot link | A |  | 21.4 The hot key and the takedown |
+| CODE-06 | Withdrawal from every copy | A | A takedown writes a status, publishes an invalidation that can be replayed, and purges the edge. And I choose the cache lifetimes so the deadline is met even if every invalidation is lost. | 21.4 The hot key and the takedown |
+| CODE-07 | Click counting | B |  | 21.5 Counting, and drills |
+
+## Figures
+
+![A counter that does not look like one](diagrams/video-p21-ranges.pdf){width=100%}
+
+![Every layer must stop answering](diagrams/video-p21-takedown.pdf){width=100%}
+
+## Traps and easy confusions
+
+**Trap · Legal asked for the link to stop in five minutes.** The row is marked **disabled** within seconds. The edge still caches the redirect, and servers hold it in memory. And browsers that got a **301** will **never ask again**.
+
+**Easy to confuse · A short code is not a secret.** Seven characters are about **42 bits**. Private content needs a **long random token**, or a login.
+
+## Probe drills
+
+**1. Two users ask for the same custom alias at once.**
+
+- **No** check-then-insert
+- Both insert; the unique key lets **one** succeed
+- The other gets a **409**
+
+> Both send an insert that does nothing on conflict, and the unique key lets exactly one succeed. The other gets a conflict response and can choose another alias. There is no read before the write, so there is no window in which both believe it is free.
+
+**2. Marketing wants permanent redirects to save servers.**
+
+- A browser then **never asks again**: no counts, no takedown
+- A memory copy at the edge gives most of the saving
+- Offer permanent only for links **declared** immutable
+
+> A permanent redirect moves the answer into browsers, where we cannot count it or change it. An edge cache with a short shared lifetime saves most of the load and stays recallable. If some links are truly fixed, let their owner opt in, knowing it cannot be undone.
+
+# Part 22 · Local-first sync
+
+**Read next.**
+
+- Kleppmann, Wiggins, van Hardenberg and McGranaghan, *Local-first software* (2019).
+- The PostgreSQL documentation, *Logical Decoding*. The design room's reference solution for the object sync engine.
+
+## Concepts
+
+| ID | Name | Tier | The line to say | Section |
+|--------|------------------|----|--------------------------------------------------------|--------------|
+| SYNC-01 | Optimistic overlay and rebase | A | The screen is the server's state with my pending changes applied on top. An edit renders immediately, and when the server's version arrives I rebase the remaining changes onto it. | 22.1 The overlay |
+| SYNC-02 | Named mutations | A | Clients send named changes with their own sequence numbers. The server runs each one once, against current rows, so invariants are checked at the moment of applying, and device clocks never decide who wins. | 22.2 Mutations, not rows |
+| SYNC-03 | Ordered feed and cursor | A | There is one ordered feed per workspace, taken from the database's log. A client resumes from its cursor, and if the cursor is older than retention it reloads, keeping its pending changes. | 22.3 One feed and a cursor |
+| SYNC-04 | Partial replicas and fan-out by key | A | I sync only the views a user opens. The server tracks what each session holds and matches changes to holders by key, sending puts, patches and evictions, never re-running the query. | 22.4 Partial replicas and fan-out |
+| SYNC-05 | Revocation as eviction | A | Revocation is a write that has to reach the device. It is an eviction in the ordered feed that overtakes data and is applied before anything renders, and for devices that stay offline, a key lifetime is the honest limit. | 22.5 Revocation is a write |
+| SYNC-06 | Brokers and loaders | A |  | 22.6 Operating it, and drills |
+
+## Figures
+
+![Server rows, a queue of pending changes, and the view on top](diagrams/video-p22-overlay.pdf){width=100%}
+
+![Commits get a sequence number; reconnecting says the last one seen](diagrams/video-p22-feed.pdf){width=100%}
+
+![Access is data in the same feed, and eviction goes first](diagrams/video-p22-revoke.pdf){width=100%}
+
+## Traps and easy confusions
+
+**Trap · Removed from the project, still on the laptop.** An employee is removed from a private project on Monday. The server **stops sending** them updates. Everyone calls that revocation. On Friday, offline on a train, they open **every row** it ever sent.
+
+**Easy to confuse · What a conflict-free data type cannot do.** It merges what **can** merge: characters in a text, a counter, a set. It cannot enforce an **invariant**, such as one assignee, or a **permission**.
+
+## Probe drills
+
+**1. A user edits offline for five days, then reconnects.**
+
+- The cursor: **catch up**, or **reset** if older than retention
+- Pending changes **rebased** and sent in order
+- Rejected ones **shown with a reason**
+
+> The client sends its cursor. If the log still has it, it receives everything since, otherwise it reloads its views. Either way its pending changes are rebased onto the new rows and sent in order. Any the server rejects, because a task was deleted or a permission lost, are shown to the user with the reason, never dropped silently.
+
+**2. How would you know a client is showing wrong data?**
+
+- The client sends a **hash** of each view's IDs and versions
+- The server compares it with **what it believes** the client holds
+- **Revocation canaries** and lag measured on devices
+
+> Server health will not tell me. So clients periodically send a hash of the identifiers and versions in each view, and the server compares it with its own record. A mismatch triggers a reload of that view and an alert if the rate rises. A synthetic member removed on a schedule proves that evictions really arrive.
+
+# Part 23 · Stream processing and time
+
+**Read next.**
+
+- Akidau and others, *The Dataflow Model*. Akidau, Chernyak and Lax, *Streaming Systems*.
+- Kreps, *Questioning the Lambda Architecture*. The design room's reference solution for ad click aggregation.
+
+## Concepts
+
+| ID | Name | Tier | The line to say | Section |
+|--------|------------------|----|--------------------------------------------------------|--------------|
+| TIME-01 | Lambda, Kappa and one code run twice | A | I run one aggregation codebase twice: as a stream for the provisional number, and in batch over a pinned snapshot of each closed period for the final one. So any difference between them is data, never logic. | 23.1 Lambda, Kappa, and one code run twice |
+| TIME-02 | Event, server and processing time | A | Event time decides which window an event belongs to, but I accept it only within bounds of the server's receive time, and flag the rest. I never count by processing time, because a replay would move everything. | 23.2 Three clocks |
+| TIME-03 | Watermarks and firings | A | A watermark is a heuristic about completeness. Windows fire early, on time and for late data, each firing replacing the previous value, and anything billed closes later and records adjustments as new versions. | 23.3 Watermarks and firings |
+| TIME-04 | Closing beyond allowed lateness | A |  | 23.3 Watermarks and firings |
+| TIME-05 | The exactly-once boundary | A | Checkpoints give exactly once for the job's state. End to end I deliver at least once, remove duplicates on an identifier created at the source, keep that in checkpointed state, and write results by key and version. | 23.4 Exactly once, precisely |
+| TIME-06 | Skew in streams | B |  | 23.5 Skew, and drills |
+
+## Figures
+
+![Accept the device's time only inside a window around the server's](diagrams/video-p23-clamp.pdf){width=100%}
+
+![Early, on time, late, and each one replaces the last](diagrams/video-p23-firings.pdf){width=100%}
+
+## Traps and easy confusions
+
+**Trap · One clock said 2031.** A single device reports an event stamped **years in the future**. The job's watermark jumps forward to match it. Every real event is now **late**, and every window stops counting.
+
+**Easy to confuse · A bill closes later.** Past the **allowed lateness**, the stream path drops the event. A number that must count it, like an invoice, closes **later**, from a snapshot. Anything past **its** cutoff becomes a **new version** and an adjustment, never an edit.
+
+**Trap · Dedup state beside a checkpointed job.** The job keeps seen IDs in an **external cache**. After a restore it replays events the cache already marked as seen. Those events are **lost**: the cache was not rolled back with the job.
+
+## Probe drills
+
+**1. We use Kafka, so is it exactly once?**
+
+- Only **inside** what the broker can see
+- A retry **before the log** makes a second record
+- Dedup on a **source-minted ID**, in checkpointed state
+
+> Not end to end. Kafka's transactions cover its producers and topic to topic processing. A client that retries over the network can create two records the broker sees as different. So the event carries an identifier created at the source, and the job removes duplicates on it, in state that is checkpointed with the offsets.
+
+**2. The dashboard and the invoice disagree.**
+
+- **Expected**: the dashboard is provisional
+- With **one codebase**, the difference is data: lateness, dedup window
+- Publish **reconciliation**: how far apart, and why
+
+> Some difference is expected, because the dashboard publishes before all events have arrived. With one codebase run twice, the gap cannot be a difference in logic, so it is late data or duplicates found later. I publish a reconciliation of the two, alert when the gap exceeds its normal range, and bill from the final run.
+
+# Part 24 · Columnar storage and table formats
+
+**Read next.**
+
+- The Apache Parquet and Apache Iceberg documentation. Armbrust and others, *Delta Lake* (2020).
+- *Designing Data-Intensive Applications*, chapters 3 and 10.
+
+## Concepts
+
+| ID | Name | Tier | The line to say | Section |
+|--------|------------------|----|--------------------------------------------------------|--------------|
+| COL-01 | Row and column layout | A |  | 24.1 Rows and columns |
+| COL-02 | Parquet row groups and statistics | A | A column store reads only the columns a query names, skips days by partition and row groups by their statistics, provided I keep files large and sorted by what we filter on. | 24.1 Rows and columns |
+| COL-03 | Small files and compaction | A |  | 24.1 Rows and columns |
+| COL-04 | Partition pruning | A |  | 24.1 Rows and columns |
+| COL-05 | Why files are not a table | A |  | 24.2 Files are not a table |
+| COL-06 | Table formats and snapshots | A | A table format turns a folder of files into a table: each commit is an atomic swap of one pointer, readers see one whole snapshot, and a bad write is rolled back by pointing at the previous one. | 24.2 Files are not a table |
+| COL-07 | Write-audit-publish | A | I write each day to a branch, audit that exact snapshot, and publish it with one pointer swap, only when every source's watermark has passed the end of the day. Late beats wrong. | 24.3 Write, audit, publish |
+| COL-08 | Reproducible builds and backfills | A |  | 24.3 Write, audit, publish |
+| COL-09 | Completeness watermarks | A |  | 24.3 Write, audit, publish |
+
+## Figures
+
+![Row groups, column chunks and a footer of statistics](diagrams/video-p24-file.pdf){width=100%}
+
+![Metadata over the files, and one pointer that moves](diagrams/video-p24-commit.pdf){width=100%}
+
+![Nothing reaches readers before the audit passes](diagrams/video-p24-wap.pdf){width=100%}
+
+## Traps and easy confusions
+
+**Trap · The job was green and the revenue was half.** One source stalled overnight. The nightly build ran on what had arrived. It **succeeded**, overwrote yesterday's table, and the finance dashboard showed **half the revenue**. The tests ran afterwards, **after** everyone had seen it.
+
+**Easy to confuse · When is a day finished?.** A day may publish only when **every source** has landed past midnight. Record each source's position as a **watermark**; publish when the **minimum** passes the end of the day. Without it, a stalled source produces a **green, short day**.
+
+## Probe drills
+
+**1. Why not just update the Parquet file?**
+
+- The file is **immutable**: statistics and layout cover whole chunks
+- An update **writes new files** and commits a new snapshot
+- Frequent updates need a store built for them
+
+> The format is built for whole chunks with statistics over them, so changing one row means rewriting the file. A table format does that and commits a new snapshot. If the workload is mostly single row updates by key, that is a job for a row store, with changes captured into the warehouse.
+
+**2. A job writes while a report runs. What does the report see?**
+
+- The report **resolved the pointer once**
+- It reads **that snapshot** to the end
+- The new commit is visible to the **next** read
+
+> It sees the snapshot that was current when it started, completely. The writer adds new files and moves the pointer, which does not change anything the running query is reading. The next query sees the new version. The old files are kept until no snapshot that needs them remains.
+
+**3. Finance wants last quarter recomputed after a bug.**
+
+- **Pinned inputs**, one partition per day, into **one branch**
+- Audit the whole range, publish **at once**
+- Low priority, and the old snapshots kept for **comparison**
+
+> I fix the code, rebuild each day from inputs pinned at known snapshots, into a branch, at low priority so tonight's deadline wins. Then I audit the range against the published numbers, explain the differences, and publish all days in one swap. The old snapshot stays until finance has signed off.
 

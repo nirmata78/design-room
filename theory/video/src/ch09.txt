@@ -1,7 +1,7 @@
 #! title: Caching
 #! short: Caching
 
-= th | System design at Staff depth · Part 9 of 17 | Caching | Patterns, eviction and admission, expiry, invalidation, stampedes and leases, hot keys, tiers, negative caching, hit-ratio arithmetic, cold start.
+= th | System design at Staff depth · Part 9 of 24 | Caching | Patterns, eviction and admission, expiry, invalidation, stampedes and leases, hot keys, tiers, negative caching, hit-ratio arithmetic, cold start.
 N: Part nine, caching. Every design has a cache in it, and in most rounds it is drawn as one box with the word cache. The deep questions are all about what that box promises: how stale it may be, what happens when it is empty, and what the database sees when the hit ratio moves by a few points. This part teaches those on one node and one key. The cache as a whole distributed system belongs to the task videos.
 
 ## 9.0 Why this part decides rounds

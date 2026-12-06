@@ -1,7 +1,7 @@
 #! title: Rate limiting and overload control
 #! short: Overload
 
-= th | System design at Staff depth · Part 12 of 17 | Rate limiting and overload control | Token buckets, window counters, enforcement across nodes, concurrency limits, shedding by criticality, client-side throttling, fairness, fail-open or closed, admission and queues.
+= th | System design at Staff depth · Part 12 of 24 | Rate limiting and overload control | Token buckets, window counters, enforcement across nodes, concurrency limits, shedding by criticality, client-side throttling, fairness, fail-open or closed, admission and queues.
 N: Part twelve, rate limiting and overload. A rate limiter is one of the most asked design questions on its own, and overload control appears in every other one: what does your system do when it receives three times the traffic it can serve? The weak answer is autoscaling. The strong answer says what is rejected, where, at what cost, and who decided.
 
 ## 12.0 Why this part decides rounds

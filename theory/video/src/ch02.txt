@@ -1,7 +1,7 @@
 #! title: Consistency, time and failure
 #! short: Consistency and time
 
-= th | System design at Staff depth · Part 2 of 17 | Consistency, time and failure | CAP and PACELC, the consistency ladder, quorums, clocks, ordering, idempotency, leases and fencing, failure models and detection.
+= th | System design at Staff depth · Part 2 of 24 | Consistency, time and failure | CAP and PACELC, the consistency ladder, quorums, clocks, ordering, idempotency, leases and fencing, failure models and detection.
 N: Part two. This is the vocabulary an interviewer uses to find out whether a trade-off in your design was chosen or stumbled into. None of it is exotic. All of it is easy to say almost correctly, and almost correctly is what gets probed.
 
 ## 2.0 Why this part decides rounds

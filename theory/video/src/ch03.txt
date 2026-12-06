@@ -1,7 +1,7 @@
 #! title: Consensus
 #! short: Consensus
 
-= th | System design at Staff depth · Part 3 of 17 | Consensus | State-machine replication, Raft as one trace, production Raft, linearizable reads, Paxos, many groups at once, quorums across regions.
+= th | System design at Staff depth · Part 3 of 24 | Consensus | State-machine replication, Raft as one trace, production Raft, linearizable reads, Paxos, many groups at once, quorums across regions.
 N: Part three, consensus. In an infrastructure round this is the subject most likely to be drilled to the bottom. You will rarely be asked to invent it. You will be asked what happens to one particular write when one particular node fails, and the answer has to come from the mechanism.
 
 ## 3.0 Why this part decides rounds
@@ -257,8 +257,8 @@ N: Five voters across three regions: two, two and one. The round trips are thirt
 Situation | Third acknowledgement comes from | Commit takes
 Leader in region 1 (two voters) | Region 2 | about 30 ms
 Leader in region 3 (one voter) | Both voters of region 2 | about 70 ms
-Region 1 lost | Three of five voters remain: still a quorum | 70 ms, leader now in region 2 or 3
-A client in region 3, leader in region 1 | — | 80 ms to reach the leader, plus 30 to commit
+Region 1 lost | 3 of 5 voters: still a quorum | 70 ms, leader now in region 2 or 3
+Client in region 3, leader in 1 | — | 80 ms to reach the leader, plus 30 to commit
 > Two regions cannot do this: whichever holds the majority is a single point of failure.
 N: Now change things. Put the leader in the third region, which has one voter, and it needs both voters of the second region: seventy milliseconds. Lose the first region entirely, and three of five voters remain, which is still a quorum. That is why the layout is two, two and one. And a client in the third region pays eighty milliseconds to reach a leader in the first, plus thirty to commit. Note that two regions cannot do this. Whichever holds the majority is a single point of failure.
 

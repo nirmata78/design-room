@@ -1,0 +1,146 @@
+#! title: Local-first sync
+#! short: Sync
+
+= th | System design at Staff depth · Part 22 of 24 | Local-first sync | A replica on every device: the optimistic overlay and rebase, named mutations, one ordered feed and a cursor, partial replicas, revocation as a write, and operating the connection tier.
+N: Part twenty-two, local-first sync. A work tracker, a notes app, a design tool: the screen reads and writes a database on the device, and a sync engine keeps it close to the server. Three promises pull against each other. Instant: your edit renders at once. Live: other people's edits arrive while you look. And correct: one order everyone agrees on, and nothing kept that you may no longer see.
+
+## 22.0 Why this part decides rounds
+N: First, a story about a project somebody was removed from.
+
+= panel trap | The opening story | Removed from the project, still on the laptop
+An employee is removed from a private project on Monday.
+The server **stops sending** them updates. Everyone calls that revocation.
+On Friday, offline on a train, they open **every row** it ever sent.
+N: Someone is removed from a private project on Monday. The server stops sending them updates, and everyone calls that revocation. On Friday, offline on a train, that person opens the app and reads every row the server ever sent them. Stopping the updates removed nothing. Losing access has to be a write that reaches the device.
+
+= cards c3 | SYNC-01 · From the ground up | Three words
+A replica :: A copy of part of the server's data, held in a database **on the device**.
+A mutation :: A change the user made, waiting to be accepted by the server.
+A rebase :: Take the server's newest rows, and apply the waiting changes **on top** again.
+> The screen shows **server rows with pending changes applied**.
+N: From the ground up. A replica is a copy of some of the server's data, kept on the device. A mutation is a change the user made that the server has not yet accepted. A rebase takes the newest rows from the server and applies the waiting changes on top of them again. And the screen always shows server rows with the pending changes applied.
+
+= list | Map of the part | Five questions
+- **What the screen shows**, and what is sent
+- **How order is kept**: one feed and a cursor
+- **What is on the device**: partial replicas
+- **How access is taken away**
+- **How to operate** the connection tier
+N: Five questions: what the screen shows and what the client sends, how one order is kept, how much lives on the device, how access is taken away, and how the connection tier is run.
+
+## 22.1 The overlay
+N: We start with what the screen shows.
+
+= dia | SYNC-01 · Tier A · The mechanism | Server rows, a queue of pending changes, and the view on top
+@ SYNC-01
+p22-overlay
+N: The device holds two things: rows from the server, each with the version the server gave it, and a queue of pending mutations. The screen shows the rows with the queue applied on top. A local edit just appends to the queue and redraws at once, without waiting for the network. When newer rows arrive, the client rebases: it takes the server's rows, and applies every still pending change again. An accepted change leaves the queue, because the server's rows now contain it.
+
+= th | SYNC-01 · the line to say | The screen is server state with the pending queue on top; a local edit renders at once, and the client rebases when the server answers.
+V: The screen is the server's state with my pending changes applied on top. An edit renders immediately, and when the server's version arrives I rebase the remaining changes onto it.
+[pause: 0.8]
+
+## 22.2 Mutations, not rows
+N: Next, what the client actually sends.
+
+= table | SYNC-02 · Tier A · The choice | Three things a client could send
+@ SYNC-02
+The client sends | Another field edited meanwhile | An invariant changed meanwhile | Replayed after reconnect
+The whole row | **lost**: the old copy overwrites it | applied anyway | applied twice unless versioned
+A field patch | kept | applied anyway | harmless if versioned
+**A named change** with a numbered ID | kept | **checked again** by the server | **skipped**
+N: If the client sends the whole row, an edit someone else made to another field is overwritten by the old copy. If it sends a patch of fields, that edit survives, but a rule that changed meanwhile is ignored. The third choice sends a named change, such as set status, with a number from the client. The server runs it against current rows, checks the rules again, and skips it if it has already seen that number.
+
+= cards c4 | SYNC-02 · Tier A · The rules | Four rules for the server
+blue It owns the order :: Each change runs **once** per client and number, in one sequence per workspace.
+red Device clocks never decide :: A phone can be hours off: newest timestamp wins **picks at random**.
+amb Rejection is visible :: The server says no with a reason, the client rolls back and **shows it**.
+grn IDs from the device :: An object made offline can be referred to **before** the server sees it.
+N: Four rules. The server owns the order, running each change exactly once, with the change number and the last number applied moving in the same transaction. Device clocks never decide, because a phone can be hours wrong. A rejection is visible, with a reason, never a silent loss. And identifiers are created on the device, so an object made offline can be used before the server has seen it.
+
+= panel watch | SYNC-02 · Tier A · The limit | What a conflict-free data type cannot do
+It merges what **can** merge: characters in a text, a counter, a set.
+It cannot enforce an **invariant**, such as one assignee, or a **permission**.
+N: Conflict-free replicated data types merge things that can be merged, such as characters in shared text, counters and sets. They cannot enforce a rule like exactly one assignee, and they cannot enforce a permission. Use them where merging is the right meaning, and a server decision where it is not.
+
+= th | SYNC-02 · the line to say | The client sends named mutations with client-numbered IDs, and the server runs each exactly once against current data.
+V: Clients send named changes with their own sequence numbers. The server runs each one once, against current rows, so invariants are checked at the moment of applying, and device clocks never decide who wins.
+[pause: 0.8]
+
+## 22.3 One feed and a cursor
+N: Next, how one order is kept, and how a client catches up.
+
+= dia | SYNC-03 · Tier A · The mechanism | Commits get a sequence number; reconnecting says the last one seen
+@ SYNC-03
+p22-feed
+N: Every commit in a workspace takes the next sequence number. The database's own log is the source, published into a log partitioned by workspace, so nothing is missed and nothing is written twice. A client keeps a cursor, the last number it has. On reconnect it sends that number, and receives everything after it in order. A row's version never goes backwards, so a duplicate is harmless. And if the cursor is older than the log keeps, the client is told to reload, keeping its pending queue.
+
+= th | SYNC-03 · the line to say | One ordered feed per workspace from the database log, a cursor per client, and a reset when the cursor is too old.
+V: There is one ordered feed per workspace, taken from the database's log. A client resumes from its cursor, and if the cursor is older than retention it reloads, keeping its pending changes.
+[pause: 0.8]
+
+## 22.4 Partial replicas and fan-out
+N: Next, how much lives on the device, and how changes are fanned out.
+
+= math | SYNC-04 · Tier A · The arithmetic | Does the whole workspace fit on a phone?
+@ SYNC-04
+$$5\ \text{M objects} \times 1\ \text{KB} = 5\ \text{GB}$$ :: a large workspace, whole
+$$40{,}000 \times 1\ \text{KB} = 40\ \text{MB}$$ :: what one person's open views hold
+> Past a few hundred megabytes, sync **what the user opens**.
+N: Size it first. Five million objects of a kilobyte each is five gigabytes, far beyond what a phone is comfortable with. What one person actually has open might be forty thousand objects, forty megabytes. So past a few hundred megabytes, the device syncs by declared views, such as the board of one project, or my tasks, and search runs on the server.
+
+= table | SYNC-04 · Tier A · One level down | Sending only the difference
+Frame | Sent when | Carries
+put | an object enters a view | the whole object
+patch | a held object changes | the changed fields
+evict | it leaves the view, or access is lost | the scope, and what to keep
+N: To send only differences, the server remembers, for each connected session, which objects it holds and at what version, about sixteen bytes each. A change carries its new values, and is matched against the holders in memory. An object that enters a view is a put. A changed one is a patch. One that leaves is an evict. Running every subscription's query again for each change would be a query for every delivery.
+
+= th | SYNC-04 · the line to say | I sync partial replicas by declared views and fan out by key, sending puts, patches and evictions against what each session holds.
+V: I sync only the views a user opens. The server tracks what each session holds and matches changes to holders by key, sending puts, patches and evictions, never re-running the query.
+[pause: 0.8]
+
+## 22.5 Revocation is a write
+N: Next, taking access away, which is where designs fail.
+
+= dia | SYNC-05 · Tier A · The mechanism | Access is data in the same feed, and eviction goes first
+@ SYNC-05
+p22-revoke
+N: Memberships are rows in the same ordered feed, so an access change is ordered with the data it governs. When access changes, recompute what the session can still reach, through any path, because a task in two projects survives losing one. Send one eviction for each lost scope, with a list of what to keep, on a lane that overtakes ordinary data. And check reach again at the moment of sending.
+
+= cards c3 | SYNC-05 · Tier A · Offline | When the device is away
+blue At reconnect :: The handshake carries a **scope version**. On mismatch, **evictions first**.
+blue Before rendering :: The client **purges** before it draws anything.
+amb Fully offline :: Nothing can be learned. An **encryption key with a lifetime** bounds how long rows stay readable.
+N: A device that was offline sends its scope version when it reconnects. If it differs, the evictions come before any data, and the client purges before it draws anything. A device that never reconnects cannot be told. The only limit there is an encryption key with a lifetime, which bounds how long the rows stay readable.
+
+= th | SYNC-05 · the line to say | Losing access is a write: an ordered eviction that overtakes data, purged before render, with a key lifetime as the offline limit.
+V: Revocation is a write that has to reach the device. It is an eviction in the ordered feed that overtakes data and is applied before anything renders, and for devices that stay offline, a key lifetime is the honest limit.
+[pause: 0.8]
+
+## 22.6 Operating it, and drills
+N: Last, running the connection tier, and probe drills.
+
+= cards c2 | SYNC-06 · Tier A · Two tiers | Hold sockets apart from running queries
+@ SYNC-06
+blue Brokers :: Hold sockets, what each session has, and send lanes. **Rarely deployed**; drained over minutes with a jittered reconnect.
+grn Loaders :: Stateless: queries and mutators, behind a cache keyed by object and version. **Deployed freely**.
+> Observe **copies**, not machines: clients send a hash of what they hold.
+N: Split the tier in two. Brokers hold the sockets and know what each session has. They are rarely deployed, and drained over minutes, telling clients to reconnect at random times. Loaders hold no state, run queries and mutators, and are deployed freely. And watch the copies, not just the machines. Clients send a hash of what they hold, the server compares it, a synthetic member is removed regularly to prove revocation, and lag is measured on devices.
+
+= probe | A user edits offline for five days, then reconnects.
+- The cursor: **catch up**, or **reset** if older than retention
+- Pending changes **rebased** and sent in order
+- Rejected ones **shown with a reason**
+C: The client sends its cursor. If the log still has it, it receives everything since, otherwise it reloads its views. Either way its pending changes are rebased onto the new rows and sent in order. Any the server rejects, because a task was deleted or a permission lost, are shown to the user with the reason, never dropped silently.
+
+= probe | How would you know a client is showing wrong data?
+- The client sends a **hash** of each view's IDs and versions
+- The server compares it with **what it believes** the client holds
+- **Revocation canaries** and lag measured on devices
+C: Server health will not tell me. So clients periodically send a hash of the identifiers and versions in each view, and the server compares it with its own record. A mismatch triggers a reload of that view and an alert if the rate rises. A synthetic member removed on a schedule proves that evictions really arrive.
+
+= panel note | Read next | Where to go deeper
+Kleppmann, Wiggins, van Hardenberg and McGranaghan, *Local-first software* (2019).
+The PostgreSQL documentation, *Logical Decoding*. The design room's reference solution for the object sync engine.
+N: To go deeper: the local first software essay, the documentation on logical decoding, and the object sync engine reference solution. Part twenty-three turns to stream processing and time.

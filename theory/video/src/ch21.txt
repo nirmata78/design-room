@@ -1,0 +1,150 @@
+#! title: Short codes and redirects
+#! short: Short codes
+
+= th | System design at Staff depth · Part 21 of 24 | Short codes and redirects | How full a code space is, four ways to make codes, the store as the authority, redirects on the wire, the hot key, withdrawal from every copy, and counting.
+N: Part twenty-one, short codes and redirects. A shortened link, an invitation, a coupon: a short unique name for something long, read millions of times for every time it is created. The two halves want opposite things. The write must never collide. The read must answer from memory, near the user, and still be recallable when a name has to die.
+
+## 21.0 Why this part decides rounds
+N: First, a story about a link that could not be taken down.
+
+= panel trap | The opening story | Legal asked for the link to stop in five minutes
+The row is marked **disabled** within seconds.
+The edge still caches the redirect, and servers hold it in memory.
+And browsers that got a **301** will **never ask again**.
+N: A link points somewhere it must not, and legal asks for it to stop within five minutes. The row is marked disabled in seconds. But the edge still holds the redirect, every redirect server has a copy in memory, and every browser that received a permanent redirect will never ask again. The write was easy. Every copy is a liability.
+
+= cards c3 | CODE-01 · From the ground up | The pieces
+A code :: A few characters from an alphabet: here letters and digits, **62** of them.
+A mapping :: One row: code to destination, with a status.
+A redirect :: The server's answer: go to that address instead.
+> Everything else is about **how many names** there are, and **who may answer**.
+N: From the ground up. A code is a few characters from an alphabet, here sixty-two of them, letters and digits. The mapping is one row from code to destination, with a status. A redirect is the server telling the browser to go elsewhere. Everything else is about how many names there are, and which layers are allowed to answer.
+
+= list | Map of the part | Five questions
+- **How long** the code is
+- **How** codes are made without collisions
+- **What** a redirect says on the wire
+- **One viral link**, and **one takedown**
+- **Counting** clicks without slowing them
+N: Five questions: how long the code must be, how to make codes without collisions, what the redirect says to the browser, what one viral link and one takedown do to the design, and how to count.
+
+## 21.1 The code space
+N: We start with how many names there are, and how full the space gets.
+
+= math | CODE-01 · Tier A · The arithmetic | Length from the names you will ever hold
+@ CODE-01
+$$62^{6} \approx 5.7 \times 10^{10}, \quad 62^{7} \approx 3.5 \times 10^{12}$$ :: six and seven characters
+$$\frac{12 \times 10^{9}}{5.7 \times 10^{10}} \approx 21\,\%$$ :: twelve billion names in six characters
+$$\frac{12 \times 10^{9}}{3.5 \times 10^{12}} \approx 0.34\,\%$$ :: the same names in seven
+> A random code collides with probability equal to **how full the space is**.
+N: Six characters give about fifty-seven billion codes, seven about three and a half trillion. If you pick codes at random, the chance that a new one collides equals the fraction of the space already used. Twelve billion names fill twenty-one percent of the six character space, so one create in five collides. In seven characters it is a third of one percent. Size the length from all the names you will ever hold, because if links live for ever, nothing is freed.
+
+= th | CODE-01 · the line to say | I size the code length from the lifetime number of names, keeping the space only a few percent full.
+V: A random code collides as often as the space is full, so I size the length from every name I will ever hold and keep the fill in the low percent.
+[pause: 0.8]
+
+## 21.2 Making codes
+N: Next, four ways to make a code, and the rules that hold for all of them.
+
+= table sm | CODE-02 · Tier A · The choice | Four generators
+@ CODE-02
+Approach | Unique without coordination | Guessable in order | Breaks when
+A hash of the address, cut short | no | no | two owners shorten one address and need two links
+**Random, the primary key decides** | yes, with retry | no | the space fills; creates must reach the home shard
+One global counter | no | **yes** | the counter is down, or someone walks it
+**Counter ranges plus a keyed shuffle** | yes, one lease per 1,000 | no | the allocator is down longer than the runway
+N: Cutting a hash of the address short collides like a random code, and gives two owners the same link. Random codes with the database's primary key as the judge work well until the space fills. One global counter costs a round trip each time, and its codes can be guessed in order. The fourth gives each server a range of numbers to use, then shuffles each number, so codes are unique with almost no coordination and look unrelated.
+
+= code sql | CODE-02 · Tier A · The rule | Insert if absent, and read the answer
+INSERT INTO links (code, target, owner)
+VALUES (:code, :target, :owner)
+ON CONFLICT (code) DO NOTHING
+RETURNING code;
+-- no row returned: taken. Random code: retry. Alias: answer 409.
+N: Rule one: the store has the last word. Never check whether a code is free and then insert it, because two requests can both read free. Insert if absent, and read the result. If nothing was inserted, a random code is retried, and a requested alias gets a conflict response.
+
+= dia | CODE-03 · Tier A · One level down | A counter that does not look like one
+@ CODE-03
+p21-ranges
+N: Rule two: a counter is a counter in any base, and neighbouring numbers give neighbouring codes. So pass each number through a keyed permutation, a small cipher over the number's bits. It maps every input to a different output, so uniqueness is kept, and neighbours become unrelated. Rule three: the range lease is a compare and set on a store that will not hand it out twice after a failover. A server that dies leaves a gap, never a collision.
+
+= panel watch | CODE-03 · Tier A · And one warning | A short code is not a secret
+Seven characters are about **42 bits**.
+Private content needs a **long random token**, or a login.
+N: And rule four: a short code is not a secret. Seven characters are only about forty-two bits. Private content needs a long random token, or a login.
+
+= th | CODE-02 · the line to say | The primary key is the authority; for sequential allocation I lease ranges and shuffle with a keyed permutation.
+V: The store's unique key is the only authority on a name. To avoid a round trip per create I lease ranges of numbers to each server and shuffle them with a keyed permutation, so codes are unique and cannot be walked.
+[pause: 0.8]
+
+## 21.3 The redirect on the wire
+N: Next, what the redirect says, and who is allowed to repeat it.
+
+= code http | CODE-04 · Tier A · The wire | A temporary redirect
+GET /aZ3kQ9x HTTP/1.1
+Host: sho.rt
+
+HTTP/1.1 302 Found
+Location: https://example.com/spring-sale
+Cache-Control: private, max-age=0
+@ CODE-04
+N: Here is the whole read path on the wire. A request for the short code, and an answer with status three oh two, the destination, and a header saying the browser must not keep it. Three oh two means ask me again next time. Three oh one means moved permanently, and a browser may cache it with no expiry and never ask again.
+
+= table | CODE-04 · Tier A · The trade | Four layers that can answer
+Layer | Speed | Counted | Recallable
+Browser, after a 301 | 0 ms | no | **never**
+Edge, for a 302 with a shared lifetime | about 5 ms | from edge logs | purge, or wait the lifetime
+Our server's memory | about 1 ms | yes | an invalidation, or the lifetime
+Shared cache, then the store | 1 to 5 ms | yes | delete, or the lifetime
+N: So permanent against temporary is a product decision. A browser's copy is free and instant, and can never be counted or recalled. The edge is fast and can be purged. A copy in our server's memory is counted and invalidated. And the shared cache with the store behind it is the slowest and the most controllable.
+
+= th | CODE-04 · the line to say | I answer with a temporary redirect by default, because a permanent one cannot be counted or recalled.
+V: I redirect with a temporary status by default. A permanent redirect saves servers, but the browser keeps it, so it can never be counted or taken back.
+[pause: 0.8]
+
+## 21.4 The hot key and the takedown
+N: Next, one viral link, and one link that has to die.
+
+= cards c4 | CODE-05 · Tier A · The hot key | One viral link is one key
+@ CODE-05
+blue In memory :: A copy in **each redirect server**, for seconds to a minute.
+blue Single flight :: Concurrent misses for a key share **one** lookup.
+blue Negative entries :: Codes that do not exist are cached too.
+amb Warm before ready :: A new server loads hot keys before taking traffic.
+N: One viral link is one key, on one cache shard and one row. Adding copies in the shared cache keeps the network hop. The usual answer is a copy in each server's memory for a few seconds, single flight so concurrent misses share one lookup, cached answers for codes that do not exist, and servers that warm their hot keys before they take traffic.
+
+= dia | CODE-06 · Tier A · The takedown | Every layer must stop answering
+@ CODE-06
+p21-takedown
+N: A takedown is correct only when every layer stops answering. Mark the row with a status, never delete it. Publish an invalidation that servers can replay after a restart. Purge the edge. And choose each lifetime so that even if the invalidation is lost, the sum fits the deadline: sixty seconds in memory, sixty at the edge, plus retries, about two minutes against a five minute promise.
+
+= th | CODE-06 · the line to say | A takedown sets a status, publishes a replayable invalidation, purges the edge, and the lifetimes alone still meet the deadline.
+V: A takedown writes a status, publishes an invalidation that can be replayed, and purges the edge. And I choose the cache lifetimes so the deadline is met even if every invalidation is lost.
+[pause: 0.8]
+
+## 21.5 Counting, and drills
+N: Last, counting clicks, and probe drills.
+
+= panel key | CODE-07 · Tier B · The mechanism | Count after answering
+@ CODE-07
+Buffer in the server, **sum per second**, append to a log keyed by code.
+Per-minute windows into a columnar store; show **how fresh** the count is.
+Lossy by choice until clicks are **billed**; then event IDs, a durable buffer, de-duplication.
+N: Count after you answer. Each server buffers and sums clicks per second, appends them to a log keyed by code, and per minute totals go to a columnar store, with a label saying how fresh they are. Losing a few counts is a choice you make, until clicks are billed. Then you need an identifier on every event, a durable buffer, and removal of duplicates. Never increment a counter on the link row for every click.
+
+= probe | Two users ask for the same custom alias at once.
+- **No** check-then-insert
+- Both insert; the unique key lets **one** succeed
+- The other gets a **409**
+C: Both send an insert that does nothing on conflict, and the unique key lets exactly one succeed. The other gets a conflict response and can choose another alias. There is no read before the write, so there is no window in which both believe it is free.
+
+= probe | Marketing wants permanent redirects to save servers.
+- A browser then **never asks again**: no counts, no takedown
+- A memory copy at the edge gives most of the saving
+- Offer permanent only for links **declared** immutable
+C: A permanent redirect moves the answer into browsers, where we cannot count it or change it. An edge cache with a short shared lifetime saves most of the load and stays recallable. If some links are truly fixed, let their owner opt in, knowing it cannot be undone.
+
+= panel note | Read next | Where to go deeper
+RFC 9110, *HTTP Semantics*, for the redirect statuses. RFC 9111, *HTTP Caching*.
+The design room's reference solution for the URL shortener works the whole design end to end.
+N: To go deeper: the HTTP semantics and caching standards, and the URL shortener reference solution. Part twenty-two turns to local-first sync.

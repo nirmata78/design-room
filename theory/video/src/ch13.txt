@@ -1,7 +1,7 @@
 #! title: Reliability patterns
 #! short: Reliability
 
-= th | System design at Staff depth · Part 13 of 17 | Reliability patterns | Timeouts, retries and their budget, circuit breakers, bulkheads and cells, hedging, degradation, static stability, redundancy, metastable failure, herds, reconciliation, dependencies, capacity, disaster recovery.
+= th | System design at Staff depth · Part 13 of 24 | Reliability patterns | Timeouts, retries and their budget, circuit breakers, bulkheads and cells, hedging, degradation, static stability, redundancy, metastable failure, herds, reconciliation, dependencies, capacity, disaster recovery.
 N: Part thirteen, reliability patterns. This is the vocabulary of the wrap-up phase, where an interviewer asks what happens when a dependency fails, when a zone is lost at peak, when retries arrive in a storm. Each pattern here is cheap to name and expensive to apply correctly, so for each one we take the number that decides whether it helps or hurts.
 
 ## 13.0 Why this part decides rounds

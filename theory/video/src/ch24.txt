@@ -1,0 +1,141 @@
+#! title: Columnar storage and table formats
+#! short: Columnar
+
+= th | System design at Staff depth · Part 24 of 24 | Columnar storage and table formats | Rows and columns, inside a Parquet file, partitions and small files, why files are not a table, table formats and the catalog swap, write-audit-publish, backfills and completeness.
+N: Part twenty-four, columnar storage and table formats. A warehouse question looks like plumbing: copy the databases, run some queries. It is graded on three things the plumbing hides. What a query actually reads. What a reader sees while a job is writing. And what gets published when a job succeeds on bad input.
+
+## 24.0 Why this part decides rounds
+N: First, a story about a job that succeeded.
+
+= panel trap | The opening story | The job was green and the revenue was half
+One source stalled overnight. The nightly build ran on what had arrived.
+It **succeeded**, overwrote yesterday's table, and the finance dashboard showed **half the revenue**.
+The tests ran afterwards, **after** everyone had seen it.
+N: One source stalls overnight. The nightly build runs on whatever has arrived, succeeds, and overwrites the table. In the morning the finance dashboard shows half the revenue. The tests that would have caught it run afterwards, after everyone has already seen the number. The job did succeed. The table was wrong.
+
+= cards c3 | COL-01 · From the ground up | Two ways to lay out a table
+Row store :: Keeps each row's values **together**. Good for fetching or changing one record.
+Column store :: Keeps each column's values **together**. Good for adding up one column across billions of rows.
+The price :: Column files are **never changed in place**: an update writes new files.
+> That one price **drives everything** else in this part.
+N: From the ground up. A row store keeps each row's values together, which is good for fetching or changing one record. A column store keeps each column's values together, which is good for adding up one column across billions of rows. The price is that a column file is never changed in place. An update writes new files. That one price drives everything else.
+
+= list | Map of the part | Five questions
+- **What a query reads**: columns, row groups, partitions
+- **Why files are not a table**
+- **What a table format adds**
+- **How to publish safely**
+- **How to know a day is complete**
+N: Five questions: what a query reads, why a folder of files is not a table, what a table format adds, how to publish safely, and how to know that a day is complete.
+
+## 24.1 Rows and columns
+N: We start with why analytics wants columns.
+
+= table | COL-01 · Tier A · The trade | Rows against columns
+@ COL-01
+Question | Row store | Column store
+A sum over one column of a 200 column table reads | **every** column of every row | **one** column
+Compression | about 1.5 to 2 times | about **5 to 10 times**: like values sit side by side
+Update one record | in place | rewrite files
+N: Sum one column of a table with two hundred columns. A row store reads every column of every row. A column store reads one. And because similar values sit next to each other, it compresses five to ten times, where a row store manages up to about two. The price is the update, which means rewriting files.
+
+= dia | COL-02 · Tier A · The mechanism | Row groups, column chunks and a footer of statistics
+@ COL-02
+p24-file
+N: Inside a Parquet file, rows are cut into row groups, and inside each group every column is stored as its own chunk. At the end, a footer records for each group and column the minimum, the maximum and the null count. A query looking for one country skips every group whose range excludes it, without reading it. Sort the data by the column you filter on, and the ranges become narrow, so more groups are skipped.
+
+= math | COL-03 · Tier A · The arithmetic | The same data in small files and large ones
+@ COL-03
+$$1{,}000{,}000 \times 7\ \text{MB} = 7\ \text{TB}$$ :: streaming ingest produces small files
+$$\frac{7\ \text{TB}}{512\ \text{MB}} \approx 13{,}700\ \text{files}$$ :: after compaction
+> The engine opens and schedules **every file**: about seventy times fewer of them.
+N: File size matters. A query engine opens every file, reads its footer and schedules it. A million files of seven megabytes is seven terabytes of data. Rewritten as files of five hundred and twelve megabytes, it is under fourteen thousand files, about seventy times fewer things to list and open. Streaming ingest produces small files by nature, so a compaction job rewrites them.
+
+= code sql | COL-04 · Tier A · Pruning | The filter that decides what gets read
+SELECT country, SUM(revenue)
+FROM events
+WHERE dt BETWEEN '2026-12-01' AND '2026-12-07'   -- partition pruning
+  AND country = 'DE'                             -- row group pruning
+GROUP BY country;
+@ COL-04
+N: Files are laid out under a partition key, almost always the day the event happened. A filter on that day reads only those folders, which is partition pruning. Without it, the query reads everything, which is how one query scans petabytes. Partition by event time, not load time, so a day can be rebuilt as a unit. And keep partitions coarse. Partitioning by user would make millions of tiny files.
+
+= th | COL-02 · the line to say | A query reads only the columns it names, skips row groups by statistics and days by partition, if files are large and sorted.
+V: A column store reads only the columns a query names, skips days by partition and row groups by their statistics, provided I keep files large and sorted by what we filter on.
+[pause: 0.8]
+
+## 24.2 Files are not a table
+N: Next, why a folder of files is not yet a table.
+
+= cards c3 | COL-05 · Tier A · The failure | Three things that go wrong with plain files
+@ COL-05
+red Partial reads :: A job rewriting a day deletes and writes; a reader in between sees **half a day**.
+red Listing :: Finding the files means listing storage prefixes: **slow**.
+red No history :: A bad rewrite destroys the old day: **nothing to roll back to**.
+N: With plain files in folders, the table is whatever files exist at this moment. So a reader during a rewrite sees half a day. Finding the files means listing storage, which is slow. And a bad rewrite destroys yesterday's data, with nothing to roll back to. A marker file written at the end tells a job the writer finished. It stops no reader who does not look, and keeps no old version.
+
+= dia | COL-06 · Tier A · The mechanism | Metadata over the files, and one pointer that moves
+@ COL-06
+p24-commit
+N: A table format, such as Iceberg, Delta Lake or Hudi, adds metadata over the same files. Each commit writes new data files and a new tree of metadata listing them. The catalog holds one pointer per table to the current tree. A commit is a compare and swap of that pointer. Two writers race, one wins, the other retries on the new base. A reader resolves the pointer once and sees exactly that snapshot, never a mix.
+
+= panel key | COL-06 · Tier A · What comes free | Snapshots
+Old snapshots remain until **expired**: read the table as of yesterday, or **roll back**.
+Planning reads the metadata, **not** a storage listing.
+The price: old files cost storage until expiry, and **erasure** must rewrite and expire.
+N: Because old snapshots remain until they are expired, you can read the table as of an earlier version, or roll back a bad write. Planning reads metadata instead of listing storage. The price is storage for old files until they expire, and a deletion request for personal data means rewriting files and expiring the old snapshots.
+
+= th | COL-06 · the line to say | A table format makes a commit an atomic pointer swap, so readers see a whole snapshot and a bad write can be rolled back.
+V: A table format turns a folder of files into a table: each commit is an atomic swap of one pointer, readers see one whole snapshot, and a bad write is rolled back by pointing at the previous one.
+[pause: 0.8]
+
+## 24.3 Write, audit, publish
+N: Next, how a successful job becomes a correct table.
+
+= dia | COL-07 · Tier A · The pattern | Nothing reaches readers before the audit passes
+@ COL-07
+p24-wap
+N: Write the new day to a branch, never to the main table. Audit exactly that snapshot: volume against a baseline, missing values, uniqueness, and agreement with another table. Then publish by moving the main pointer to the branch, a single swap. If a blocking check fails, readers keep yesterday's table, marked late, with a reason. Late beats wrong. And the audit takes real time on the critical path, which the schedule must budget.
+
+= panel key | COL-08 · Tier A · Reproducibility | Builds and backfills
+@ COL-08
+A build reads inputs at **pinned snapshot IDs** and writes **one partition**: rerunning gives the same output.
+A backfill runs in a **low-priority pool**, writes one branch, and publishes the **whole range at once**.
+N: Make a build a pure function of its inputs: read them at pinned snapshots and write only one partition. Then rerunning gives the same answer, so retries and backfills are safe. A backfill runs at low priority, writes everything to one branch, and publishes the whole range at once, so nobody sees a month that is half old and half new.
+
+= panel watch | COL-09 · Tier A · Completeness | When is a day finished?
+@ COL-09
+A day may publish only when **every source** has landed past midnight.
+Record each source's position as a **watermark**; publish when the **minimum** passes the end of the day.
+Without it, a stalled source produces a **green, short day**.
+N: And the opening story is a completeness problem. A day may publish only when every source has landed past midnight. Capture readers know their position in each source's log, so record it as a watermark per source, and publish only when the smallest one passes the end of the day. Without that, a stalled source yields a successful job and half the data.
+
+= th | COL-07 · the line to say | I write to a branch, audit that snapshot, publish with one pointer swap, and publish only when every source's watermark has passed.
+V: I write each day to a branch, audit that exact snapshot, and publish it with one pointer swap, only when every source's watermark has passed the end of the day. Late beats wrong.
+[pause: 0.8]
+
+## 24.4 Probe drills
+N: Finally, three questions to answer aloud.
+
+= probe | Why not just update the Parquet file?
+- The file is **immutable**: statistics and layout cover whole chunks
+- An update **writes new files** and commits a new snapshot
+- Frequent updates need a store built for them
+C: The format is built for whole chunks with statistics over them, so changing one row means rewriting the file. A table format does that and commits a new snapshot. If the workload is mostly single row updates by key, that is a job for a row store, with changes captured into the warehouse.
+
+= probe | A job writes while a report runs. What does the report see?
+- The report **resolved the pointer once**
+- It reads **that snapshot** to the end
+- The new commit is visible to the **next** read
+C: It sees the snapshot that was current when it started, completely. The writer adds new files and moves the pointer, which does not change anything the running query is reading. The next query sees the new version. The old files are kept until no snapshot that needs them remains.
+
+= probe | Finance wants last quarter recomputed after a bug.
+- **Pinned inputs**, one partition per day, into **one branch**
+- Audit the whole range, publish **at once**
+- Low priority, and the old snapshots kept for **comparison**
+C: I fix the code, rebuild each day from inputs pinned at known snapshots, into a branch, at low priority so tonight's deadline wins. Then I audit the range against the published numbers, explain the differences, and publish all days in one swap. The old snapshot stays until finance has signed off.
+
+= panel note | Read next | Where to go deeper
+The Apache Parquet and Apache Iceberg documentation. Armbrust and others, *Delta Lake* (2020).
+*Designing Data-Intensive Applications*, chapters 3 and 10.
+N: To go deeper: the Parquet and Iceberg documentation, the Delta Lake paper, and chapters three and ten of Designing Data-Intensive Applications. That is the end of the course. Pick any part, say its lines aloud, and answer its probes without looking.

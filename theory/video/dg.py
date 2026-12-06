@@ -5,14 +5,33 @@ Primitives: text, mtext, line, arrow, box, panel, cross, tick, bracket, hatch, s
 Sequence diagrams: Seq — participants, messages (solid, dashed, lost-with-cross, highlighted), notes,
 titles; every text at 21 px or more, so a figure stays legible on a 1080p slide.
 """
-import html, math, pathlib
+import html, math, pathlib, re
 
 OUT = pathlib.Path(__file__).resolve().parent / "svg"
-FONT = "Inter, Helvetica, Arial, sans-serif"
+FONT = "Inter, Roboto, sans-serif"
 BLUE, RED, GREEN, AMBER, GREY, INK, MUTED = "#1f6feb", "#cf222e", "#1a7f37", "#bf8700", "#8c959f", "#1f2328", "#57606a"
 BLUEGREY = "#6e8fb5"
 FILL = {BLUE: "#ddeaf8", RED: "#fde7e9", GREEN: "#dff3e4", AMBER: "#fff4d6", GREY: "#eef1f4", INK: "#ffffff"}
 LIGHT = {"blue": "#eaf2fc", "amber": "#fff6e0", "red": "#fdeef0", "green": "#e9f6ec", "grey": "#f3f5f7"}
+
+
+# Google theme (2026-12-05): the figures are written with role names above and a few literal tints; svg() maps all of them to
+# the tokens of DESIGN-TOKENS.md in one pass. Brand hex for fills and strokes, the darker ink shades for coloured text.
+GOOGLE = {old: new for new, olds in {
+    "#4285F4": "#1f6feb", "#EA4335": "#cf222e", "#34A853": "#1a7f37", "#F9AB00": "#bf8700", "#80868B": "#8c959f",
+    "#202124": "#1f2328", "#5F6368": "#57606a #5b6672", "#7BAAF7": "#6e8fb5", "#AECBFA": "#9ec5f4",
+    "#E8F0FE": "#ddeaf8 #eaf2fc", "#FCE8E6": "#fde7e9 #fdeef0 #fde3de", "#E6F4EA": "#dff3e4 #e9f6ec #e6f4ea",
+    "#FEF7E0": "#fff4d6 #fff6e0 #fff8e6", "#F1F3F4": "#eef1f4 #f3f5f7 #f6f8fa #e6e9ec #e6e9ed #e3e8ee",
+    "#DADCE0": "#d0d7de #d8dee4 #c9d1d9 #c7ced6 #b9c4d0", "#BDC1C6": "#aab3bd #a7b0ba #9aa4ae",
+    "#F6AEA9": "#f4b7bd #e8a0a8", "#FDD663": "#f6d58a #e5c56b"}.items() for old in olds.split()}
+TEXT_INK = {"#4285F4": "#1967D2", "#EA4335": "#C5221F", "#34A853": "#188038", "#F9AB00": "#B06000", "#80868B": "#5F6368", "#7BAAF7": "#1967D2"}
+
+
+def google(doc):
+    """Recolour a finished SVG document. Idempotent: no new value is an old key."""
+    doc = re.sub(r"#[0-9a-fA-F]{6}\b", lambda m: GOOGLE.get(m.group(0).lower(), m.group(0)), doc)
+    doc = re.sub(r"<(?:text|tspan)\b[^>]*>", lambda m: re.sub(r'fill="(#[0-9A-F]{6})"', lambda f: f'fill="{TEXT_INK.get(f.group(1), f.group(1))}"', m.group(0)), doc)
+    return doc.replace("Inter, Helvetica, Arial, sans-serif", FONT).replace("Inter, Helvetica, sans-serif", FONT)
 
 
 def esc(s): return html.escape(str(s))
@@ -51,7 +70,7 @@ def svg(w, h, body):
            '<rect width="12" height="12" fill="#fdeef0"/><line x1="0" y1="0" x2="0" y2="12" stroke="#e8a0a8" stroke-width="5"/></pattern>'
            '<pattern id="hatchamber" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
            '<rect width="12" height="12" fill="#fff6e0"/><line x1="0" y1="0" x2="0" y2="12" stroke="#e5c56b" stroke-width="5"/></pattern>')
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
+    return google(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
             f'<defs>{marks}{pat}</defs><rect width="{w}" height="{h}" fill="#fff"/>' + "".join(body) + "</svg>\n")
 
 

@@ -1,7 +1,7 @@
 #! title: Storage engines and blob storage
 #! short: Storage
 
-= th | System design at Staff depth · Part 7 of 17 | Storage engines and blob storage | The log and fsync, B-trees, LSM trees as one trace, MVCC, data models and indexes, then blobs: chunks, erasure codes, integrity, repair, garbage and backups.
+= th | System design at Staff depth · Part 7 of 24 | Storage engines and blob storage | The log and fsync, B-trees, LSM trees as one trace, MVCC, data models and indexes, then blobs: chunks, erasure codes, integrity, repair, garbage and backups.
 N: Part seven goes inside one node. Every store you draw as a box is, underneath, a write-ahead log, an on-disk structure, and a cache. When an interviewer says open that box, this is what they want to see: what is on disk before you say yes, what one read costs, and where the bytes go when a rack dies.
 
 ## 7.0 Why this part decides rounds

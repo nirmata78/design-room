@@ -17,6 +17,7 @@ _S = {
  "KRaft":"K-raft","URL":"U-R-L","URLs":"U-R-Ls","QR":"Q-R","CQRS":"C-Q-R-S","SQS":"S-Q-S","RabbitMQ":"rabbit M-Q","Elasticsearch":"elastic-search","PostgreSQL":"post-gres-Q-L","Protobuf":"proto-buf","Kinesis":"kin-EE-sis",
  "endpoint":"end-point","endpoints":"end-points","Endpoint":"End-point","Endpoints":"End-points","endpoint's":"end-point's",
  "ms":"milliseconds","vs":"versus","etag":"E-tag","ETag":"E-tag","M/M/1":"M-M-one","N+1":"N plus one","N+2":"N plus two",
+ "Parquet":"par-kay","PostGIS":"post-G-I-S","H3":"H three","S2":"S two","SDK":"S-D-K","SDKs":"S-D-Ks","geohash":"geo-hash",
  "auth":"authorisation","auths":"authorisations","Auth":"Authorisation","Auths":"Authorisations","chargeback":"charge-back","chargebacks":"charge-backs","Chargeback":"Charge-back","Chargebacks":"Charge-backs",
 }
 SAY = dict(sorted(_S.items(), key=lambda kv: -len(kv[0])))

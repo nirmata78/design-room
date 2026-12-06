@@ -1,7 +1,7 @@
 #! title: Replication
 #! short: Replication
 
-= th | System design at Staff depth · Part 5 of 17 | Replication | One leader, many leaders, no leader; lag; failover step by step; change data capture and the outbox; conflicts; regions; RPO and RTO.
+= th | System design at Staff depth · Part 5 of 24 | Replication | One leader, many leaders, no leader; lag; failover step by step; change data capture and the outbox; conflicts; regions; RPO and RTO.
 N: Part five, replication. Part three gave us one way to keep copies identical, a consensus log. Most data in the world is not replicated that way. It is copied from a leader to followers, asynchronously, or between several leaders, or with no leader at all. Every one of those choices decides what you lose on failover, and that is the question this part teaches you to answer with a number.
 
 ## 5.0 Why this part decides rounds

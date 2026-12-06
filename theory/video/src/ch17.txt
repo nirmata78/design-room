@@ -1,7 +1,7 @@
 #! title: The building blocks
 #! short: Building blocks
 
-= th | System design at Staff depth · Part 17 of 17 | The building blocks | Twenty-two boxes you will draw, what each is for and not for, and the part of this course that opens each one up.
+= th | System design at Staff depth · Part 17 of 24 | The building blocks | Twenty-two boxes you will draw, what each is for and not for, and the part of this course that opens each one up.
 N: Part seventeen, the building blocks. Every design is drawn from about twenty boxes. This part is a field guide to them: one card per block, saying when to draw it, when not to, and which part of this course teaches what is inside. Then three facts worth having exact, a map from design problems to parts, and three small assemblies.
 
 ## 17.0 Why this part decides rounds
@@ -312,4 +312,4 @@ N: This part is the index of the whole course. The task videos draw these boxes,
 = panel note | Read next | Where to go deeper
 The Google Cloud Architecture Center: reference architectures that assemble these blocks.
 Each system's own paper: Chubby, Bigtable, Spanner, GFS and Colossus, Dremel, MillWheel, Dataflow, Monarch, Borg, Maglev, Dapper.
-N: To go deeper: the Google Cloud Architecture Center, for reference architectures that assemble these blocks, and each system's own paper: Chubby, Bigtable, Spanner, the Google File System and Colossus, Dremel, MillWheel, Dataflow, Monarch, Borg, Maglev and Dapper. That is the end of the course. The task series puts these parts to work, one design at a time.
+N: To go deeper: the Google Cloud Architecture Center, for reference architectures that assemble these blocks, and each system's own paper: Chubby, Bigtable, Spanner, the Google File System and Colossus, Dremel, MillWheel, Dataflow, Monarch, Borg, Maglev and Dapper. The task series puts these parts to work, one design at a time. Parts eighteen to twenty-four go further into seven more subjects, starting with geospatial indexing.
