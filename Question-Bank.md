@@ -13,7 +13,7 @@ question anchored as `### SD-nn`.
 **Candidates: don't read the cue sheets before a round** — they contain the answer. This index is safe.
 
 **Reference solutions** — full stage-by-stage answer keys — exist for the rows marked
-**solution**: SD-02, SD-03, SD-08, SD-09, SD-11, SD-12, SD-15, SD-24, SD-25, SD-26, SD-39, SD-44, SD-47, SD-101 ([index](solutions/README.md)). Run the round first,
+**solution**: SD-02, SD-03, SD-08, SD-09, SD-11, SD-12, SD-15, SD-21, SD-24, SD-25, SD-26, SD-39, SD-44, SD-47, SD-101, SD-102 ([index](solutions/README.md)). Run the round first,
 read the solution after. The building blocks they rely on are in [Theory](theory/README.md).
 
 ## How the bank is organised — four ways to slice it
@@ -46,7 +46,7 @@ minutes (`levels.md` §3).
 |---|---|:-:|---|---|---|---|---|
 | SD-01 | Real-time audience metrics (approximate unique counts) | 1 | Build | data media | Sr St EM | G M A | streaming, approximation, lambda split |
 | SD-02 | Trending now / Top-K leaderboard · [**solution**](solutions/SD-02-trending-leaderboard/SD-02_Trending_Leaderboard_Reference_Design.md) · [**reference video**](solutions/SD-02-trending-leaderboard/video/README.md) | 1 | Build | social media | Sr St EM | G★ M★ | read/write asymmetry, sliding windows, heavy hitters |
-| SD-03 | Event counting & billing rollups (ad clicks, views, API usage) · [**solution**](solutions/SD-03-ad-click-aggregation/SD-03_Ad_Click_Aggregation_Reference_Design.md) · [**reference video**](solutions/SD-03-ad-click-aggregation/video/README.md) | 1 | Build | data | St EM | G★ M★ A | idempotent counting, event time, one code run twice, hot keys, versioned corrections |
+| SD-03 | Event counting & billing rollups (ad clicks, views, API usage) · [**solution**](solutions/SD-03-ad-click-aggregation/SD-03_Ad_Click_Aggregation_Reference_Design.md) · [**reference video**](solutions/SD-03-ad-click-aggregation/video/README.md) | 1 | Build | data | St EM | G★ M★ A | idempotent counting, event time and watermarks, Lambda vs Kappa, one code run twice, Kafka/Iceberg/Flink internals, hot keys, versioned corrections |
 | SD-04 | Metrics & monitoring pipeline | 2 | Build | infra data | Sr St EM | G M A MS | time-series storage, cardinality, downsampling |
 | SD-05 | Log search & distributed tracing backend | 2 | Build | infra | St EM | G A N | inverted index at volume, sampling, retention tiers |
 | SD-06 | A/B experiment platform | 2 | Build | data | St EM SEM | M★ G N | assignment consistency, metric pipelines, guardrails |
@@ -59,7 +59,7 @@ minutes (`levels.md` §3).
 | ID | Question | T | Kind | Domain | Levels | Asked by | Loads |
 |---|---|:-:|---|---|---|---|---|
 | SD-08 | News feed / home timeline · [**solution**](solutions/SD-08-news-feed/SD-08_News_Feed_Reference_Design.md) · [**reference video**](solutions/SD-08-news-feed/video/README.md) | 1 | Build | social | Sr St EM | M★ G | fan-out write vs read, the celebrity problem, ranking |
-| SD-09 | Chat / messaging (1:1 + groups) · [**solution**](solutions/SD-09-chat-messaging.md) | 1 | Build | social | Sr St EM | M★ MS★ | connection state, ordering, delivery receipts, offline |
+| SD-09 | Chat / messaging (1:1 + groups) · [**solution**](solutions/SD-09-chat-messaging/SD-09_Chat_Messaging_Reference_Design.md) · [**reference video**](solutions/SD-09-chat-messaging/video/README.md) | 1 | Build | social | Sr St EM | M★ MS★ | connection state, ordering, delivery receipts, offline |
 | SD-10 | Live comments & reactions on a live stream | 2 | Build | social media | Sr St | M★ | pub/sub fan-out, backpressure, shedding |
 | SD-11 | Photo & video sharing (Instagram-like) · [**solution**](solutions/SD-11-photo-sharing/SD-11_Photo_Sharing_Reference_Design.md) · [**reference video**](solutions/SD-11-photo-sharing/video/README.md) | 2 | Build | social media | Sr EM | M★ | blob + metadata split, thumbnails, CDN |
 | SD-12 | Notification & push platform · [**solution**](solutions/SD-12-notification-platform/SD-12_Notification_Platform_Reference_Design.md) · [**reference video**](solutions/SD-12-notification-platform/video/README.md) | 1 | Build | social | Sr St EM | M A MS | multi-channel fan-out, dedup, preferences, rate control |
@@ -76,10 +76,10 @@ minutes (`levels.md` §3).
 | SD-18 | File sync (Drive / Dropbox) | 1 | Build | saas | Sr St EM | G★ MS | chunking, dedup, conflict resolution, sync protocol |
 | SD-19 | Collaborative document editing | 1 | Build | saas | St Pr | G★ MS★ | OT vs CRDT, presence, offline merge, undo |
 | SD-20 | Distributed cache | 1 | Build | infra | Sr St EM | M★ G A | consistent hashing, invalidation, stampedes, hot keys |
-| SD-21 | Data warehouse / batch analytics platform | 2 | Build | data | St EM SEM | A G N | columnar storage, partitioning, orchestration, cost |
+| SD-21 | Data warehouse / batch analytics platform · [**solution**](solutions/SD-21-data-warehouse/SD-21_Data_Warehouse_Reference_Design.md) · [**reference video**](solutions/SD-21-data-warehouse/video/README.md) | 2 | Build | data | St EM SEM | A G N | columnar storage, partitioning, orchestration, cost |
 | SD-22 | Change data capture & replication pipeline | 2 | Build | data | St EM | A MS N | log-based CDC, schema evolution, ordering, backfill |
 | SD-23 | Multi-tenant SaaS platform isolation | 2 | Build | saas | St EM SEM | MS★ A G | noisy neighbours, quotas, cells, per-tenant data |
-| SD-102 | Reactive multi-platform object sync engine (Work Graph / local-first state sync) | 1 | Build | saas infra | St Pr EM | G MS | local store + optimistic mutation queue, declarative projections, CDC invalidation with cursors, fingerprinted deltas, permission eviction, brokers split from loaders |
+| SD-102 | Reactive multi-platform object sync engine (Work Graph / local-first state sync) · [**solution**](solutions/SD-102-object-sync-engine/SD-102_Object_Sync_Engine_Reference_Design.md) · [**reference video**](solutions/SD-102-object-sync-engine/video/README.md) | 1 | Build | saas infra | St Pr EM | G MS | local store + optimistic mutation queue, declarative projections, CDC invalidation with cursors, fingerprinted deltas, permission eviction, brokers split from loaders |
 | SD-96 | URL shortener · [**solution**](solutions/SD-96-url-shortener/SD-96_URL_Shortener_Reference_Design.md) · [video](solutions/SD-96-url-shortener/video/README.md) | 1 | Build | general | Sr St EM | G M A MS | code generation, read-heavy redirect, hot keys, 301 vs 302, async analytics, takedowns |
 
 ## D · Infrastructure & control planes → [`questions/D-infrastructure-control-planes.md`](questions/D-infrastructure-control-planes.md)

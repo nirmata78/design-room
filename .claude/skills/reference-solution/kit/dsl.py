@@ -941,6 +941,10 @@ def write_reference_markdown(path, figdir="video/svg/", lab=None):
         h1 = _first(root, lambda x: x.tag == "h1")
         kick = _first(root, lambda x: "k" in x.cls)
         title = _clean(_text(h1).replace(_text(kick) if kick and h1 and kick in h1.kids else "", "", 1)) if h1 else ""
+        vt = _first(h1, lambda x: "vtag" in x.cls) if h1 else None
+        if vt and title.startswith(_text(vt)):                # the version tag is a separate chip on the slide: keep it readable
+            tag, rest = _text(vt).strip(), _clean(title[len(_text(vt)):])
+            title = rest if rest.startswith(tag) else f"{tag} · {rest}"
         if cls & {"qs", "say"} or ("th" in cls and not h1):
             body += [_transcript_md(s["say"]), ""]          # the question or the key line is the spoken line itself
             continue
