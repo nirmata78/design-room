@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3c", "introduces": ["c:lr.object_id", "c:lr.version", "c:lr.data", "c:lm.ws_id", "c:lm.cursor_seq", "c:so.session_id", "c:so.object_id", "c:so.version"]}

@@ -2,8 +2,8 @@
   [
     "e:gov",
     "p:new:gov",
-    "l:api-gov",
     "l:gov-store",
+    "l:api-gov",
     "l:gov-bus"
   ],
   [

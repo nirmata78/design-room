@@ -1,0 +1,27 @@
+[
+  [
+    "e:log",
+    "e:consumer",
+    "l:consumer-log"
+  ],
+  [
+    "e:members",
+    "e:locator",
+    "e:reg",
+    "l:consumer-members",
+    "l:members-locator",
+    "l:locator-reg"
+  ],
+  [
+    "e:pusher",
+    "e:gw",
+    "l:locator-pusher",
+    "l:pusher-gw"
+  ],
+  [
+    "e:offline",
+    "e:push",
+    "l:locator-offline",
+    "l:offline-push"
+  ]
+]

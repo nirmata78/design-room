@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3a", "introduces": ["c:nt.user_id", "c:nt.day", "c:nt.notif_id", "c:nt.tenant_id", "c:nt.idem_key", "c:nt.template_id", "c:nt.vars", "c:nt.state"]}

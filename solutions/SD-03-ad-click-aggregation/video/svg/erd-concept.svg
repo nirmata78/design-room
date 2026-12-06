@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 620" width="1600" height="620">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-k="n:ck"><path d="M150.0,276.8 L150.0,187.6" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:im"><path d="M610.0,276.8 L610.0,187.6" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:ad"><path d="M1060.0,276.8 L1060.0,187.6" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:cp"><path d="M1470.0,276.8 L1470.0,187.6" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:on"><path d="M250.0,320.0 L285.0,320.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:on"><path d="M475.0,320.0 L485.0,320.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:of"><path d="M735.0,320.0 L745.0,320.0" fill="none" stroke="#3c4043" stroke-width="7"/><path d="M735.0,320.0 L745.0,320.0" fill="none" stroke="#ffffff" stroke-width="3"/></g>
+<g data-k="n:of"><path d="M935.0,320.0 L960.0,320.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:in"><path d="M1160.0,320.0 L1175.0,320.0" fill="none" stroke="#3c4043" stroke-width="7"/><path d="M1160.0,320.0 L1175.0,320.0" fill="none" stroke="#ffffff" stroke-width="3"/></g>
+<g data-k="n:in"><path d="M1365.0,320.0 L1355.0,320.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:ck"><rect x="50.0" y="276.8" width="200.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="150.0" y="329.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">CLICK</text></g>
+<g data-k="n:im"><rect x="485.0" y="276.8" width="250.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="610.0" y="329.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">IMPRESSION</text></g>
+<g data-k="n:ad"><rect x="960.0" y="276.8" width="200.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="1060.0" y="329.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">AD</text></g>
+<g data-k="n:cp"><rect x="1355.0" y="276.8" width="230.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="1470.0" y="329.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">CAMPAIGN</text></g>
+<g data-k="n:on"><path d="M380.0,267.2 L475.0,320.0 L380.0,372.8 L285.0,320.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="380.0" y="327.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">ON</text></g>
+<g data-k="n:of"><path d="M840.0,267.2 L935.0,320.0 L840.0,372.8 L745.0,320.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="840.0" y="327.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">OF</text></g>
+<g data-k="n:in"><path d="M1270.0,267.2 L1365.0,320.0 L1270.0,372.8 L1175.0,320.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="1270.0" y="327.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">IN</text></g>
+<g data-k="n:ck"><ellipse cx="150.0" cy="160.0" rx="77.7" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="150.0" y="166.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">event_id</text>
+<line x1="103.9" y1="171.9" x2="196.1" y2="171.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:im"><ellipse cx="610.0" cy="160.0" rx="77.7" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="610.0" y="166.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">event_id</text>
+<line x1="563.9" y1="171.9" x2="656.1" y2="171.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:ad"><ellipse cx="1060.0" cy="160.0" rx="56.8" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="1060.0" y="166.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">ad_id</text>
+<line x1="1031.2" y1="171.9" x2="1088.8" y2="171.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:cp"><ellipse cx="1470.0" cy="160.0" rx="98.6" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="1470.0" y="166.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">campaign_id</text>
+<line x1="1406.6" y1="171.9" x2="1533.4" y2="171.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:on"><text x="267.5" y="349.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="n:on"><text x="480.0" y="349.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="n:of"><text x="740.0" y="349.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="n:of"><text x="947.5" y="349.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="n:in"><text x="1167.5" y="349.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="n:in"><text x="1360.0" y="309.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="note:0"><rect x="150" y="480" width="1100" height="82.1" rx="6" fill="#fef7e0" stroke="#b06000" stroke-width="1.2"/>
+<text x="164" y="508.5" font-family="Inter, Roboto, sans-serif" font-size="22.8" fill="#202124">Many clicks may arrive ON one impression; it bills at most ONE: that cardinality is</text>
+<text x="164" y="539.3" font-family="Inter, Roboto, sans-serif" font-size="22.8" fill="#202124">count-once</text></g>
+<g data-k="legend"><rect x="1334" y="462" width="36" height="16" fill="#e8f0fe" stroke="#4285f4" stroke-width="1.6"/>
+<text x="1384" y="476.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">entity</text>
+<path d="M1352,492 L1372,502 L1352,512 L1332,502 Z" fill="#fef7e0" stroke="#b06000" stroke-width="1.6"/>
+<text x="1384" y="508.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">relationship</text>
+<ellipse cx="1352" cy="534" rx="20" ry="9" fill="#fff" stroke="#5f6368" stroke-width="1.4"/>
+<line x1="1343" y1="537" x2="1361" y2="537" stroke="#202124" stroke-width="1.4"/>
+<text x="1384" y="540.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">key attribute</text>
+<line x1="1332" y1="566" x2="1372" y2="566" stroke="#3c4043" stroke-width="6"/><line x1="1332" y1="566" x2="1372" y2="566" stroke="#fff" stroke-width="2.4"/>
+<text x="1384" y="572.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">total participation</text></g>
+</svg>

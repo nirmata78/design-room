@@ -1,0 +1,28 @@
+[
+  [
+    "e:cli",
+    "e:col",
+    "e:log",
+    "e:bill",
+    "e:api",
+    "e:adv",
+    "e:live",
+    "l:cli-col",
+    "l:col-log",
+    "l:adv-api",
+    "l:api-live",
+    "l:api-bill"
+  ],
+  [
+    "e:stream",
+    "l:stream-log",
+    "l:stream-live",
+    "l:stream-bill"
+  ],
+  [
+    "p:alternate:stream"
+  ],
+  [
+    "p:alternate:bill"
+  ]
+]

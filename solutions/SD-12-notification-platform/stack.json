@@ -8,8 +8,8 @@
       "title": "A stateless Go API that validates intents at the door and never calls a vendor",
       "pick": "Go on Kubernetes, stateless, behind a layer-7 gateway with per-tenant mTLS",
       "why": "Intake must survive a 116,000/s campaign spike and a downstream provider brownout without blocking a product team's caller thread.",
-      "how": "It authenticates the calling tenant, validates variables against the template's compiled schema, checks the tenant's admission token bucket, records the intent, and returns 202 Accepted.",
-      "detail": "Every `POST /v1/notifications` call requires an `Idempotency-Key` and a registered `template_id`. Priority is read from the template row, never from a caller header, so a team cannot promote a marketing blast to the critical lane. Read endpoints serve the user's in-app inbox and write preference or device-token updates straight through to the store and state cache.",
+      "how": "It authenticates the calling team, validates variables against the template's compiled schema, records the intent, and returns 202 Accepted.",
+      "detail": "Every `POST /v1/notifications` needs an `Idempotency-Key` and a registered `template_id`. Read endpoints serve the in-app inbox; preference and device updates are written to the store.",
       "rejected": [
         [
           "Calling APNs, FCM or Twilio synchronously in the request",
@@ -37,7 +37,7 @@
       "pick": "Cassandra (RF 3, local quorum) for ledger, inbox and tokens; PostgreSQL for templates and campaigns",
       "why": "One billion rows a day is 45 TB over 90 days, always queried by user ID and time; templates and campaign state are small and need relational transactions.",
       "how": "Cassandra partitions the ledger and in-app inbox by `(user_id, day_bucket)` with clustering by `notif_id` newest first and a 90-day TTL. PostgreSQL holds templates, tenant quotas, and campaign status.",
-      "detail": "At 116,000 writes a second during a campaign, Cassandra appends across shard nodes with no cross-partition locks, and a user opening their in-app inbox reads one partition. User preferences and device tokens live in a Cassandra table keyed by `user_id` without a TTL, cached in Redis on read and written through on update. Campaign cancel updates one row in PostgreSQL and broadcasts to Redis.",
+      "detail": "Cassandra appends across shards with no cross-partition locks, and opening the inbox reads one user's partitions. Preferences and device tokens live in a table keyed by `user_id`, without expiry.",
       "rejected": [
         [
           "One unsharded PostgreSQL cluster for the 90-day ledger",
@@ -93,7 +93,7 @@
       "pick": "Redis Cluster, 64 shards with replicas, hash-tagged by `{user_id}`, plus pub/sub for campaign kill flags",
       "why": "At 116,000 intents a second, dedup and per-user frequency capping must be an atomic sub-millisecond check-and-increment on one shard.",
       "how": "A single Lua script on the `{user_id}` shard checks `SET notif:dedup:{user}:{key} NX EX 259200`, reads cached channel consent, and increments the user's rolling 24-hour counter if under the cap.",
-      "detail": "Working set is 192 GB for 72 hours of dedup keys, 16 GB for rolling 24-hour user counters, and ~200 GB of hot user preference profiles—comfortable across 64 memory shards. Campaign kill switches write `halt:{campaign_id}` to Redis and publish on a pub/sub channel so every dispatcher worker caches the halt bit locally within one second. If a Redis shard fails over, dedup falls back to Cassandra's unique attempt check.",
+      "detail": "Working set is 192 GB for 72 hours of dedup keys, 16 GB for 24-hour counters and about 200 GB of hot preference profiles across 64 shards. Campaign halts are written as a set and published to every dispatcher. Replication is asynchronous, so a failover can lose the last writes: the ledger's deterministic row ID and a conditional attempt insert before SMS and email are the backstop.",
       "rejected": [
         [
           "Memcached",
@@ -115,7 +115,7 @@
     },
     {
       "id": "bus",
-      "heading": "Priority queues: Kafka with isolated topics per priority and channel",
+      "heading": "Delivery queues: Kafka with isolated topics per priority and channel",
       "kicker": "Technology · priority queues",
       "title": "Kafka: physically separate critical, high and bulk topics so a 400 M blast never delays 2FA",
       "pick": "Kafka (RF 3, `acks=all`): `notif.critical`, `notif.high`, `notif.bulk`, per-channel retry and quiet-hour delay buckets",
@@ -133,7 +133,7 @@
         ]
       ],
       "summary": [
-        "Priority queues",
+        "Delivery queues",
         "Kafka, 3 priority lanes",
         "1 FIFO queue, RAM broker",
         "400M bulk jobs never block 2FA"
@@ -176,8 +176,8 @@
       "title": "Stateless edge receiver for receipts, bounces and STOP opt-outs",
       "pick": "Go edge service verifying provider HMAC signatures and publishing receipts and opt-outs",
       "why": "Provider HTTP 200 only means queued; delivery truth, dead tokens, bounces and STOP replies arrive asynchronously.",
-      "how": "Verifies vendor HMAC signatures, writes STOP opt-outs and hard bounces through to Redis and Cassandra, and streams receipts.",
-      "detail": "An SMS `STOP` or one-click unsubscribe updates the durable consent row and flips the Redis bit via pub/sub in under a second. SES hard bounces enter global suppression and APNs `410` revokes the token immediately, protecting sender reputation across all twenty teams.",
+      "how": "Verifies each vendor's signature, writes STOP replies and hard bounces through, and publishes SMS and email receipts. Push proof is our app's own ack, through the API.",
+      "detail": "An SMS `STOP` updates the consent row and its cached copy in about a second; a hard bounce suppresses the address and an APNs `410` revokes the token.",
       "rejected": [
         [
           "Fire-and-forget delivery with no webhook ingestion",
@@ -199,21 +199,53 @@
     }
   ],
   "challenges": {
-    "1": [
-      "Leaving dedup and frequency caps to each calling team's SDK",
-      "twenty independent services cannot coordinate a per-user daily cap or quiet hours without a shared central gate."
-    ],
+    "1": {
+      "rejected": [
+        "Memcached",
+        "no script that claims, reads consent and counts the cap in one atomic step."
+      ],
+      "runner_ups": [
+        {
+          "id": "R1",
+          "name": "A transaction in sharded PostgreSQL",
+          "view": "ru-sql",
+          "how_title": "One transaction per intent: unique key, preference, counter",
+          "breaks_at": "Correct, and far too many primaries",
+          "number_ref": "E-gov",
+          "number_text": "~232,000 durable writes/s at peak against 10-50 k per primary",
+          "keeps_title": "What the pick keeps from R1, and what it adds",
+          "winner_keeps": "The claim as **set if absent**, and the per-user shard: every row about one user lives together.",
+          "winner_adds": "State in **memory with a 72 h expiry**: no vacuum, no 3 billion dead rows, one atomic script instead of a transaction.",
+          "how_seq": "seq-ru1-how",
+          "breaks_seq": "seq-ru1-breaks"
+        },
+        {
+          "id": "R2",
+          "name": "One stream consumer per user partition",
+          "view": "ru-stream",
+          "how_title": "A single owner per user, with its state on local disk",
+          "breaks_at": "The campaign sits in front of the reset",
+          "number_ref": "E-blast",
+          "number_text": "400 M campaign records ahead of a reset: about an hour",
+          "keeps_title": "What the pick keeps from R2, and what it adds",
+          "winner_keeps": "**One serial owner per user**: an in-memory shard runs one script at a time for that user's keys.",
+          "winner_adds": "The state sits **outside the lanes**, so critical, high and bulk consumers all share one count and one claim.",
+          "how_seq": "seq-ru2-how",
+          "breaks_seq": "seq-ru2-breaks"
+        }
+      ]
+    },
     "2": [
       "One FIFO Kafka topic with a priority integer in the payload",
       "consumers still read partitions sequentially, so 400 million marketing messages sit ahead of a password reset."
     ],
     "3": [
-      "Deleting 320 M pending messages out of Kafka",
+      "Deleting a campaign's queued messages out of Kafka",
       "Kafka logs are append-only; an in-memory dispatcher cancel bit halts sends in < 5 s."
     ],
     "4": [
-      "Immediate email/SMS fallback on a push timeout",
-      "timeouts are ambiguous; immediate fallback duplicates sends and burns $500k in SMS."
+      "Immediate email or SMS fallback on a push timeout",
+      "a timeout is ambiguous: the push often arrives anyway, and a broad outage turns into an SMS bill."
     ],
     "5": [
       "One shared email domain and IP pool across all lanes",

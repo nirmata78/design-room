@@ -32,7 +32,7 @@
     [
       "GET",
       "/v1/campaigns/{id}/live?step=1m",
-      "live minutes · asOf · provisional: true"
+      "live minutes · as_of · provisional: true"
     ],
     [
       "GET",

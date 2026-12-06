@@ -1,136 +1,175 @@
 from dsl import *
 P = "[+]"
 
-title_slide("SD-12 · Staff reference solution", "Notification &amp; push platform:<br>govern once, deliver across four channels",
-  ["500 M users", "1 B notifications/day", "10× campaign peak", "4 channels"], "A system design round, driven by an interviewer's challenges · L6 / L7", [
- "N: S-D twelve. Design a company-wide notification and push platform, at Staff level.", "[pause: 1.2]"])
+title_slide("SD-12 · Staff reference solution", "Notification &amp; push platform:<br>govern once, deliver with proof",
+  ["1 B a day", "116k/s peak", "critical ≤ 3 s", "20 teams"], "A system design round, driven by an interviewer's challenges · L6 / L7", [
+ "N: S-D twelve. Design the notification platform every product team in the company sends through, at Staff level.", "[pause: 1.2]"])
 
 # ───────────────────────── 1 · prompt, clarifying questions, C4 context ─────────────────────────
-chapter(1, "Prompt, questions and context", 0, "Governance is the product; delivery is the plumbing", [
- "C: A notification service sounds like a queue in front of APNs, SES and Twilio. Candidates fail this round because they spend forty minutes on provider HTTP calls and miss why the company built one central platform in the first place: to stop twenty product teams from spamming the same user at three in the morning, starving a password reset behind a marketing blast, or sending forty million broken messages with no way to stop."])
+chapter(1, "Prompt, questions and context", 0, "Twenty teams, one phone, one person", [
+ "C: A notification platform sounds like a queue in front of Apple, Google, an email service and an SMS vendor. The calls to those vendors are the small part. The hard part is that twenty product teams share one person's pocket, and somebody has to decide whether, when and how that person is disturbed."])
+
+S(plain("Before you watch", "What this video assumes, and what it explains", cards(
+  ("blu", "Assumed: you know these", "C4 diagrams (context, container, component) · SQL transactions and a unique constraint · a partitioned log such as Kafka · a key-value cache with expiry · back-of-the-envelope arithmetic."),
+  ("grn", "Explained here, before it is used", "<b>How a push actually reaches a phone</b>, and what each answer along the way proves: three slides at the end of this chapter. For connections and push more broadly, the theory chapter <i>Real-time and connections</i> (<code>theory/09-real-time-and-connections.md</code>)."))), [
+ "C: Before we start, what this video assumes.", P,
+ "C: You should know C4 diagrams, SQL transactions and unique constraints, a partitioned log like Kafka, a cache with expiry, and back-of-the-envelope arithmetic. Those aren't explained here.", P,
+ "C: One thing is explained, because the data model and half of the failure handling rest on it: how a push notification actually reaches a phone, and what each answer along the way does and does not prove."])
 
 qs("Interviewer · the prompt", "“Design the platform that sends notifications to users across push, email and SMS — used by every product team in the company.”", [
- "I: Design the platform that sends notifications to users across push, email and SMS — used by every product team in the company.", "[pause: 1.5]"])
+ "I: Design the platform that sends notifications to users across push, email and SMS, used by every product team in the company.", "[pause: 1.5]"])
 
-S(dia("Why it is harder than it looks", "Twenty product teams, one user's phone, and a 100× price cliff", "hook",
-      chip=chips("20 teams → 1 B/day", "5 policy checks < 1 ms", "$0 push vs $0.02 SMS"), cap="Why a notification platform is a governance gate in front of four delivery channels"), [
- "C: Here is the whole problem on one picture.",
- "C: On the left, twenty product teams fire one billion notifications a day, spiking ten times to a hundred and sixteen thousand a second when marketing launches a campaign. Retries, promos and two-factor codes all arrive together.",
- "C: In the middle sits one user's phone, protected by our governance gate: seventy-two-hour deduplication, channel consent, local quiet hours, a rolling cap of three promos a day, and priority routing, all evaluated in under a millisecond.",
- "C: And on the right, four channels whose price spans orders of magnitude: push and in-app cost almost nothing, email is ten cents per thousand, and SMS is two cents a message, twelve million dollars a month from just two percent of our volume. The HTTP call to Twilio is twenty lines of code. The platform's real job is deciding whether, when, and on which channel we are allowed to make it."])
+S(dia("Why it is harder than it looks", "One user, twenty teams, four channels", "hook",
+      chip=chips("1 B a day", "500 M users", "$0 to $0.02"), cap="Twenty teams, one person, four channels whose unit price runs from nothing to two cents"), [
+ "C: Here is the shape of the problem. Twenty product teams fire about a billion notifications a day at five hundred million people. Each person has one phone, one inbox, and one amount of patience. And the four channels differ in price by orders of magnitude: a push costs nothing, an SMS costs about two cents. So the interesting design is not how to call a vendor. It's the decision made just before the call."])
 
 S(plain("Before the design", "What this question grades", table(["Axis", "Weak signal", "Strong signal"], [
-  ["<b>Requirements</b>", "Treats every message as one queue and one vendor call", "Separates transactional from bulk, asks about consent, quiet hours and a campaign kill switch"],
-  ["<b>Correctness</b>", "Retries or channel fallback send duplicates to the phone", "Atomic idempotency by user and key; receipt-gated fallback; halted campaigns stop in seconds"],
-  ["<b>Trade-offs</b>", "“Put a priority number on the message”", "Physically isolated topic lanes and worker pools; fallback latency against duplicate risk and SMS cost"],
-  ["<b>Depth</b>", "Draws boxes for push, email and SMS workers", "Lua dedup and rolling caps, wake-window buckets, pre-send cancel barriers, collapse-id overwrites"],
-  ["<b>Cost and operations</b>", "Ignores SMS pricing, bounce cliffs and twenty-tenant on-call", "Prices SMS as 97 % of the bill, isolates IP reputation, and measures carrier delivery receipts"]], "bt xs sig") +
-  grade("Whose job is it to say no? Every team wants their message sent right now.")), [
- "N: What this question grades.", P,
- "N: Requirements: separating critical transactional traffic from marketing campaigns, and asking upfront about consent, quiet hours, and stopping a bad campaign in flight.", P,
- "N: Correctness: neither a caller's retry loop nor our own channel fallback may deliver the same notification twice, and a cancelled campaign must stop dispatching within seconds.", P,
- "N: Trade-offs: physical priority isolation versus shared worker utilization, and how fast you fall back to email or SMS against the risk of duplicate sends and a runaway SMS bill.", P,
- "N: Depth: atomic dedup locks and rolling frequency counters, local timezone wake buckets, pre-send cancel barriers, and push collapse keys.", P,
- "N: Cost and operations: seeing that two percent SMS volume is ninety-seven percent of the dollar bill, isolating sender reputation across twenty tenant teams, and measuring real carrier receipts rather than HTTP two hundreds.", P,
- "C: The question I'll ask myself at every seam: whose job is it to say no when twenty teams all want their notification delivered right now?"])
+  ["<b>Requirements</b>", "“Send a push to a user”", "Asks what must never happen to that user: twice, opted out, at 3 a.m."],
+  ["<b>Estimates</b>", "One request rate", "How long a campaign takes to drain, and what the SMS bill is"],
+  ["<b>Correctness</b>", "“Check whether it was sent, then send”", "One atomic claim, and honesty about what stays at-least-once"],
+  ["<b>Depth</b>", "“Add a priority field”", "Separate lanes, a stop barrier at the socket, fallback that waits for proof"],
+  ["<b>Operations</b>", "Queue lag and vendor 200s", "Delivery receipts per country, canaries, every intent accounted for"]], "bt xs sig") +
+  grade("The vendor call is twenty lines. The decision to make it is the product.")), [
+ "N: Five grading axes.", P,
+ "N: Requirements: not how to send, but what must never happen to the person receiving.", P,
+ "N: Estimates: the campaign drain time and the SMS bill, not just requests per second.", P,
+ "N: Correctness: an atomic claim, and an honest statement of what remains at-least-once.", P,
+ "N: Depth: separate lanes, a barrier that stops a campaign, and fallback that waits for evidence.", P,
+ "N: Operations: knowing that phones are silent while every server says success.", P,
+ "C: And the rule I keep all round: the vendor call is the easy part. The decision to make it is the product."])
 
-S(plain("Requirements · the scale line", "Three numbers every estimate starts from", '<div class="tiles" style="--n:3">'
-  '<div class="tile blue"><b>30 B / mo · 500 M</b><span>1 B notifications a day across 500 M users (65 % push, 20 % in-app, 13 % email, 2 % SMS)</span></div>'
-  '<div class="tile"><b>90 days · forever</b><span>90-day delivery ledger (90 B rows); 500 M user preference &amp; token profiles kept forever</span></div>'
-  '<div class="tile red"><b>10 × · 116,000/s</b><span>400 M-user marketing campaign draining over an hour alongside 7,000/s transactional peak</span></div></div>' +
-  line("Size the governance gate and bulk lanes for 116,000/s; isolate the critical lane for 7,000/s.", "a")), [
- "C: First, the scale line.", P,
- "C: Thirty billion notifications a month, one billion a day across five hundred million users: two hundred million transactional and eight hundred million marketing or engagement. By channel, sixty-five percent mobile push, twenty percent in-app inbox, thirteen percent email, and two percent SMS.", P,
- "C: Retention: ninety days for the delivery ledger and audit history, ninety billion rows in all, while the five hundred million user preference and device-token profiles live forever.", P,
- "C: The peak is ten times the daily average: a hundred and sixteen thousand notifications a second when a four-hundred-million-user marketing campaign drains over an hour, while transactional traffic peaks at seven thousand a second.", P,
- "C: So we size the governance gate and bulk pipeline for a hundred and sixteen thousand a second, and physically isolate the critical lane for seven thousand a second."])
+key("The thesis", [
+ "<b>Accepting an intent</b> and <b>delivering a message</b> are two different jobs",
+ "<b>One central gate</b> decides dedup, consent, quiet hours and caps, once, for every team",
+ "<b>Lanes, a kill switch and receipts</b> keep delivery fast, stoppable and affordable"], [
+ P, "V: Accepting an intent and delivering a message are two different jobs.", P,
+ "V: One central gate decides, once and for every team, whether this person may be disturbed: duplicate, consent, quiet hours, caps.", P,
+ "V: And priority lanes, a kill switch and real delivery receipts keep delivery fast, stoppable and affordable.", "[pause: 0.8]"],
+ heading="Notification platform: one sentence for the whole round")
+
+S(plain("Requirements · the scale line", "Three facts every estimate starts from", '<div class="tiles" style="--n:3">'
+  '<div class="tile blue"><b>1 B · 20</b><span>notifications a day · product teams sending them, to 500 M users</span></div>'
+  '<div class="tile"><b>1 : 4</b><span>transactional to marketing: 200 M and 800 M a day; 65 % push, 20 % in-app, 13 % email, 2 % SMS</span></div>'
+  '<div class="tile red"><b>10 ×</b><span>campaign peak: 116,000/s while 400 M users are being messaged, plus 7,000/s transactional</span></div></div>' +
+  line("Size for the campaign peak, and for the one critical message stuck behind it. History: 90 days.", "a")), [
+ "C: The scale line first.", P,
+ "C: A billion notifications a day, from twenty product teams, to five hundred million users.", P,
+ "C: Two hundred million of them transactional, like a password reset or an order update. Eight hundred million marketing and engagement. Sixty-five percent go as mobile push, twenty to the in-app inbox, thirteen by email, and two percent by SMS.", P,
+ "C: And the peak is ten times the average: about a hundred and sixteen thousand a second, while a campaign to four hundred million users drains, next to about seven thousand a second of transactional traffic. We keep ninety days of history.", P,
+ "C: So we size for the campaign peak, and for the one critical message stuck behind it. All figures are given or illustrative."])
 
 def clar(n, q, a, ask, ans, so):
     S(f'<div class="who">Clarifying question {n} of 5</div><div class="qq">{q}</div><div class="ans">{a}</div>',
       ["C: " + ask, P, "I: " + ans, "C: " + so], cls="qs")
 
-clar(1, "Who calls the platform, and what workloads do they send?", "Twenty internal product teams: both 1:1 transactional events and 400 M-user marketing campaigns.",
-     "Who are our callers, and are we handling both single transactional triggers and bulk marketing campaigns?",
-     "Twenty internal product teams—auth, orders, social, marketing. They send both one-to-one transactional triggers and four-hundred-million-user campaigns.",
-     "Then intake has two shapes—a single event call and a campaign fan-out—and governance has to be enforced centrally across all twenty teams.")
-clar(2, "Which channels are in scope, and who runs the last mile?", "Mobile push (iOS/Android), email, SMS and in-app inbox. Third-party providers for push, email and SMS; we own the inbox.",
-     "Which channels are we delivering to, and do we use external providers?",
-     "Mobile push for iOS and Android, email, SMS, and an in-app notification inbox. External providers for push, email and SMS, each with its own rate limits and failure modes; we own the in-app inbox.",
-     "So we need per-provider adapters with rate pacing and circuit breakers for APNs, FCM, SES and Twilio, plus our own low-latency store for the in-app inbox.")
-clar(3, "How fast must notifications be delivered?", "Transactional alerts like password resets or 2FA within a few seconds; marketing campaigns can take minutes to hours.",
-     "What is the latency target for transactional versus marketing messages?",
-     "Transactional notifications like a password reset must arrive in seconds. Marketing can take minutes or hours.",
-     "That rules out a single shared queue. A four-hundred-million-user campaign must never sit in front of a password reset.")
-clar(4, "What are the rules on duplicates, preferences, and quiet hours?", "Never send the same notification twice. Users set per-channel opt-ins and local quiet hours; email and SMS require legal consent.",
-     "What are our guarantees on duplicates, user preferences, and quiet hours?",
-     "A user must never receive the same notification twice. Users configure per-channel preferences and local quiet hours, and marketing email or SMS has strict legal opt-out rules.",
-     "So deduplication by user and key, consent checks, local quiet hours, and per-user daily caps belong in a blocking governance gate before any message reaches a dispatcher.")
-clar(5, "What if a team launches a campaign with a typo or wrong audience?", "We need a kill switch to halt an in-flight campaign within seconds, and honesty about what is already out.",
-     "If a team launches a bad campaign to four hundred million users and catches a typo three minutes in, what must happen?",
-     "We need a kill switch to stop an in-flight campaign immediately, though obviously you cannot recall messages already delivered to a phone.",
-     "Then cancelling a database row isn't enough—workers draining millions of already-queued messages must check a fast cancel bit right before the provider socket, and we'll state clearly what each channel can and cannot retract.")
+clar(1, "Who calls us, and with what?", "About twenty product teams: single alerts to one user, and campaigns to hundreds of millions.",
+     "Who calls this platform, and with what shape of request?", "About twenty product teams. Some send one alert to one user; marketing sends one campaign to four hundred million.",
+     "Two very different workloads through one door, so they can't share one line.")
+clar(2, "Which channels, and who actually delivers?", "Push through Apple and Google, email and SMS through vendors, plus our own in-app inbox.",
+     "Which channels, and who does the last hop?", "Mobile push through Apple and Google, email and SMS through third-party vendors, and an in-app inbox that we own.",
+     "Three of the four last hops belong to someone else, with their own limits and failures.")
+clar(3, "How fast, and for which messages?", "Transactional in seconds; marketing may take minutes to hours.",
+     "How fast is fast enough, and for what?", "Transactional notifications in seconds. Marketing can take minutes, or hours.",
+     "So priority is a requirement, not a tuning knob.")
+clar(4, "What must a user never experience?", "The same notification twice, a message they opted out of, or a marketing buzz while asleep.",
+     "What must a user never experience?", "The same notification twice. Anything they've opted out of. And no team should be able to spam them, including at three in the morning.",
+     "Those are the safety properties, and no single product team can enforce them alone.")
+clar(5, "What if a campaign is wrong?", "It must be stoppable within seconds, and you should say what cannot be taken back.",
+     "A campaign goes out with a mistake. What do you expect?", "We stop it within seconds. And tell me honestly what you can't take back.",
+     "So the design needs a way to stop messages that are already queued.")
 
 S(plain("Requirements · functional", "Five things the platform must do", cards(
-  ("", "FR1 · Submit &amp; schedule", "Accept 1:1 intents and campaigns with template ID and idempotency key (202)."),
-  ("grn", "FR2 · Govern &amp; render", "Enforce 72h dedup, consent, quiet hours and caps; render localised templates."),
-  ("amb", "FR3 · Deliver &amp; fall back", "Dispatch across push, email, SMS and inbox with receipt-gated fallback."),
-  ("red", "FR4 · Halt in flight", "Cancel an active campaign within 5 s and report sent vs halted counts."),
-  ("", "FR5 · Inbox &amp; prefs", "Serve the in-app feed and update opt-ins, quiet hours and device tokens."), cols=3)), [
+  ("", "FR1 · Submit", "A team submits one notification or a campaign, safely retryable."),
+  ("grn", "FR2 · Govern", "Apply the user's preferences, consent, quiet hours and caps, and render the template."),
+  ("amb", "FR3 · Deliver", "Send over push, email, SMS or in-app, with a fallback channel where it matters."),
+  ("red", "FR4 · Halt", "Stop a campaign that is already in flight."),
+  ("blu", "FR5 · Inbox", "Serve each user's in-app notification feed."), cols=3)), [
  "C: Five functional requirements.", P,
- "C: FR1: accept one-to-one intents and campaigns with a template ID, variables, and an idempotency key, returning two-oh-two Accepted.", P,
- "C: FR2: enforce seventy-two-hour deduplication, consent, local quiet hours, and per-user frequency caps, then render the template.", P,
- "C: FR3: dispatch across push, email, SMS, and the in-app inbox through rate-paced adapters with receipt-gated fallback.", P,
- "C: FR4: halt an active campaign across all workers within five seconds and report exact sent versus halted counts.", P,
- "C: And FR5: serve the user's in-app inbox and apply preference, quiet-hour, and device-token updates immediately."])
+ "C: FR1, submit: a team sends one notification or schedules a campaign, and can safely retry.", P,
+ "C: FR2, govern: apply the user's preferences, consent, quiet hours and caps, and render the message from a template.", P,
+ "C: FR3, deliver: push, email, SMS or in-app, with a fallback channel where it matters.", P,
+ "C: FR4, halt: stop a campaign that is already going out.", P,
+ "C: FR5, inbox: serve each user's in-app feed."])
 
 S(plain("Requirements · non-functional", "The numbers, and what each is for", '<p class="chips">all initial targets, not measurements</p><div class="tiles" style="--n:4">'
-  '<div class="tile blue"><b>116,000/s</b><span>peak throughput (11,600/s average; 7,000/s peak critical)</span></div>'
-  '<div class="tile blue"><b>≤ 3 s p99</b><span>critical transactional delivery; &lt; 5 min high; hours bulk</span></div>'
-  '<div class="tile"><b>≤ 5 s</b><span>campaign kill-switch propagation across every dispatcher</span></div>'
-  '<div class="tile red"><b>0 duplicates</b><span>per (user_id, idempotency_key) across a 72-hour window</span></div></div>' +
-  line("99.99 % intake availability; every accepted intent reaches a terminal, auditable ledger state.", "a")), [
- "C: Our non-functional targets, labelled as initial targets.", P,
- "C: Throughput: eleven thousand six hundred notifications a second on average, scaling to a hundred and sixteen thousand a second during a campaign peak, with up to seven thousand a second in the critical transactional class.", P,
- "C: Latency: under three seconds at p99 end-to-end for critical transactional alerts like a password reset or 2FA code, under five minutes for high-priority engagement, and hours for bulk campaigns.", P,
- "C: Kill-switch propagation: at most five seconds from the cancel API call to zero messages leaving any dispatcher worker.", P,
- "C: Zero duplicate sends for the same user ID and idempotency key across a seventy-two-hour window,", P,
- "C: and four nines of availability at intake so calling services never block."])
+  '<div class="tile red"><b>≤ 3 s</b><span>critical alert accepted to on the device, p99</span></div>'
+  '<div class="tile blue"><b>116,000/s</b><span>peak intake and evaluation</span></div>'
+  '<div class="tile"><b>≤ 5 s</b><span>from halt to no further sends</span></div>'
+  '<div class="tile blue"><b>99.99 %</b><span>intake availability</span></div></div>' +
+  line("One notification per team, user and retry key, remembered for 72 hours.", "a")), [
+ "C: The non-functional targets.", P,
+ "C: A critical alert, like a login code, on the device within three seconds at the ninety-ninth percentile.", P,
+ "C: A hundred and sixteen thousand a second at peak.", P,
+ "C: Five seconds from pressing halt until nothing more is sent.", P,
+ "C: Four nines of availability for intake: if a team can't hand us a message, they'll build their own pipe.", P,
+ "C: And a duplicate window: one notification per team, user and retry key, remembered for seventy-two hours."])
 
-S(plain("Requirements · properties", "Safety and liveness, each with a slug", cards(
-  ("red", pid("S1"), "Never two deliveries for one (user_id, idempotency_key) within 72 hours."),
-  ("red", pid("S2"), "No send bypasses opt-out, legal STOP, quiet hours, or the 24h cap."),
-  ("red", pid("S3"), "No worker dispatches a cancelled campaign after the 5-s window."),
-  ("grn", pid("L1"), "Critical transactional alerts dispatch in ≤ 3 s p99 during blasts."),
-  ("grn", pid("L2"), "Every accepted intent ends in delivered, suppressed, halted, or failed."), cols=3)), [
- "C: Five explicit properties—three safety and two liveness.", P,
- f"V: {ps('S1')}: never two deliveries for the same user ID and idempotency key within seventy-two hours.", P,
- f"V: {ps('S2')}: no message bypasses opt-out, legal STOP, local quiet hours, or the daily cap.", P,
- f"V: {ps('S3')}: once a campaign is cancelled, no worker dispatches another message for it after five seconds.", P,
- f"C: {ps('L1')}: critical alerts dispatch within three seconds at p99, even during a four-hundred-million-user blast.", P,
- f"C: And {ps('L2')}: every accepted intent reaches an auditable terminal state in the ledger."])
+S(plain("Requirements · properties", "Safety and liveness, with the slugs every fix will cite", cards(
+  ("red", pid("S1"), "The same key twice creates one notification."),
+  ("red", pid("S2"), "No send against opt-out, quiet hours or the cap."),
+  ("red", pid("S3"), "No new send 5 s after a campaign is halted."),
+  ("grn", pid("L1"), "A critical alert on the device within 3 s."),
+  ("grn", pid("L2"), "Every accepted intent ends in a recorded outcome."), cols=3)), [
+ "C: As properties, so every fix names the one it protects.", P,
+ f"V: {ps('S1')}: the same key from the same team for the same user creates one notification, never two.", P,
+ f"V: {ps('S2')}: nothing goes out against an opt-out, during quiet hours, or over the daily cap.", P,
+ f"V: {ps('S3')}: five seconds after a halt, nothing new is sent for that campaign.", P,
+ f"C: Liveness. {ps('L1')}: a critical alert arrives within three seconds, campaign or no campaign.", P,
+ f"C: And {ps('L2')}: every intent we accept ends in a recorded outcome. Nothing disappears."])
 
 S(plain("Requirements · scope", "In, and out on purpose", cards(
-  ("grn", "In scope", "Intent intake, central governance (dedup, consent, quiet hours, caps), template rendering, priority lanes, kill switch, provider adapters, channel fallback, token hygiene, inbox, observability."),
-  ("red", "Out, on purpose", "Data-warehouse SQL segmentation that builds marketing audiences. Mobile OS lock-screen UI. Two-way chat messaging (SD-09). Live presence heartbeats (SD-13).")) +
-  line("Marketing segmentation is an upstream producer: it hands us an audience reference and a template ID.", "")), [
- P, "C: In scope: intent intake, the central governance gate, localised template rendering, priority lanes, the campaign kill switch, per-channel provider adapters, receipt-gated fallback, token and bounce hygiene, the in-app inbox, and carrier observability.", P,
- "C: Out of scope on purpose: the data-warehouse segmentation SQL that builds marketing lists, the mobile OS push tray UI, two-way chat threads, and online presence.", P,
- "C: Worth saying aloud: audience segmentation lives upstream in the data warehouse or customer data platform. It hands our campaign API a precomputed audience file or stream and a template ID."])
+  ("grn", "In scope", "Intake, governance, template rendering, priority, campaign expansion and halt, provider adapters, fallback, device-token hygiene, the in-app inbox, delivery observability."),
+  ("red", "Out, on purpose", "Audience segmentation queries (the data warehouse hands us a list), the phone's notification tray, two-way chat (SD-09), presence (SD-13).")) +
+  line("Segmentation is an upstream producer: it gives us an audience file and a template ID.", "")), [
+ P, "C: In scope: intake, governance, rendering, priority, campaigns and halting them, provider adapters, fallback, token hygiene, the inbox, and knowing whether messages arrive.", P,
+ "C: Out, on purpose: the queries that decide who is in a marketing audience, the phone's own notification tray, chat, and presence.", P,
+ "C: One of those is worth saying aloud: segmentation lives upstream. The warehouse hands us an audience file and a template, and we deliver."])
 
-stage("C4 level 1 · system context", "Twenty internal callers on one side, four delivery channels on the other", "c4-context", [
- "C: Before looking inside, here is the C4 level-one system context.", P,
- "C: On the top, twenty product teams and campaign tools. They submit single intents, schedule campaigns, and trigger the kill switch over HTTPS.", P,
- "C: In the centre, our notification platform: one box at level one that governs, prioritizes, and delivers.", P,
- "C: At the bottom, the user, who reads the in-app inbox and updates channel preferences, quiet hours, and device tokens over HTTPS.", P,
- "C: And on the right, external channel providers—APNs and FCM for mobile push, SES and SendGrid for email, Twilio and Sinch for SMS—which we call over HTTPS and which call us back with delivery receipts, bounces, and STOP webhooks."],
- cap="C4 system context: twenty product teams, the user, and external channel providers")
+stage("C4 level 1 · system context", "The system in its context: teams, users and channel providers", "c4-context", [
+ "C: Before any boxes inside it, the system in its C4 level-one context.", P,
+ "C: Product teams submit notifications, schedule campaigns and halt them, synchronously over HTTPS.", P,
+ "C: The notification platform sits in the middle.", P,
+ "C: The user reads the inbox, sets preferences, and their app acknowledges what arrived.", P,
+ "C: And the channel providers, Apple and Google for push, email and SMS vendors, are external. We call them over HTTPS, and they answer a second time, later: receipts, bounces and opt-outs come back asynchronously."],
+ cap="C4 system context: synchronous HTTPS calls in; provider outcomes return asynchronously")
+
+# ── Background: push delivery, before any number or box leans on it (sources: Apple APNs and Firebase Cloud Messaging docs) ──
+stage("Background · push delivery 1 of 3", "We never talk to the phone: a gateway does, later", "push-chain", [
+ "C: Before the numbers, the one piece of background. This follows Apple's documentation for its push notification service, and Google's for Firebase Cloud Messaging.", P,
+ "C: Our app, on the phone, asks the operating system to register, and gets back a device token.", P,
+ "C: It sends that token to us. We store it against the user. We have no connection to the phone ourselves.", P,
+ "C: To notify, we send the message and the token to the vendor's gateway, Apple's or Google's. A two hundred answer means the gateway accepted it. Nothing more.", P,
+ "C: The gateway delivers it later, if and when the phone is reachable. That may be in a second, or in hours.", P,
+ "C: And the provider gets no per-message delivery receipt from Apple. If we want proof of arrival, our own app has to send an acknowledgement back."],
+ cap="Push delivery: the app registers, we send to the vendor gateway, 200 means accepted; proof of arrival is the app's own ack")
+
+stage("Background · push delivery 2 of 3", "A device token changes without telling anyone", "token-life", [
+ "C: Second: that token is not stable.", P,
+ "C: Reinstalling the app or restoring a phone issues a new token, and the old one dies.", P,
+ "C: If the app is uninstalled, we find out only when we next send: Apple answers four-ten, Google answers unregistered.", P,
+ "C: And logging out and in as someone else leaves the same phone, with the same token, belonging to a different person.", P,
+ "C: So a token is a lease on an installation, not a property of a user. That sentence comes back in the data model and in challenge five."],
+ cap="Device token lifecycle: reinstall, uninstall, change of login")
+
+S(plain("Background · push delivery 3 of 3", "Five words this design uses", table(["Term", "Meaning", "Where it is used"], [
+  ["<b>Device token</b>", "the gateway's address for one app installation", "data model; challenge 5"],
+  ["<b>Collapse ID</b>", "a later push with the same ID replaces the earlier one", "challenges 3 and 4"],
+  ["<b>Expiry</b>", "after this time the gateway stops trying to deliver", "challenge 4"],
+  ["<b>Vendor receipt</b>", "email bounce or SMS delivery report, sent back later", "challenges 4, 5, 6"],
+  ["<b>App ack</b>", "our own app reporting that a push arrived", "challenges 4 and 6"]], "bt sm")), [
+ "C: The vocabulary, once.", P,
+ "C: Device token: the gateway's address for one installation of our app.", P,
+ "C: Collapse ID: a label on a push, so that a later one with the same label replaces it.", P,
+ "C: Expiry: the time after which the gateway gives up delivering.", P,
+ "C: Vendor receipt: what email and SMS vendors send back later, a bounce or a delivery report.", P,
+ "C: And app ack: our own app telling us a push arrived, because the gateway won't."])
 
 key("The core", [
- "<b>Intent intake separated from delivery</b>: callers get <code>202 Accepted</code>; vendors never sit on the caller's thread",
- "<b>One central governance gate</b>: 72h dedup, consent, local quiet hours, and per-user caps in under 1 ms",
- "<b>Isolated priority lanes &amp; closed-loop adapters</b>: 2FA never waits behind bulk; receipts drive fallback and hygiene"], [
- "V: The core of the design is three things.", P,
- "V: First, intent intake separated from delivery: callers get a fast two-oh-two Accepted, and external providers never sit on an internal service's request thread.", P,
- "V: Second, one central governance gate: deduplication, consent, local quiet hours, and per-user frequency caps enforced in under a millisecond before any message is queued for dispatch.", P,
- "V: Third, physically isolated priority lanes and closed-loop provider adapters: password resets never wait behind marketing blasts, and real delivery receipts drive fallback, cost control, and token hygiene.", "[pause: 0.8]",
- "N: Notice how the candidate reframed the prompt from 'how to call Twilio' to 'how to govern twenty teams sharing one user's phone'. That is the Staff scoping signal."], heading="Notification platform: the core, in three lines")
+ "<b>Intake separated from delivery</b>: a team gets an answer at once; vendors never sit on its thread",
+ "<b>One central gate</b> on atomic per-user state: dedup, consent, quiet hours, caps",
+ "<b>Isolated lanes, a stop barrier and receipts</b>: urgent never waits; bad campaigns stop; silence is seen"], [
+ "V: The core is three things.", P,
+ "V: Intake separated from delivery: a team gets its answer at once, and a vendor never sits on its request thread.", P,
+ "V: One central gate on atomic per-user state, deciding duplicate, consent, quiet hours and caps.", P,
+ "V: And isolated priority lanes, a stop barrier and delivery receipts: urgent messages never wait, bad campaigns stop, and silence gets noticed.", "[pause: 0.8]",
+ "N: What was graded here: the prompt asks how to send, and a strong answer reframes it as who decides whether to send."], heading="The core, in three lines")

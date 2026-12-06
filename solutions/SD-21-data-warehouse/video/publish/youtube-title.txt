@@ -1,0 +1,6 @@
+Data Warehouse System Design: Staff-Level Reference Solution (Lakehouse, Write-Audit-Publish)
+
+A/B alternatives:
+Design a Data Warehouse: Late Beats Wrong (Staff System Design)
+System Design Interview: A Lakehouse for 50 TB a Day, Published by 8 a.m.
+All Jobs Green, the Number Is Wrong: Data Warehouse System Design (Staff L6/L7)

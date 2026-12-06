@@ -1,0 +1,15 @@
+[
+  [
+    "e:log",
+    "p:new:log",
+    "l:msg-log"
+  ],
+  [
+    "e:dlv",
+    "p:new:dlv",
+    "l:dlv-log",
+    "l:dlv-reg",
+    "l:dlv-gw",
+    "l:dlv-push"
+  ]
+]

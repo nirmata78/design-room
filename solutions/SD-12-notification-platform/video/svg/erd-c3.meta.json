@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "C3", "introduces": ["c:cp.sent_count", "c:cp.halted_at", "c:rs.halted"]}

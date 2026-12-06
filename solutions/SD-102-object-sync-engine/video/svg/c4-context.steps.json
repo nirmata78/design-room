@@ -1,0 +1,22 @@
+[
+  [
+    "e:member"
+  ],
+  [
+    "e:eng",
+    "l:member-eng"
+  ],
+  [
+    "e:admin",
+    "l:admin-eng"
+  ],
+  [
+    "e:auto",
+    "l:auto-eng"
+  ],
+  [
+    "e:search",
+    "l:member-search",
+    "l:eng-search"
+  ]
+]

@@ -1,0 +1,100 @@
+{
+  "_doc": "The two-sided recap sheet for SD-09 (kit/sheet.py, ref_solution.py sheet SD-09). Short forms of chapters 1–4; picture is video/svg/recap.svg.",
+  "id": "SD-09",
+  "title": "Chat & messaging (1:1 and groups)",
+  "level": "Staff L6/L7",
+  "thesis": "Start from the mailbox, not the socket: append every message durably to its conversation log with a server-assigned sequence number before ACK, and let every device catch up by cursor — WebSocket push only delivers early.",
+  "scale": [
+    ["1 B · 100 M", "MAU · concurrently connected devices (≤ 5/user)"],
+    ["600 B / mo", "~20 B msg/day (~230 k/s avg) · 1 M msg/s peak"],
+    ["~21.6 PB / 5 yr", "indefinite history (3× repl); hot NVMe + cold tier"],
+    ["1,000 members", "max group size · burst 100 msg/s · 1,000 readers"]
+  ],
+  "fr": [
+    ["FR1 Send", "text to 1:1 or group (≤ 1,000); durable sent ACK (✓)"],
+    ["FR2 Deliver", "real-time push to online devices (≤ 5); Push for offline"],
+    ["FR3 Sync", "catch up missed messages in exact order by cursor"],
+    ["FR4 Receipts", "delivered (✓✓) and read (✓✓ blue / count) status"],
+    ["FR5 History", "keyset pagination of cold history + user search"]
+  ],
+  "out": "media/attachments (presigned URLs + CDN), voice/video calls, E2E encryption (delta in Ch 6), spam/moderation, Push internals (SD-12), online presence (SD-13).",
+  "nfr": [
+    ["< 500 ms", "online delivery latency p99 (SEND → recipient MSG)"],
+    ["99.99 %", "send availability (≤ 52 min/year downtime)"],
+    ["0 loss / dup", "durable after ACK (✓); idempotent on client_msg_id"],
+    ["total order", "strict per-conversation seq, identical on all devices"],
+    ["indefinite", "history retained for years (~21.6 PB / 5 yr)"]
+  ],
+  "estimates": [
+    ["~200–300 GWs", "100 M × 20 KB ≈ 2 TB RAM; ÷ 500 k/host", "dedicated logic-free WS gateway tier + drain"],
+    ["1 M/s · 21.6 PB", "600 B/mo × 200 B × 3 repl × 5 yr", "ScyllaDB by (conv_id, seq) + hot/cold tiering"],
+    ["~86% collisions", "100 msg/s × 20 ms RTT → 1 − e⁻²", "per-conv Raft sequencer + dedup-before-seq"],
+    ["100 k writes/s", "100 msg/s × 1,000 inboxes (1 group)", "shared conversation log + inbox_index"],
+    ["100 M rcpts/s", "1,000 × 999 × 100 msg/s (1 group)", "cumulative cursors + aggregate > 50 members"],
+    ["100 k sync/s", "500 k sockets ÷ 5 s on 1 dead GW", "60 s jitter + TLS 1.3 resumption + gated SYNC"],
+    ["300 / 500 ms", "60 + 90 + 60 + 90 ms (200 ms spare)", "local-region quorum + async Kafka fan-out"]
+  ],
+  "api": [
+    ["WS SEND / ACK", "{conv_id, client_msg_id, body} → ACK {seq, status, deduped}", "FR1"],
+    ["WS MSG / SYNC", "MSG {conv_id, seq, op, body} · SYNC {device_id, cursors} → LIVE", "FR2, FR3"],
+    ["WS RECEIPT", "{conv_id, type: delivered|read, up_to_seq} (cumulative)", "FR4"],
+    ["GET …/messages", "?before_seq=&limit=50 (cold history) · GET …/receipts (groups > 50)", "FR4, FR5"]
+  ],
+  "view": "recap",
+  "flows": {
+    "sender-gw": "write",
+    "gw-msg": "write",
+    "msg-store": "write",
+    "gw-reg": "write",
+    "rcpt-store": "write",
+    "msg-log": "async",
+    "dlv-log": "async",
+    "dlv-push": "async"
+  },
+  "v1": "Dedicated Chat gateway (Go + epoll) proxies SEND to Message service, which appends to ScyllaDB, looks up Redis sessions, and pushes live MSG directly (or wakes offline via Push).",
+  "challenges": [
+    ["races & lost ACK", "stateless MAX(seq)+1 overwrites; retry dups", "<b>Multi-Raft conv sequencer + dedup-before-seq</b>", "zoom"],
+    ["1,000-group & Edit", "sync fan-out stalls ACK; 1,000 inbox writes", "<b>shared log + Kafka (conv_id) + inbox_index</b>", "V2"],
+    ["100 M/s receipts", "1,000 × 999 read frames starve live chat", "<b>cumulative cursors + aggregate > 50</b>", "V3"],
+    ["500 k GW crash", "100 k TLS/s + 100 k SYNC/s cascade", "<b>60 s jitter + TLS 1.3 + gated delta SYNC</b>", "zoom"],
+    ["silent 10 s lag", "CPU & ACK 200s green while Kafka lags", "<b>synthetic E2E probe devices + symptom pairs</b>", "V4"]
+  ],
+  "ask": [
+    "Worse: lose a msg or show a dup? (both banned → store + dedup)",
+    "Max group size & devices/user? (1,000 members; ≤ 5 devices)",
+    "E2E encryption in scope? (no; state delta: on-device search, Sender Keys)"
+  ],
+  "traps": [
+    "Deliver-then-store over the socket (loses msgs on crash)",
+    "Copying messages into 1,000 inboxes or broadcasting group read receipts"
+  ],
+  "crux": {
+    "estimates": [3, 5],
+    "challenges": [1]
+  },
+  "back": {
+    "component": "recap-msg",
+    "component_title": "Message service (Multi-Raft sequencer + dedup)",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Dedup before numbering (Challenge 1 crux)",
+        "shard = route_to_raft_leader(conv_id)\nif seq := shard.dedup_lookup(conv_id, msg_id):\n  return ACK(seq, **deduped=True**, term=shard.term)\nseq = shard.raft_propose_next(conv_id, msg_id)\nscylla.write_quorum(conv_id, seq, msg_id, body)\nreturn ACK(seq, deduped=False, term=shard.term)"
+      ],
+      [
+        "Versioned MSG & cumulative RECEIPT",
+        "← MSG {conv_id, **seq**, v: 2, op: send|edit|delete, target_seq, body}\n→ SYNC {device_id, **cursors**: {conv_id: last_seq}} → MSG… → LIVE\n→ RECEIPT {conv_id, type: delivered|read, **up_to_seq**}"
+      ],
+      [
+        "Reconnect storm & stale registry guardrails",
+        "Client: backoff = rand(0..60 s) + **TLS 1.3 resumption**\nDeploy: GOAWAY rand(0..300 s) · SYNC: token-bucket gate\nDead GW: ECONNREFUSED → evict Redis → Push → SYNC"
+      ]
+    ],
+    "ops": {
+      "sli": "<b>Probe E2E SEND→MSG p99 < 500 ms</b> · zero loss/dup on probe chats · offline SYNC convergence · 2-of-3 quorum alert with Kafka lag & GW drops",
+      "cost": "~200–300 GW hosts (2 TB RAM) + ~21.6 PB ScyllaDB (3×); levers: compress old partitions, tier history > 90 d to object storage",
+      "rollout": "GOAWAY 5-min drain on GW deploys; protocol version <code>v</code> ignores unknown ops on old phones; canary 1% shards before Raft upgrades",
+      "org": "4 seams: <b>Connection Tier</b> · <b>Messaging Core & Storage</b> · <b>Sync & Clients</b> · <b>Search</b>; contracts: WS frame schema & Kafka event envelope"
+    }
+  }
+}

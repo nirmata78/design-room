@@ -1,13 +1,14 @@
 "Use exactly-once" is the answer that fails the ad-click question. The grade is on what you do instead.
 
-I've published a 58-minute reference solution for counting ad impressions and clicks at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, on 116 numbered slides.
+I've published a 133-minute reference solution for counting ad impressions and clicks at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, on 200 numbered slides.
 
 The idea that unlocks it: one log, one aggregation code run twice. Fast and provisional for the dashboard, exact and pinned for the bill, and every number replaced by key rather than incremented, so a retry, a replay or a fraud correction can never double anything.
 
 What it goes into:
+→ Lambda vs Kappa, and why the bill needs neither exactly
+→ Why 1,024 Kafka partitions, and why min.insync.replicas = 2
 → The same click three times, and why the broker's exactly-once doesn't help
 → Yesterday's events at 6 a.m., and a clock that says 2031
-→ One ad at 2 million impressions a second
 → Fraud after the invoice, without editing it
 
 Best on a second pass: pause after each question and answer it first.

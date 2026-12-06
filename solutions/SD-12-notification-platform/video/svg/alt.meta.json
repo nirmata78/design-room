@@ -17,13 +17,13 @@
     "e:team",
     "e:user",
     "e:prov",
-    "e:store",
-    "e:mono"
+    "e:mono",
+    "e:pg"
   ],
   "edge_keys": [
     "l:team-mono",
     "l:user-mono",
-    "l:mono-store",
+    "l:mono-pg",
     "l:mono-prov"
   ],
   "unknown_aliases": [],

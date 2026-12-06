@@ -1,0 +1,6 @@
+Local-First Sync Engine System Design: Staff-Level Reference Solution (Offline, Live, Revocable)
+
+A/B alternatives:
+Design a Reactive Object Sync Engine: Removed, but Still on the Laptop (Staff System Design)
+System Design Interview: Local-First Sync for 2 Million Live Sessions
+Sync Rows, Not Screens: Multi-Platform Sync Engine System Design (Staff L6/L7)

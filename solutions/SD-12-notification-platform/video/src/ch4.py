@@ -1,485 +1,661 @@
 from dsl import *
 import stack
 P = "[+]"
-B = lambda x: f'<span class="bad">{x}</span>'
 ST = stack.load(pathlib.Path(__file__).resolve().parents[2])
 T = 6   # challenges
 
 # ───────────────────────── 4 · C4 evolution through interviewer challenges ─────────────────────────
-chapter(4, "Design, driven by challenges", 3, "V1 is the C4 container view; every challenge evolves it", [
- "C: Now chapter four: the architecture. We start with version one—the simplest C4 container view that separates intent intake from delivery—and then let the interviewer break it six times."])
+chapter(4, "Design, driven by challenges", 3, "V1 is the C4 container view; every challenge changes or zooms it", [
+ "C: Chapter four: the design. Version one is the simplest container view that obeys estimate one: accept an intent durably, answer at once, and deliver from a queue. Then the interviewer breaks it, six times."])
 
-stage("C4 level 2 · containers", "The simplest correct baseline: intent intake decoupled from delivery", "v1", [
- "C: Here is version one, drawn in the order a notification travels.", P,
- "C: On the top left, our twenty product teams.", P,
- "C: They call the notification API in Go, which authenticates the tenant, checks the template schema, and returns two-oh-two Accepted.", P,
- "C: The API records the intent and reads templates in the ledger store—Cassandra for the high-write ledger and inbox, alongside PostgreSQL for templates and campaigns.", P,
- "C: The API publishes the job to a durable Kafka queue.", P,
- "C: Channel dispatchers consume from the queue, format the provider payload, and update the ledger.", P,
- "C: Dispatchers deliver out to the external channel providers—APNs, FCM, SES, and Twilio.", P,
- "C: And on the bottom left, the user reads their in-app inbox and updates preferences through the API. Intent and delivery are cleanly separated from day one."],
- vtag="V1", cap="V1: the C4 container view: intake and delivery decoupled by a durable queue")
+stage("C4 level 2 · containers", "V1: accept, record, queue, dispatch", "v1", [
+ "C: Version one, in the order a notification travels.", P,
+ "C: The product teams.", P,
+ "C: The notification API: stateless pods that take intents, serve the inbox, and take preferences.", P,
+ "C: The ledger store, holding notifications, templates and preferences.", P,
+ "C: The delivery queue. In version one it is a single line.", P,
+ "C: The channel dispatchers, which consume jobs and talk to vendors.", P,
+ "C: The external channel providers.", P,
+ "C: And the user, reading the inbox and setting preferences through the API."],
+ vtag="V1", cap="V1: C4 container view: durable intake, one queue, channel dispatchers")
 
-stage("Flow · FR1 and FR3 on V1", "Trace an intent on the happy path: six numbered steps", "flow-v1", [
- "C: Let's walk the happy path on version one once, numbered.", P,
- "C: Step one: a product team POSTs an intent with an idempotency key to the notification API and gets two-oh-two Accepted.", P,
- "C: Step two: the API writes the accepted intent row to the ledger store.", P,
- "C: Step three: the API enqueues the job onto the Kafka queue.", P,
- "C: Step four: a channel dispatcher consumes the job.", P,
- "C: Step five: the dispatcher sends the message through the external channel provider.", P,
- "C: Step six: when the user opens the app, they read their in-app inbox or update preferences through the API."],
- cap="V1 happy path: intake, durable queue, dispatch, and inbox read")
+stage("Flow · FR1, FR3 and FR5 on V1", "The happy path on V1: six numbered arrows", "flow-v1", [
+ "C: The happy path on version one, once, numbered.", P,
+ "C: One: a team submits an intent with its retry key.", P,
+ "C: Two: the API checks the ledger for that key and records the notification.", P,
+ "C: Three: it publishes a dispatch job.", P,
+ "C: Four: a dispatcher takes the job.", P,
+ "C: Five: it sends to the provider.", P,
+ "C: Six: the user opens the app and reads the inbox through the API. Correct on the happy path, and ready to break."],
+ cap="V1 happy path: submit, record, queue, dispatch, read")
 
 S(tech(**ST.tech("api")), ST.say("api"))
 S(tech(**ST.tech("store")), ST.say("store"))
 
-# ───────── Challenge 1 · five retries and a 3 a.m. spam storm ─────────
-challenge(1, T, "Five retries and a 3 a.m. spam storm", "A team's retry loop sends the same order notification five times, while three marketing teams each blast the same user at 3 a.m. local time. Whose job is it to stop that, and how?",
-          ["N: Challenge one is the crux of the platform: central governance versus twenty independent product teams."])
+# ───────── Challenge 1 · five retries and a 3 a.m. spam storm (the crux) ─────────
+# Beat order (GUIDELINES §4.2): options matrix → runner-ups R1, R2 deep-dived → the pick's mechanism, earned.
+challenge(1, T, "Five retries and a 3 a.m. spam storm", "One team's retry loop sends the same notification again and again, while three marketing teams message the same user at three in the morning. Whose job is it to stop that, and how?",
+          ["N: Challenge one is the crux. The question is not how to send; it's who is allowed to decide."], crux=True, race=True)
 
-S(trace("Challenge 1 of 6 · the trace", "Concurrent retries and uncoordinated teams hit one phone", [
-  ("03:12:04.100", "Orders times out and fires 5 retries with <code>key: ord-882</code>"),
-  ("03:12:04.105", "Non-atomic check sees no row → " + B("5 identical pushes buzz the phone")),
-  ("03:14:00", "3 marketing teams each enqueue a promo to <code>u-42</code> (Berlin, 03:14 CET)"),
-  ("03:14:02", "No central quiet-hour or cap gate → " + B("3 marketing buzzes at 3:14 a.m."))],
-  hedge=("Result", "Eight notifications in three minutes; the user disables OS notifications forever.")), [
- "C: Trace what happens on version one.", P,
- "C: At three-twelve a.m., Orders times out and fires five concurrent retries with key ord-882.", P,
- "C: A non-atomic read-before-write lets all five pass, buzzing the phone five times.", P,
- "C: Two minutes later, three marketing teams each target user u-42, asleep in Berlin at three-fourteen a.m.", P,
- "C: With no central gate, three marketing blasts fire in the middle of the night.", P,
- "C: By three-fifteen, the user turns off OS notifications for our app forever."])
+stage("Challenge 1 of 6 · the trace", "A check that races itself, and three teams who can't see each other", "seq-c1-race", [
+ "C: Trace version one.", P,
+ "C: At twelve minutes past three, the Orders team sends a notification with key ord-882. It lands on API pod A.", P,
+ "C: Two hundred milliseconds later the client times out and sends the same key again. It lands on pod B.", P,
+ "C: Pod A asks the ledger whether it has seen the key. No.", P,
+ "C: Pod B asks the same question before A has written anything. Also no.", P,
+ "C: A sends a push.", P,
+ "C: B sends the same push again. That is estimate four's race.", P,
+ "C: Two minutes later, three marketing teams each target the same user.", P,
+ "C: Nobody checks the user's clock, so three promotions arrive in the middle of the night.", P,
+ "C: And the user does the one thing no platform recovers from: turns notifications off."],
+ q=True, red=True, cap="Challenge 1 trace: a read-then-write duplicate check and no shared view of the user")
 
-stage("Challenge 1 of 6 · the break", "V1 lets every team enqueue straight to the delivery bus", "v1-break", [
- "C: Here is version one with the break marked.", P,
- "C: The notification API accepts whatever a team sends and pushes it straight to the queue,", P,
- f"C: and the ledger store cannot run a hundred and sixteen thousand multi-row transactional checks a second for deduplication, quiet hours, and cross-team frequency caps. Both {ps('S1')} and {ps('S2')} break."],
- cap="V1 break: no central policy gate or atomic in-memory state between intake and the queue")
+stage("Challenge 1 of 6 · the break", "V1 has no place where one decision about a user is made", "v1-break", [
+ "C: Version one, with the break marked.", P,
+ "C: The API pods check and then write, with nothing atomic between.", P,
+ f"C: And the ledger store holds history, not live per-user state. Each team's request is judged alone. Both {ps('S1')} and {ps('S2')} break."],
+ cap="V1 break: non-atomic duplicate check in the API, no shared per-user state")
 
-mech_slide(1, 5, "A central governance gate on in-memory state", pid("S1") + " and " + pid("S2"),
-           "Run every intent through one policy pipeline backed by Redis on {user_id}: atomic 72h SET NX dedup, consent check, local quiet-hour deferral, and a rolling 24h counter.",
-           "Duplicate sends from caller retry loops; marketing blasts during local sleep hours; twenty teams spamming one user.",
-           "A 400 GB Redis Cluster; time-bucketed delay topics for quiet hours; a 180 ms governance stage.", [
- "C: The mechanism.", P, f"C: It protects {ps('S1')} and {ps('S2')}.", P,
- "C: Every intent passes through one central policy gate backed by Redis hash-tagged on the user ID: a single atomic Lua script claims a seventy-two-hour dedup key, checks channel consent, evaluates local quiet hours, and increments the user's rolling twenty-four-hour frequency counter.", P,
- "C: It rules out duplicate sends from caller retry loops, marketing messages during local sleep hours, and twenty teams spamming the same user.", P,
- "C: It costs about four hundred gigabytes of Redis memory across sixty-four shards, wake-window delay buckets for deferred messages, and a hundred and eighty milliseconds on the intake budget."], part="Mechanism")
+S(plain("Challenge 1 of 6 · the options", "Five places to make the decision", table(["Approach", "One claim per key", "Sees all teams", "Fails when"], [
+  ["A · each team's SDK checks its own sends", "no", "<b>no</b>", "two teams cannot see each other"],
+  ["B · each dispatcher checks, after the queue", "needs shared state", "yes", "a duplicate or a 3 a.m. job is already queued"],
+  ["C · a transaction in sharded PostgreSQL", "<b>yes</b>", "yes", "runner-up R1: next"],
+  ["D · one stream consumer per user partition", "<b>yes</b>", "yes", "runner-up R2: after that"],
+  ["E · one central gate + one atomic script in memory", "yes", "yes", "to be earned: after R1 and R2"]], "bt xs mx")), [
+ "C: Five places the decision could live.", P,
+ "C: A, inside each team's own code. Team A's process has no idea that team B messaged this person a minute ago. Out.", P,
+ "C: B, in the dispatchers, after the queue. The decision comes too late, with duplicates and night-time jobs already in line, and it still needs shared state to be atomic.", P,
+ "C: C, a database transaction in sharded PostgreSQL. This is correct, and an interviewer will name it. Runner-up R1.", P,
+ "C: D, a stream processor with one consumer owning each user. Also correct on one point, and elegant. Runner-up R2.", P,
+ "C: And E, a central gate running one atomic script on in-memory state. I won't assert it. Let me earn it."])
 
-S(plain("Challenge 1 of 6 · the options", "Four places to enforce dedup, quiet hours and frequency caps", table(["Approach", "Stops cross-team spam", "Handles 116,000/s", "Fails when"], [
-  ["A · trust each product team's SDK", "no", "yes", "Team A cannot see Team B's sends or the user's quiet hours"],
-  ["B · SQL transaction in Postgres per message", "yes", "no", "116,000 row locks and joins a second melt the primary"],
-  ["C · drop quiet-hour messages at the provider adapter", "partial", "yes", "messages are lost instead of held until 08:00 local time"],
-  ("pick", ["<b>D · central policy gate + Redis Lua on {user_id} + wake buckets</b>", "yes", "yes (&lt; 1 ms)", "needs write-through on STOP opt-outs and Cassandra fallback"])], "bt xs mx") +
-  line("Centralize policy once in memory; defer quiet-hour traffic into 15-minute wake buckets instead of dropping it.", "a")), [
- "C: We have four serious options for where governance lives.", P,
- "C: Option A, an SDK inside each product team's service: fast, but Team A's process has no idea that Team B and Team C already messaged this user today.", P,
- "C: Option B, a relational SQL transaction per send: expressive, but a hundred and sixteen thousand row locks a second during a campaign melts the database.", P,
- "C: Option C, dropping messages at the provider adapter during quiet hours: that throws away valid engagement notifications instead of holding them until morning.", P,
- "C: Option D, which I pick: a central policy gate running an atomic Redis Lua script on the user's shard, paired with fifteen-minute wake-window topics for quiet-hour deferral.", P,
- "V: Centralize policy once in memory, and defer quiet-hour messages to the user's morning window instead of dropping them."])
+runner_up(1, ST.runner(1, "R1"), dict(
+  view=[
+ "C: Runner-up R1, drawn on the same board.", P,
+ "C: Here is version one, as we left it.", P,
+ "C: R1 draws in one box: a policy database in sharded PostgreSQL, in the cell next to the API.", P,
+ "C: The API pods are coloured: they run the decision as a transaction.", P,
+ "C: And so is the new database. Everything else is unchanged."],
+  how=[
+ "C: How it works.", P,
+ "C: A team sends its intent.", P,
+ "C: The pod opens a transaction and inserts the key, doing nothing on conflict.", P,
+ "C: One row means this call owns the key.", P,
+ "C: In the same transaction it reads preferences and increments the user's daily counter, only if under the cap.", P,
+ "C: It commits to a synchronous standby.", P,
+ "C: And enqueues the job.", P,
+ "C: A retry arrives with the same key.", P,
+ "C: Zero rows inserted: a duplicate, answered with the first notification's ID. This is clean."],
+  breaks=[
+ "C: Where does it break?", P,
+ "C: Run estimate two's campaign through it: four hundred million intents at a hundred and ten thousand a second.", P,
+ "C: Each one inserts a key and updates a counter.", P,
+ "C: That is two hundred and thirty-two thousand durable writes a second at peak.", P,
+ "C: At ten to fifty thousand per primary, between five and twenty-three primaries, each with a synchronous standby.", P,
+ "C: And the keys die after seventy-two hours, so something has to delete them.", P,
+ "C: A billion deletes a day, with vacuum competing against intake exactly when the campaign runs.", P,
+ f"C: To be fair: R1 keeps {ps('S1')} through any failover. It loses on estimate three, not on correctness. At a tenth of this volume I'd choose it."],
+  keeps=[
+ "C: So what does the pick keep from R1?", P,
+ "C: The shape of the claim: set if absent, and everything about one user on one shard.", P,
+ "C: What it adds: that state lives in memory with an expiry, so it cleans itself, and one atomic script replaces a transaction."]))
 
-stage("Challenge 1 of 6 · the C4 delta", "A policy gate and an in-memory state cache", "v2", [
- "C: That produces version two on our container view. Version one's boxes stay right where they were.", P,
- "C: First new container: the policy gate, sitting between the notification API and the priority queues.", P,
- "C: Second new container: the state cache in Redis Cluster, hash-tagged by user ID, holding seventy-two-hour dedup locks, rolling twenty-four-hour counters, cached consent, and campaign halt flags."],
- vtag="V2", cap="V2: the policy gate and Redis state cache sit between intake and the queues")
+runner_up(1, ST.runner(1, "R2"), dict(
+  view=[
+ "C: Runner-up R2, the strongest rival, on the same board.", P,
+ "C: Version one again. I've erased the policy database.", P,
+ "C: R2 puts a consumer between the queue and delivery, drawn where a gate would sit.", P,
+ "C: The queue is coloured: it becomes a log of intents keyed by user.", P,
+ "C: And so is the consumer: one instance owns each user's partition and keeps their state on its own disk."],
+  how=[
+ "C: How it works.", P,
+ "C: The API only appends the intent to the log, keyed by user.", P,
+ "C: All of one user's records reach one consumer, in order.", P,
+ "C: It checks its local state: key not seen, one of three today.", P,
+ "C: It emits the notification for delivery.", P,
+ "C: A retry arrives on the same partition.", P,
+ "C: the key is there, and it drops it. No locks, no network call, no race at all. That is a genuinely good property."],
+  breaks=[
+ "C: Where does it break?", P,
+ "C: Marketing appends a campaign: four hundred million intents.", P,
+ "C: Ten seconds later, user u-ninety-nine asks for a password reset.", P,
+ "C: A partition is read strictly in order.", P,
+ "C: So the reset waits behind the user's whole share of the campaign, and everyone else's in that partition.", P,
+ "C: The code arrives an hour later, long expired.", P,
+ "C: The obvious repair is one log per priority. But then this user's state is split across three consumers, and the daily cap and the duplicate claim race again.", P,
+ "C: Estimate two breaks it: an hour against three seconds. R2 couples the decision to the order of the line."],
+  keeps=[
+ "C: What does the pick keep from R2?", P,
+ "C: The best idea in it: one serial owner for each user. An in-memory shard runs one script at a time for that user's keys.", P,
+ "C: What it adds: that state sits outside every queue, so consumers of any priority share one claim and one count."]))
+
+mech_slide(1, 5, "A central gate: one atomic script per user", pid("S1") + " and " + pid("S2"),
+           "Every intent passes one policy gate. One script on the user's shard claims the key if absent, reads preferences, applies quiet hours, and counts against the cap.",
+           "Racing duplicates; opt-outs ignored; night-time marketing; twenty teams each within their own limit and together far over.",
+           "About 400 GB of replicated memory; a gate on every send; a recent write can be lost in a failover.", [
+ "C: Now the mechanism, earned.", P,
+ f"C: It protects {ps('S1')} and {ps('S2')}.", P,
+ "C: Every intent goes through one policy gate. For each one, a single script runs on the shard that holds everything about that user: claim the key if absent, read the preferences, check quiet hours, count against the cap. The shard runs one script at a time, so nothing interleaves.", P,
+ "C: That rules out racing duplicates, ignored opt-outs, night-time marketing, and twenty polite teams adding up to spam.", P,
+ "C: It costs about four hundred gigabytes of replicated memory, one more hop on every send, and, honestly, a recent write can be lost in a failover. We'll come back to that."], part="Mechanism")
+
+stage("Challenge 1 of 6 · the C4 delta", "V2 adds the policy gate and the state cache", "v2", [
+ "C: That gives version two on the same board; version one's boxes don't move.", P,
+ "C: New: the policy gate, between the API and the queue. Nothing reaches a queue without passing it.", P,
+ "C: And the state cache: Redis, sharded by user, holding retry keys, daily counters and a copy of preferences."],
+ vtag="V2", cap="V2: adds the policy gate and the Redis state cache")
 
 stage("C4 level 3 · the policy gate", "Inside the policy gate: six components in pipeline order", "comp-gov", [
- "C: Let's open the policy gate one level down to see its six components.", P,
- "C: An intent from the API hits the idempotency gate first, then the consent and preferences check, both talking to the Redis state cache.", P,
- "C: Next, the quiet-hour clock checks the user's local timezone and the frequency capper checks their rolling twenty-four-hour counter.", P,
- "C: Finally, the template renderer fills the localised template from the store, and the lane and kill router publishes the rendered payload to the right Kafka queue."],
+ "C: One level down, inside the policy gate.", P,
+ "C: An intent from the API meets the idempotency gate and the consent and preference check, both on the state cache.", P,
+ "C: Then the quiet-hour clock and the frequency capper.", P,
+ "C: And finally the template renderer, which reads the template from the store, and the lane and kill router, which publishes to the queues."],
  cap="C4 component view: inside the policy gate")
 
-zoom("Challenge 1 of 6 · the fix, one level down", "One Lua script on {user_id} for dedup, consent, quiet hours and cap", "gov-fix", strip(("fixb", "Mechanism", "Lua on <code>{user_id}</code>: <code>SET dedup:{u}:{key} NX EX 259200</code>; check channel consent bitmask; if in quiet hours and not <code>critical</code>, route to <code>delay.{wake_15m}</code>; else <code>INCR cap:{u}:{day}</code> (reject if &gt; 3 bulk)."),
-                  ("whyb", "Covers, and does not", "Concurrent retries, cross-team spam, local sleep hours. Critical 2FA and fraud alerts bypass quiet hours and the daily cap by template policy.")) + rejl(*ST.rej(1)), [
- "C: On the policy gate zoom, four components carry this fix.", P,
- "C: The idempotency gate,", P, "C: the consent and preference check,", P, "C: the quiet-hour clock,", P, "C: and the frequency capper.", P,
- "C: One level down: all four keys for user u-42 carry the Redis hash tag u-42, so they live on one shard. One Lua script runs atomically: first, SET dedup user key NX with a seventy-two-hour expiry—if it exists, stop immediately as Suppressed. Second, check the consent bitmask. Third, convert the current UTC timestamp to the user's IANA timezone; if it falls inside their quiet window and the template is not critical, compute their eight a.m. wake bucket and route to a fifteen-minute delay topic. Fourth, increment the user's twenty-four-hour bulk counter and suppress if it exceeds three.", P,
- "C: That covers concurrent retries, twenty-team spam, and 3 a.m. wake-ups, while letting critical two-factor codes through immediately.", P,
- "C: Rejected: leaving deduplication and frequency caps to each calling team's SDK. Twenty independent services cannot enforce a shared per-user cap."], cap="C4 component zoom: idempotency, consent, quiet-hour clock, and frequency capper")
+zoom("Challenge 1 of 6 · the fix, one level down", "Claim, consent, quiet hours and cap in one script", "gov-fix",
+  strip(("fixb", "Mechanism", "<code>notif_id</code> is a hash of (team, user, key). One Lua script on shard <code>{user}</code>: claim <code>dedup:{u}:{key}</code> if absent for 72 h; check consent; in quiet hours and not urgent, defer to the 08:00 wake bucket; else count against the daily cap."),
+        ("whyb", "Covers, and does not", "Covers concurrent retries, cross-team spam and night sends. A sweeper republishes rows stuck in accepted. Not covered: a lost cache write.")) + rejl(*ST.rej(1)), [
+ "C: On the gate, four components carry the fix.", P,
+ "C: The idempotency gate.", P, "C: the consent and preference check.", P, "C: the quiet-hour clock.", P, "C: and the frequency capper.", P,
+ "C: One level down. The notification ID is a hash of team, user and key, so a retry computes the same ID. Then one script on that user's shard claims the key if absent, with a seventy-two-hour expiry; checks consent; if it's quiet hours and the template isn't urgent, defers to the user's eight o'clock bucket; and otherwise counts against the daily cap.", P,
+ "C: That covers concurrent retries, cross-team spam and night sends. A deferred message, or one stranded by a crash, is republished and checked against consent again, without a new claim. A lost cache write it does not cover, yet.", P,
+ "C: Rejected: Memcached, because it can't claim a key, read consent and count a cap in one atomic step."],
+ cap="C4 component zoom: idempotency, consent, quiet hours and cap")
+
+S(plain("Challenge 1 of 6 · the script", "The whole decision, in the order it runs",
+  pseudo('def decide(u, key, tmpl, now):          # on shard {u}\n  if not set_if_absent(dedup(u, key), ttl=72h):\n    return DUPLICATE\n  p = pref(u)\n  if not p.allows(tmpl.category):\n    return SUPPRESSED\n  if quiet(p, now) and not tmpl.urgent:\n    return DEFER(next_wake(p))\n  if tmpl.marketing and incr(cap(u)) > 3:\n    return SUPPRESSED\n  return SEND', hl=(2, 7, 9))), [
+ "C: As pseudocode, eleven lines. Line two is the claim: set if absent, with the expiry, and a duplicate returns at once. Line seven defers rather than drops during quiet hours, unless the template is urgent. Line nine counts only marketing against the cap, so a login code never loses to three promotions. The whole function runs on one shard without interruption. One hole to close: if the gate dies after the claim and before publishing, the retry looks like a duplicate. So a sweeper republishes any notification still in accepted after thirty seconds, without claiming again. A deferred one waits in its wake bucket, and comes back through the gate the same way."])
+
+stage("Mechanism 1 · at protocol level", "The second copy loses the claim, and the caller learns it", "seq-governance", [
+ "C: At protocol level.", P,
+ "C: A team submits with key ord-882.", P,
+ "C: The API asks the gate to evaluate it.", P,
+ "C: The gate runs the script on the user's shard.", P,
+ "C: Claimed, opted in, first of three today.", P,
+ "C: It routes the notification to the queue.", P,
+ "C: The team's retry arrives with the same key.", P,
+ "C: The gate evaluates again.", P,
+ "C: the script tries the claim.", P,
+ "C: and finds it taken, pointing at the first notification.", P,
+ "C: The team gets two hundred and that ID. Nothing is sent twice."],
+ cap="Atomic claim: the retry gets the original notification ID and nothing is sent")
+
+stage("Challenge 1 of 6 · the data delta", "The gate's state, and a time to wake", "erd-c1", [
+ "C: The model gets what the script needs, marked new.", P,
+ "C: In the cache, sharded by user: the retry key, the daily counter, and a copy of the preferences. Everything here either expires or can be rebuilt from the store.", P,
+ "C: And on the notification, deliver after: the time a deferred message wakes."],
+ cap="Data delta, challenge 1: cache keys per user, and deliver_after")
+
+api_build("Challenge 1 of 6 · the API delta", "A retry gets an answer, and a deferral says so", "POST /v1/notifications", [
+  ("POST /v1/notifications\n  ...same request...", (), "old"),
+  ("HTTP/1.1 200 OK        (a retry)", ("S1",)),
+  ('{"duplicate": true,\n "original": "n-901"}', ("S1",)),
+  ("HTTP/1.1 202 Accepted  (quiet hours)", (), "old"),
+  ('{"deliver_after": "2026-04-01T08:00+02:00"}', ("S2",))], [
+ "C: The contract changes in two places.", P,
+ "C: A retry now answers two hundred.", P,
+ "C: with a duplicate flag and the original notification's ID, so the caller can stop retrying.", P,
+ "C: And a deferred notification says when it will go out, so a team doesn't mistake silence for failure."], delta=True)
 
 S(tech(**ST.tech("gov")), ST.say("gov"))
 S(tech(**ST.tech("cache")), ST.say("cache"))
 
-push("A user replies STOP to an SMS—or clicks one-click email unsubscribe—while a campaign is running. Your Redis cache still says opted-in for the next ten minutes. What happens?")
-stage("Challenge 1 of 6 · one level deeper", "Atomic Lua evaluation, and write-through on STOP opt-out", "seq-governance", [
- "C: Here is the protocol sequence, and how we eliminate the stale-consent window.", P,
- "C: A product team submits notification ord-882 for user u-42.", P,
- "C: The API returns two-oh-two Accepted with ID n-901.", P,
- "C: The API hands n-901 to the policy gate.", P,
- "C: The gate runs the single Lua script on the user's Redis shard: SET NX dedup, consent check, and twenty-four-hour cap.", P,
- "C: Redis returns OK: first attempt, opted in, message one of three today.", P,
- "C: Now the team's retry loop fires a second time with the same key ord-882.", P,
- "C: It reaches the policy gate,", P,
- "C: SET NX sees the key already exists,", P,
- "C: and the gate suppresses the retry with zero second send.", P,
- "C: And when a user replies STOP or unsubscribes, our webhook receiver writes straight through to Cassandra and updates the user's Redis consent bit in under a second—and when a deferred quiet-hour message wakes up at eight a.m., it re-runs the consent check before entering the dispatch queue."],
- cap="Atomic dedup and consent check in Redis, with re-check after quiet-hour deferral")
+push("Your Redis primary fails over and loses the last second of writes. The retry key is gone, and the retry arrives. Now what?")
+S(plain("Challenge 1 of 6 · one level deeper", "The cache is the fast filter; the durable row is the backstop", cards(
+  ("grn", "Same ID, same row", "<code>notif_id</code> is derived from (team, user, key): a duplicate writes the same ledger row, and carries the same push collapse ID."),
+  ("grn", "Conditional insert before SMS and email", "The dispatcher inserts the attempt <code>IF NOT EXISTS</code> before calling the vendor: only 15 % of sends, ~17,000/s at peak, pay for it."),
+  ("red", "What is still at-least-once", "A crash after the vendor accepted and before we recorded it: we send again. For a login code, twice beats never."), cols=3)), [
+ P, "C: Redis replicates asynchronously, so this can happen, and I won't pretend otherwise. First, because the notification ID is derived from team, user and key, the duplicate writes the same ledger row, and a duplicate push carries the same collapse ID, so it replaces the first one.", P,
+ "C: Second, for the channels where a duplicate can't be replaced, SMS and email, the dispatcher inserts the attempt only if it doesn't exist, before calling the vendor. That costs a coordination round on fifteen percent of sends, about seventeen thousand a second at peak.", P,
+ "C: Third, the honest limit. If a worker dies after the vendor accepted and before it recorded that, we will send again. Between us and a vendor, delivery is at-least-once, and for a login code, twice is better than never."])
 
 say_slide([
- "<b>One central policy gate</b>: callers never talk straight to a delivery queue",
- "<b>One atomic Lua script on <code>{user_id}</code></b>: 72h dedup, consent, local quiet hours, 24h cap",
- "<b>Defer, don't drop</b>: quiet-hour traffic waits in 15-minute wake buckets and re-checks consent at 08:00"], [
- "[+]", "V: If asked, I'd say: no product team enqueues directly to a dispatcher; every intent passes through a central policy gate.",
- "[+]", "V: Because all Redis keys for a user share the user-ID hash tag, one atomic Lua script enforces seventy-two-hour deduplication, channel consent, local quiet hours, and the rolling daily cap in under a millisecond.",
- "[+]", "V: Non-critical messages during quiet hours wait in fifteen-minute wake buckets and re-verify consent at eight a.m., while STOP webhooks write straight through to Redis in under a second.",
+ "<b>One central gate</b>: no team publishes straight to a delivery queue",
+ "<b>One atomic script per user</b>: claim the key, check consent and quiet hours, count the cap",
+ "<b>Exact on intents, at-least-once at the vendor</b>: a durable row and a conditional insert back the cache"], [
+ P, "V: If asked, I'd say: every notification passes one central gate; no team publishes straight to a queue.",
+ P, "V: One atomic script on the user's shard claims the retry key, checks consent and quiet hours, and counts against the cap, so a race can't slip between those steps.",
+ P, "V: And I'm exact about intents and honest about vendors: a derived notification ID and a conditional insert back up the cache, and between us and a vendor it's at-least-once.",
  "[pause: 1.0]",
- "N: That fix creates the next question: every approved message now enters the queue. What happens when marketing drops four hundred million approved messages into it at once?"])
+ "N: That fix creates the next question: everything approved now enters one queue. What happens when four hundred million approved messages arrive at once?"])
 
 # ───────── Challenge 2 · 400 M marketing blast vs a password reset ─────────
-challenge(2, T, "400 M marketing blast vs a password reset", "A marketing campaign to 400 million users is queued. Ten seconds later, a user requests a password reset. What happens to that password reset?",
-          ["N: Challenge two is the probe that separates strong from average: head-of-line blocking between bulk and critical traffic."])
+challenge(2, T, "A 400 million blast and a password reset", "A marketing campaign to four hundred million users is queued. A password reset comes in ten seconds later. What happens to it?",
+          ["N: Challenge two is the question that separates strong from average."])
 
-S(trace("Challenge 2 of 6 · the trace", "One FIFO queue puts 400 million promos ahead of a 10-minute reset code", [
-  ("09:00:00", "Marketing launches <code>spring_sale</code>: 400 M messages enter the Kafka queue"),
-  ("09:00:10", "User <code>u-99</code> clicks 'Forgot password': reset code <code>839201</code> (expires in 10 min) enters at offset 400,000,001"),
-  ("09:00 → 10:02", "Dispatchers drain at peak 110,000/s: 400 M ÷ 110,000/s = " + B("3,636 seconds (60.6 minutes)")),
-  ("10:00:46", B("Password reset arrives 1 hour later; the code expired 50 minutes ago"))],
-  hedge=("The trap", "Putting a priority integer inside a single Kafka topic does nothing—consumers read partitions sequentially.")), [
- "C: Let's trace the arithmetic.", P,
- "C: At nine a.m., marketing launches spring_sale, queuing four hundred million messages.", P,
- "C: Ten seconds later, user u-99 clicks Forgot Password. Their ten-minute reset code lands at offset four hundred million and one.", P,
- "C: Even draining at our full hundred-and-ten-thousand-a-second bulk capacity, four hundred million divided by a hundred and ten thousand is three thousand six hundred and thirty-six seconds—one full hour.", P,
- "C: The password reset arrives fifty minutes after its code expired.", P,
- "C: And notice: adding a priority column to a single Kafka topic doesn't fix this, because Kafka partitions are read sequentially from the head."])
+stage("Challenge 2 of 6 · the trace", "One queue puts the reset code behind the whole campaign", "seq-c2-blast", [
+ "C: Trace it.", P,
+ "C: At nine, marketing launches the spring sale: four hundred million messages into the queue.", P,
+ "C: Ten seconds later a user asks to reset a password. The code is valid for ten minutes.", P,
+ "C: The dispatchers drain at full bulk speed, in arrival order.", P,
+ "C: Thirty-six hundred seconds of messages are ahead of the code.", P,
+ "C: At ten o'clock, the code arrives.", P,
+ "C: It expired fifty minutes ago."],
+ q=True, red=True, cap="Challenge 2 trace: a reset code behind 400 M campaign messages")
 
-zoom("Challenge 2 of 6 · the break", "One shared queue starves critical traffic behind bulk fan-out", "lane-break", strip(("case", "Naive answer", "“Add a priority field to the message payload and sort in the worker.”"),
-                  ("case", "Break", "A worker can only sort what is already in its memory buffer; 399.9 million messages in Kafka still sit ahead of the password reset.")), [
- "C: Inside the policy gate, look at the template renderer and the lane router.", P,
- "C: The lane router is marked.", P,
- "C: The naive answer is to add a priority field to the JSON payload.", P,
- f"C: That fails because a consumer only sees the few hundred messages in its prefetch buffer while four hundred million records sit ahead of the reset code on disk, breaking {ps('L1')}."], q=True, red=True, cap="C4 component zoom: the lane router writing to a single queue")
+zoom("Challenge 2 of 6 · the break", "The router has one line to publish into", "lane-break",
+  strip(("case", "Naive answer", "“Put a priority field on the message and let the workers sort.”"),
+        ("case", "Why it fails", "A worker can only sort what it has already fetched. The reset is behind hundreds of millions of records it has not read.")), [
+ "C: Inside the gate, the lane router.", P,
+ "C: It is marked: it publishes everything into one line.", P,
+ "C: The naive answer: add a priority field and let workers sort.", P,
+ f"C: But a worker can only sort what it has fetched, and the reset is hundreds of millions of records further back. {ps('L1')} breaks."],
+ q=True, red=True, cap="C4 component zoom: the lane router writes one queue")
 
-mech_slide(2, 5, "Physically isolated priority lanes and worker pools", pid("L1"),
-           "Split the bus into physically separate topics (notif.critical, notif.high, notif.bulk) with dedicated dispatcher pools, and lock priority class to the registered template ID.",
-           "A 400 M campaign delaying a 2FA code or password reset; a bulk backlog consuming critical worker threads.",
-           "Three topic families and consumer fleets to operate; reserved critical capacity that sits partly idle off-peak.", [
- "C: The mechanism.", P, f"C: It protects {ps('L1')}.", P,
- "C: Split the message bus into physically separate Kafka topics—critical, high, and bulk—each with its own dedicated dispatcher consumer group, and bind the priority class to the registered template ID rather than caller input.", P,
- "C: It rules out any marketing campaign delaying a password reset or two-factor code, and stops bulk traffic from stealing critical worker threads.", P,
- "C: It costs three topic families to run and a reserved critical worker fleet sized for seven thousand messages a second."], part="Mechanism")
+mech_slide(2, 5, "Physically separate lanes, and a class nobody can claim", pid("L1"),
+           "Separate topics for critical, high and bulk, each with its own consumers. The class comes from the registered template, never from the request.",
+           "A campaign delaying a login code; bulk work occupying the workers that serve it.",
+           "Three topic families and fleets; reserved critical capacity that idles most of the day.", [
+ "C: The mechanism.", P,
+ f"C: It protects {ps('L1')}.", P,
+ "C: Three separate sets of topics, critical, high and bulk, each with consumers of its own. And the class is a property of the approved template, not a field the caller fills in.", P,
+ "C: That rules out a campaign delaying a login code, and bulk work occupying the workers the code needs.", P,
+ "C: It costs three families of topics and workers, and critical capacity that sits mostly idle. That idleness is what we're buying."], part="Mechanism")
 
-zoom("Challenge 2 of 6 · the fix, one level down", "Three physical Kafka lanes, priority locked to the template", "lane-fix", strip(("fixb", "Mechanism", "<code>notif.critical</code> (2FA, password reset, fraud: p99 ≤ 3 s, dedicated pool); <code>notif.high</code> (DMs, order updates: &lt; 30 s); <code>notif.bulk</code> (campaigns: rate-paced expander). Priority is read from <code>template.priority_class</code>."),
-                  ("whyb", "Covers, and does not", "Complete bulk isolation: 400 M jobs in <code>notif.bulk</code> add 0 ms to <code>notif.critical</code>. Does not stop a tenant from flooding a critical template unless we quota each tenant.")) + rejl(*ST.rej(2)), [
- "C: On the policy gate zoom, two components enforce this.", P,
- "C: The template renderer,", P, "C: and the lane router.", P,
- "C: One level down: we run three physically separate Kafka topics. Critical is for two-factor codes, password resets, and security alerts, with a dedicated worker pool sized for seven thousand a second. High is for direct messages and order updates, which can borrow idle bulk workers. Bulk is for campaigns, fed by a rate-paced campaign expander so four hundred million rows aren't even dumped into Kafka all at the same second. And priority is locked to the approved template row in PostgreSQL.", P,
- "C: That guarantees zero head-of-line blocking between a four-hundred-million-user campaign and a password reset.", P,
- "C: Rejected: one FIFO Kafka topic with a priority integer in the payload. Sequential partition reads still block behind the four hundred million bulk records."], cap="C4 component zoom: template-locked priority and three isolated lanes")
+zoom("Challenge 2 of 6 · the fix, one level down", "Three lanes, and the class locked to the template", "lane-fix",
+  strip(("fixb", "Mechanism", "<code>notif.critical</code> (login codes, fraud) with a reserved fleet sized for 7,000/s; <code>notif.high</code> (orders, messages); <code>notif.bulk</code> fed by a rate-paced campaign expander. The router reads <code>template.priority_class</code>."),
+        ("whyb", "Covers, and does not", "A bulk backlog adds nothing to the critical lane. It does not stop one team from flooding the critical lane itself.")) + rejl(*ST.rej(2)), [
+ "C: Two components change.", P,
+ "C: The template renderer, which reads the class.", P, "C: and the lane router.", P,
+ "C: One level down: critical carries login codes and fraud alerts, with a fleet reserved for about seven thousand a second. High carries orders and messages and can borrow idle bulk workers. Bulk is fed by a campaign expander that releases audience chunks at the rate vendors will accept, so four hundred million jobs never sit in the log at once.", P,
+ "C: A bulk backlog now adds nothing to the critical lane. A team abusing the critical lane is another matter.", P,
+ "C: Rejected: one topic with a priority number in the payload. It is still read in order."],
+ cap="C4 component zoom: three priority lanes, class read from the template")
+
+stage("Challenge 2 of 6 · the data delta", "The class lives on the template, the quota per team", "erd-c2", [
+ "C: Two additions.", P,
+ "C: The template gets a priority class, set when it is reviewed.", P,
+ "C: And the cache gets a token bucket per team, which the next push needs."],
+ cap="Data delta, challenge 2: template.priority_class and a per-team bucket")
+
+api_build("Challenge 2 of 6 · the API delta", "The job gets a class; a team over its rate is told", "DispatchJob", [
+  ("message DispatchJob {\n  string notif_id = 1; ...", (), "old"),
+  ("  Priority priority = 5;   // from template", ("L1",)),
+  ("}\n// POST /v1/notifications, team over rate:", (), "old"),
+  ("HTTP 429  Retry-After: 2", ("L1",))], [
+ "C: The contracts.", P,
+ "C: The dispatch job carries a priority, filled in by the router from the template. The submit request still has no such field.", P,
+ "C: And a team that exceeds its rate gets four-twenty-nine with a retry-after, at intake, before it costs anything."],
+ label="protobuf", lang="pseudo", delta=True)
 
 S(tech(**ST.tech("bus")), ST.say("bus"))
 
-push("One buggy service enters a loop and submits 50,000 notifications a second using a critical transactional template. How do you stop one tenant from starving the other nineteen?")
-S(plain("Challenge 2 of 6 · one level deeper", "Per-tenant token buckets and fair-share partitioning on the critical lane", cards(
-  ("grn", "Template-locked priority", "Callers cannot pass <code>priority=critical</code>; only security-reviewed templates carry the critical class."),
-  ("amb", "Per-tenant token bucket", "Each of the 20 tenants has a Redis token bucket per priority class (e.g. Orders = 1,500/s critical); excess gets <code>429 Retry-After</code> at intake."),
-  ("red", "Quarantine lane on runaway", "A tenant that trips its critical quota for > 10 s is shunted to a quarantine topic and pages that tenant's on-call, leaving the other 19 tenants at 100 %."), cols=3)), [
- P, "C: Three defenses stop a runaway tenant on the critical lane. First, priority is locked to security-reviewed templates, so a marketing service cannot even reference a critical template ID.", P,
- "C: Second, each of our twenty tenants has a contracted token bucket in Redis per priority class—for example, fifteen hundred critical sends a second for Orders. Anything above their burst limit is rejected at the API with four-twenty-nine Retry-After or overflowed into a tenant quarantine topic.", P,
- "C: Third, tripping the critical quota pages the owning tenant team while the other nineteen tenants continue on the critical lane with zero queuing delay."])
+push("One team has a bug and submits fifty thousand notifications a second with a critical template. How do the other nineteen survive?")
+S(plain("Challenge 2 of 6 · one level deeper", "A bucket per team and class, and a place to put the flood", cards(
+  ("grn", "Per-team token bucket", "Each team has a contracted rate per class; above it, <code>429</code> at intake."),
+  ("amb", "Quarantine, don't drop", "A team over its critical rate for 10 s is shunted to its own overflow topic, drained when the critical lane is idle."),
+  ("red", "Page the owner", "The alert goes to the team that flooded, not to the platform's on-call."), cols=3)), [
+ P, "C: Each team gets a contracted rate for each class, enforced at intake with a token bucket.", P,
+ "C: A team that stays over its critical rate is diverted into its own overflow topic, so nothing is lost, and it is drained when the lane has room.", P,
+ "C: And the page goes to that team. The other nineteen never notice."])
 
 say_slide([
- "<b>Three physical Kafka lanes</b>: <code>notif.critical</code>, <code>notif.high</code>, and <code>notif.bulk</code>",
- "<b>Dedicated critical dispatchers</b>: a 400 M bulk backlog adds 0 ms to a password reset",
- "<b>Priority locked to the template ID</b> + per-tenant token buckets at intake"], [
- "[+]", "V: If asked, I'd say: we separate critical, high, and bulk notifications into physically distinct Kafka topics with isolated dispatcher worker pools, so a four-hundred-million-user marketing blast adds zero milliseconds to a password reset.",
- "[+]", "V: Priority is bound to the registered template ID rather than chosen by the caller,",
- "[+]", "V: and each of the twenty product teams has a per-priority token bucket at intake so a runaway loop in one service cannot starve the other nineteen.",
+ "<b>Separate lanes with separate workers</b>, not a priority field",
+ "<b>The class belongs to the reviewed template</b>, never to the caller",
+ "<b>A rate per team and class</b> protects the critical lane from its own users"], [
+ P, "V: If asked, I'd say: priority is physical, separate topics with separate workers, so a campaign can't sit in front of a login code.",
+ P, "V: The class is set on the reviewed template, because every team believes its own message is urgent.",
+ P, "V: And each team has a rate per class, so one bug can't take the critical lane from everyone.",
  "[pause: 1.0]",
- "N: That fix creates the next question: the bulk lane is now safely draining four hundred million campaign messages. What if the campaign itself has a bad typo?"])
+ "N: That fix creates the next question: the campaign now drains safely for an hour. What if it's wrong?"])
 
 # ───────── Challenge 3 · the campaign has a typo and 80 M have gone out ─────────
-challenge(3, T, "The campaign has a typo and 80 M have gone out", "That 400-million-user campaign has an embarrassing typo in the title, and 80 million have already gone out when the PM hits cancel. What can you actually do, and how fast does it stop?",
-          ["N: Challenge three tests the kill switch—and whether the candidate states its real-world limits honestly."])
+challenge(3, T, "The typo, 80 million in", "That campaign has an embarrassing typo, and eighty million have already gone out when someone presses cancel. What can you actually do, and how fast does it stop?",
+          ["N: Challenge three tests the stop, and whether the candidate is honest about its limits."])
 
-S(trace("Challenge 3 of 6 · the trace", "Cancelling a DB row leaves 40 million messages draining", [
-  ("09:00:00", "Campaign <code>c-55</code> (400 M users) expands into <code>notif.bulk</code>"),
-  ("09:12:08", "80.1 M sent; PM clicks Cancel; 40 M more sit in Kafka partitions"),
-  ("09:12:09", "Naive cancel sets <code>state='cancelled'</code> in Postgres → stops expander only"),
-  ("09:12 → 09:18", B("Dispatchers keep draining the 40 M queued jobs for 6 more minutes"))],
-  hedge=("Target", "Zero new sends within 5 s of Cancel, plus exact sent vs halted counts.")), [
- "C: Trace twelve minutes into a four-hundred-million-user campaign.", P,
- "C: Campaign c-55 is expanding into bulk partitions.", P,
- "C: At eighty million sent, the PM spots a typo and clicks Cancel while forty million more sit in Kafka.", P,
- "C: Updating PostgreSQL stops the expander,", P,
- "C: but dispatchers keep draining those forty million queued jobs for six more minutes.", P,
- "C: We need zero external sends within five seconds of Cancel."])
+stage("Challenge 3 of 6 · the trace", "Marking a row cancelled stops nothing that is already queued", "seq-c3-cancel", [
+ "C: Trace it.", P,
+ "C: At nine, campaign c-fifty-five starts.", P,
+ "C: It expands into jobs on the bulk lane.", P,
+ "C: Twelve minutes in, eighty million are sent and forty million more are already queued.", P,
+ "C: The marketing lead spots the typo and cancels.", P,
+ "C: The campaign row is marked cancelled.", P,
+ "C: The dispatchers never read that row. They keep receiving the queued jobs.", P,
+ "C: And that goes on for six more minutes."],
+ q=True, red=True, cap="Challenge 3 trace: a database cancel does not reach messages already queued")
 
-zoom("Challenge 3 of 6 · the break", "Messages already in Kafka bypass a control-plane database update", "kill-break", strip(("case", "Naive answer", "“Stop the campaign generator job and delete the queued messages from Kafka.”"),
-                  ("case", "Break", "Kafka logs are immutable append-only segments: you cannot delete by campaign_id from the middle of 512 partitions.")), [
- "C: Look at the lane router at the tail of the policy gate.", P,
- "C: Once the lane router writes a batch of campaign messages into Kafka's five hundred and twelve bulk partitions, those logs are append-only.", P,
- "C: You cannot run a DELETE WHERE campaign_id equals c-55 against Kafka.", P,
- f"C: Without a check downstream of the queue, {ps('S3')} fails for tens of millions of queued messages."], q=True, red=True, cap="C4 component zoom: once routed into Kafka, messages cannot be deleted from the log")
+zoom("Challenge 3 of 6 · the break", "Once routed, a job is out of the control plane's reach", "kill-break",
+  strip(("case", "Naive answer", "“Stop the campaign job, then delete its messages from the queue.”"),
+        ("case", "Why it fails", "A log cannot delete by campaign from the middle of its partitions. Stopping the expander leaves what is already inside.")), [
+ "C: The lane router is the last place that knows about campaigns.", P,
+ "C: It is marked: after it publishes, nothing looks back.", P,
+ "C: The naive answer: stop the expander and delete the queued messages.", P,
+ f"C: But a log can't delete by campaign from the middle of its partitions. Without a check after the queue, {ps('S3')} fails for tens of millions of messages."],
+ q=True, red=True, cap="C4 component zoom: routed jobs cannot be recalled from the log")
 
-mech_slide(3, 5, "Two-stage kill switch + pre-send dispatcher barrier", pid("S3"),
-           "Set campaign=halted in Postgres, broadcast halt:{id} via Redis pub/sub to every worker's RAM (< 1 s), stop the chunked expander, and drop queued jobs right before the socket.",
-           "Millions of queued Kafka records draining after cancel.",
-           "1-ns in-memory map check per send; fast-draining halted jobs in the ledger.", [
- "C: Mechanism three: a two-stage kill switch.", P, f"C: It protects {ps('S3')}.", P,
- "C: Halt the chunked expander, broadcast the halted ID via Redis pub/sub into every dispatcher's RAM in under a second, and check that set right before the provider socket.", P,
- "C: It rules out queued Kafka records continuing to fire after cancel.", P,
- "C: It costs one nanosecond map lookup per send."], part="Mechanism")
+mech_slide(3, 5, "Stop the source, and check at the socket", pid("S3"),
+           "Mark the campaign halted, publish it to every dispatcher, stop the expander; each dispatcher checks an in-memory halted set just before calling the vendor.",
+           "Queued jobs firing after a cancel; a dispatcher that missed the message, because it also re-reads the set every 2 s.",
+           "A lookup on every send; a few seconds in which sends already on the wire complete.", [
+ "C: The mechanism.", P,
+ f"C: It protects {ps('S3')}.", P,
+ "C: Two stages. Stop the source: mark the campaign halted and stop expanding it. And check at the last moment: publish the halt to every dispatcher, which keeps the halted set in memory and looks at it just before calling the vendor.", P,
+ "C: That rules out queued jobs firing after the cancel, including on a dispatcher that missed the broadcast, because each one re-reads the set every two seconds.", P,
+ "C: It costs a memory lookup on every send, and whatever is already on the wire completes."], part="Mechanism")
 
-stage("Mechanism 3 · at protocol level", "Cancel broadcast in under a second, enforced right before the provider call", "seq-killswitch", [
- "C: Here is the kill switch at protocol level.", P,
- "C: The PM calls POST campaigns c-55 cancel after eighty million have gone out.", P,
- "C: The API updates campaign c-55 to halted in PostgreSQL,", P,
- "C: adds c-55 to the Redis halted set, and publishes halt c-55 on Redis pub/sub.", P,
- "C: The API returns two hundred immediately.", P,
- "C: Every dispatcher worker receives the pub/sub push in under one second—with a two-second poll fallback in case a pub/sub message drops—and inserts c-55 into its local in-process halt set.", P,
- "C: As the remaining queued jobs for c-55 drain off Kafka,", P,
- "C: the dispatcher's pre-send guard sees c-55 in its local halt set and drops the send before opening a provider socket.", P,
- "C: It batch-writes state equals halted to the ledger and increments the campaign's halted counter.", P,
- "C: Zero messages reach APNs, FCM, SES, or Twilio after second one."],
- cap="Two-stage campaign kill switch: Redis pub/sub broadcast + pre-send guard at the dispatcher")
+stage("Mechanism 3 · at protocol level", "Cancel, broadcast, and a barrier at the socket", "seq-killswitch", [
+ "C: At protocol level.", P,
+ "C: The marketing lead cancels c-fifty-five.", P,
+ "C: The API marks the campaign row halted, with the time.", P,
+ "C: It adds the campaign to the halted set in the cache and publishes it.", P,
+ "C: It answers with the state and how many already went.", P,
+ "C: Every dispatcher gets the broadcast within about a second.", P,
+ "C: And, because broadcasts can be missed, re-reads the set every two seconds.", P,
+ "C: Before each send it checks: is this campaign halted? Then drop.", P,
+ "C: Dropped jobs are counted as halted, so every intent still resolves.", P,
+ "C: Five seconds at worst, and nothing new leaves."],
+ cap="Kill switch: broadcast plus a pre-send barrier, with a 2 s re-read as the backstop")
 
-zoom("Challenge 3 of 6 · the fix, one level down", "Chunked expansion + in-process pre-send cancel barrier", "kill-fix", strip(("fixb", "Mechanism", "Expander reads 10k-user chunks, checking <code>campaigns:halted</code>. Dispatchers keep a local <code>halted</code> map via Redis pub/sub (1 s) + 2 s poll; halted jobs skip provider and mark <code>halted</code>."),
-                  ("whyb", "Covers, and does not", "Halts 320 M remaining jobs in 1–2 s (≤ 5 s target). Cannot recall delivered SMS or email.")) + rejl(*ST.rej(3)), [
- "C: On the zoom, the lane and kill router works with the dispatcher's pre-send guard.", P,
- "C: The lane and kill router is marked.", P,
- "C: Rather than dumping four hundred million jobs at once, the expander checkpoints ten-thousand-user chunks, while every dispatcher checks its local halted map right before the socket.", P,
- "C: That stops all three hundred and twenty million remaining notifications in one to two seconds.", P,
- "C: Rejected: scanning and deleting pending messages out of Kafka partitions."], cap="C4 component zoom: chunked expansion and pre-send cancel barrier")
+zoom("Challenge 3 of 6 · the fix, one level down", "The router releases in chunks and stops releasing", "kill-fix",
+  strip(("fixb", "Mechanism", "The expander releases 10,000-user chunks and checks the halt before each one. Dispatchers hold the halted set in memory: broadcast in ~1 s, re-read every 2 s; a halted job is recorded, not sent."),
+        ("whyb", "Covers, and does not", "Stops everything not yet handed to a vendor, including deferred messages. It cannot recall what a vendor has accepted.")) + rejl(*ST.rej(3)), [
+ "C: The router carries the fix.", P,
+ "C: It is marked.", P,
+ "C: It releases the audience in chunks of ten thousand and checks for a halt before each, and every dispatcher holds the halted set, with a two-second re-read.", P,
+ "C: That stops everything not yet handed to a vendor, deferred messages included. What a vendor accepted is gone.", P,
+ "C: Rejected: deleting messages out of the queue. The log is append-only; check at the reader instead."],
+ cap="C4 component zoom: chunked release and the halt check")
 
-S(plain("Challenge 3 of 6 · the pre-send guard in code", "Ten lines in the dispatcher worker guarantee a halted campaign never fires",
-  pseudo('# local_halted synced via Redis pub/sub + 2 s poll\ndef dispatch(msg):\n  cid = msg.campaign_id\n  if cid in local_halted:\n    ledger.mark_halted(msg.user_id, msg.notif_id)\n    return HALTS_DROPPED\n  if not redis.sismember("campaigns:halted", cid):\n    return adapter.send(msg)\n  local_halted.add(cid)\n  ledger.mark_halted(msg.user_id, msg.notif_id)',
-         hl=(4, 5, 7))), [
- "C: Here is the pre-send guard in pseudocode, ten lines.",
- "C: Line three checks the worker's in-process local_halted set in nanoseconds. If the campaign ID is present, line four marks the ledger row halted and returns without touching the network.",
- "C: Even if a worker missed the pub/sub packet during a brief reconnect, its two-second background refresh—or a Redis membership check per batch on line seven—catches the halt within our five-second bound."])
+S(plain("Challenge 3 of 6 · the barrier", "A few lines in the dispatcher, just before the socket",
+  pseudo('# halted: set in memory, fed by broadcast\nevery 2s: halted = cache.members("halted")\n\ndef before_send(job):\n  if job.campaign_id in halted:\n    ledger.resolve(job.notif_id, HALTED)\n    return DROP\n  if job.expired():\n    ledger.resolve(job.notif_id, FAILED)\n    return DROP\n  return SEND', hl=(2, 5, 6))), [
+ "C: The barrier in pseudocode. Line two is the backstop for a missed broadcast. Line five is the check itself, in memory, so it costs nothing worth measuring. Line six records the outcome: a halted notification is resolved, not lost. And line eight applies the same idea to staleness: a message past its useful life is not sent."])
 
-push("The PM asks: what about the 80 million that already went out? Can you recall or fix any of them?")
-S(plain("Challenge 3 of 6 · one level deeper", "Be honest by channel: you cannot recall SMS or email, but you can retract in-app and overwrite push", table(["Channel", "Can we recall after send?", "What we actually do for the 80 M already sent"], [
-  ["<b>In-app inbox</b>", "<b>Yes (100 %)</b>", "We own the Cassandra store: mark <code>campaign c-55</code> retracted or update its rendered text so every subsequent inbox read sees the fix"],
-  ["<b>Mobile push (APNs / FCM)</b>", "<b>Overwrite if unread</b>", "Send a silent replacement push with the same <code>apns-collapse-id</code> / FCM <code>collapse_key = c-55</code> to overwrite the lock-screen banner in place"],
-  ["<b>Email (SES / SendGrid)</b>", "<b>No (once SMTP 250)</b>", "Cannot recall delivered email; never send an 'oops' blast to 80 M unless the typo is legally or financially harmful"],
-  ["<b>SMS (Twilio / Sinch)</b>", "<b>No (once at carrier)</b>", "Cannot recall delivered SMS; only cancel future-scheduled batches still sitting in a provider hold queue"]], "bt xs mx")), [
- "C: Here is the exact answer I give the PM, broken down by channel—because honesty here is a major Staff signal.", P,
- "C: First, for the in-app inbox: yes, one hundred percent. We own that database, so we mark campaign c-55 retracted—or update its template text—and every user who opens the app from this second on sees the clean state.", P,
- "C: Second, for mobile push: we cannot un-buzz a pocket, but both APNs and FCM support collapse identifiers. Because every campaign push carries apns-collapse-id or FCM collapse_key set to the notification or campaign key, we can push an updated banner with the same collapse ID, which silently replaces the typo on the lock screen of every phone where the user hasn't swiped it away yet.", P,
- "C: Third, for email: once the receiving mail server returns SMTP two-fifty OK, it cannot be recalled. Unless the typo is legally or financially dangerous, do not send a second 'oops' email to eighty million people—that doubles the annoyance.", P,
- "C: Fourth, for SMS: once handed to the carrier, it cannot be recalled. State that limit plainly upfront."])
+stage("Challenge 3 of 6 · the data delta", "What the halt needs to remember", "erd-c3", [
+ "C: The model.", P,
+ "C: On the campaign: how many were sent, and when it was halted. That's the honest answer to how many got it.", P,
+ "C: In the cache: the set of halted campaigns."],
+ cap="Data delta, challenge 3: sent_count, halted_at, and the halted set")
+
+api_build("Challenge 3 of 6 · the API delta", "Cancel answers with the truth; the job knows its campaign", "POST cancel", [
+  ('{"campaign_id": "c-55", "state": "halted",', (), "old"),
+  (' "sent": 80100000,', ("S3", "audit")),
+  (' "halted_at": "2026-04-01T09:12:09Z"}', ("audit",)),
+  ("message DispatchJob { ...", (), "old"),
+  ("  string campaign = 6; }", ("S3",))], [
+ "C: The contracts.", P,
+ "C: The cancel response now says how many already went out.", P,
+ "C: and when the halt took effect. That's what the marketing lead needs in the next five minutes.", P,
+ "C: And the job carries its campaign, because the barrier can't check what it doesn't know."], delta=True)
+
+push("And the eighty million that already went out? Can you take any of them back?")
+S(plain("Challenge 3 of 6 · one level deeper", "Be honest, channel by channel", table(["Channel", "After send", "What we do"], [
+  ["<b>In-app inbox</b>", "<b>yes</b>: we own it", "hide or correct the item; every later read sees the fix"],
+  ["<b>Push</b>", "partly", "a quiet replacement with the same collapse ID replaces a banner still on screen; one already swiped away would appear again"],
+  ["<b>Email</b>", "<b>no</b>", "send a second message only if the mistake is harmful"],
+  ["<b>SMS</b>", "<b>no</b>", "nothing; say so"]], "bt sm")), [
+ "C: Channel by channel, and the honesty is the point.", P,
+ "C: The in-app inbox: yes. We own it, so we correct or hide the item.", P,
+ "C: Push: partly. A replacement with the same collapse ID takes the place of a banner that's still showing. But for someone who swiped it away, it shows up as a new one, so use it only if the mistake is worth that.", P,
+ "C: Email: no, once the receiving server has it. A second apology to eighty million people is usually worse than the typo.", P,
+ "C: And SMS: no. Say that plainly."])
 
 say_slide([
- "<b>Two-stage kill switch</b>: halt the chunked expander + broadcast <code>halt:{campaign_id}</code> via Redis pub/sub in &lt; 1 s",
- "<b>Pre-send barrier at the dispatcher</b>: drops queued Kafka and quiet-hour jobs before the provider socket",
- "<b>Honest recall boundary</b>: retract in-app, overwrite unread push via <code>collapse-id</code>, never promise email/SMS recall"], [
- "[+]", "V: If asked, I'd say: cancelling a campaign halts the chunked expander and broadcasts the campaign ID over Redis pub/sub into every dispatcher worker's memory within a second.",
- "[+]", "V: Every dispatcher checks that in-memory halt set right before the provider socket, so the remaining three hundred and twenty million queued messages drain into the halted ledger state without a single external send.",
- "[+]", "V: For the eighty million already sent, I state the channel boundary honestly: we retract in-app rows immediately, overwrite unread lock-screen push banners using APNs and FCM collapse IDs, and state plainly that delivered emails and SMS messages cannot be recalled.",
+ "<b>Stop the source and check at the socket</b>: chunked release, plus a halted set in every dispatcher",
+ "<b>A broadcast with a 2 s re-read</b> keeps the 5-second promise even when a message is missed",
+ "<b>State what cannot be recalled</b>: correct the inbox, replace some pushes, never promise email or SMS"], [
+ P, "V: If asked, I'd say: cancel stops the campaign expander and publishes the halt to every dispatcher, which checks it in memory right before calling the vendor.",
+ P, "V: A re-read every two seconds covers a missed broadcast, so the five-second promise doesn't depend on one message arriving.",
+ P, "V: And I say what I can't take back: I can correct our inbox and replace some push banners, not a delivered email or text.",
  "[pause: 1.0]",
- "N: That fix creates the next question: when a message is cleared to send, what happens when the external push provider times out and we try to fall back to email or SMS?"])
+ "N: That fix creates the next question: a message is cleared to send. The vendor doesn't answer. Now what?"])
 
-# ───────── Challenge 4 · push times out, fallback duplicates & burns SMS ─────────
-challenge(4, T, "Push fails, you fall back, and the push actually arrived", "Push times out, so your worker falls back to email or SMS. Then it turns out the push actually arrived, and the user gets both. How do you handle provider failures and fallback without duplicating or blowing up the SMS bill?",
-          ["N: Challenge four goes inside the channel dispatchers: ambiguous timeouts, duplicate fallback, and the twelve-million-dollar SMS cliff."])
+# ───────── Challenge 4 · push times out, fallback duplicates ─────────
+challenge(4, T, "The push that failed, and arrived", "A push times out, so you fall back to another channel. Then the push arrives anyway, and the user gets both. How do you handle provider failure and fallback?",
+          ["N: Challenge four goes inside the dispatchers: unknown outcomes, and a twelve-million-dollar fallback."])
 
-S(trace("Challenge 4 of 6 · the trace", "An ambiguous push timeout triggers duplicates and a $500k spike", [
-  ("14:00:00.0", "Dispatcher sends push <code>n-901</code> to FCM; socket times out at 1,000 ms"),
-  ("14:00:01.0", "Naive worker treats timeout as failure and fires fallback SMS ($0.02)"),
-  ("14:00:02.4", "FCM delivers the push anyway → " + B("phone gets both push and SMS")),
-  ("14:00 → 14:30", "30-min push brownout on 25 M alerts → " + B("$500,000 SMS burned in 30 min"))],
-  hedge=("Why it happens", "An HTTP timeout is ambiguous, and $0.02 SMS is never a free fallback target.")), [
- "C: Trace the failure.", P,
- "C: At two p.m., push n-901 to FCM times out at one second.", P,
- "C: A naive worker immediately fires fallback SMS.", P,
- "C: Two seconds later, FCM delivers the packet it had already received—so the user gets both.", P,
- "C: Worse, a thirty-minute push brownout across twenty-five million alerts burns five hundred thousand dollars in SMS.", P,
- "C: An HTTP timeout is not a negative ack, and two-cent SMS is not free."])
+stage("Challenge 4 of 6 · the trace", "A timeout treated as failure, and the bill", "seq-c4-dup", [
+ "C: Trace it.", P,
+ "C: At two in the afternoon a dispatcher sends push n-nine-oh-one.", P,
+ "C: A second passes with no answer.", P,
+ "C: The naive worker calls that failure and sends an SMS.", P,
+ "C: The SMS arrives.", P,
+ "C: Then the push, which the gateway had accepted all along, arrives too.", P,
+ "C: The user has the same alert twice.", P,
+ "C: And if the push gateway is slow for half an hour, that is estimate six: thirteen and a half million texts."],
+ q=True, red=True, cap="Challenge 4 trace: a timeout read as failure duplicates the alert and burns SMS")
 
-stage("C4 level 3 · the channel dispatchers", "Inside the channel dispatchers: six components", "comp-disp", [
- "C: Let's open the channel dispatchers container at C4 level three before marking the break.", P,
- "C: On the top row, the pre-send guard consumes from the priority queues and checks the Redis kill flag and lease, then hands off to the provider pacer—which enforces per-vendor token buckets and circuit breakers—and the channel adapters for push, email, SMS, and in-app.", P,
- "C: The adapters talk to external providers and record every attempt through the ledger writer into Cassandra.", P,
- "C: On the left of row two, the fallback engine handles timeouts and step-up rules, while the token and bounce hygiene component processes delivery receipts and bounces arriving from the webhook receiver."],
+stage("C4 level 3 · the channel dispatchers", "Inside the dispatchers: six components", "comp-disp", [
+ "C: Before marking the break, the whole dispatcher container.", P,
+ "C: The pre-send guard consumes the lanes and checks the cache; the provider pacer holds each vendor's rate limit.", P,
+ "C: The channel adapters talk to the vendors, and the ledger writer records every attempt.", P,
+ "C: And on the second row, the fallback engine, and token and bounce hygiene, which will receive what vendors send back."],
  cap="C4 component view: inside the channel dispatchers")
 
-zoom("Challenge 4 of 6 · the break", "Immediate fallback on an ambiguous timeout violates no-duplicate-send", "fb-break", strip(("case", "Naive answer", "“Wrap the push call in a try/catch; on timeout or 5xx, call the email or SMS adapter.”"),
-                  ("case", "Break", "A timeout is ambiguous—the provider often delivers it seconds later. Immediate fallback sends a duplicate across channels.")), [
- "C: On the dispatcher component view, look at the channel adapters and the fallback engine.", P,
- "C: The channel adapters are marked,", P,
- "C: and so is the fallback engine.", P,
- "C: The naive answer wraps the push call in a try-catch and calls the next channel on any error or timeout.", P,
- f"C: Because a network timeout after sending the request bytes is ambiguous, immediate fallback violates {ps('S1')} and turns any push hiccup into a duplicate storm."], q=True, red=True, cap="C4 component zoom: channel adapters and fallback engine")
+zoom("Challenge 4 of 6 · the break", "An adapter reports 'timeout' and the fallback believes it", "fb-break",
+  strip(("case", "Naive answer", "“Wrap the push in try/except; on any error, call the SMS adapter.”"),
+        ("case", "Why it fails", "A timeout is not a no. The outcome is unknown, so a second channel may be a second copy.")), [
+ "C: Two components.", P,
+ "C: The adapters, which return only success or error.", P, "C: and the fallback engine, which acts on it at once.", P,
+ "C: The naive answer: catch the error and call the next channel.", P,
+ "C: But a timeout isn't a no. The outcome is unknown."],
+ q=True, red=True, cap="C4 component zoom: adapters and fallback engine")
 
-mech_slide(4, 5, "Receipt-gated CAS fallback + vendor circuit breakers", pid("S1") + " and " + pid("L2"),
-           "Permanent 410 → fall back immediately. Ambiguous timeout/5xx → retry with jitter + collapse key, wait T_wait (15 s) for webhook receipt, and run Redis CAS before stepping up.",
-           "Cross-channel duplicate notifications and retry storms on a brown vendor.",
-           "Webhook receipt receiver, 15–30 s fallback hold on timeouts, and secondary vendors.", [
- "C: Mechanism four: receipt-gated CAS fallback plus circuit breakers.", P, f"C: It protects {ps('S1')} and {ps('L2')}.", P,
- "C: Permanent four-ten errors fall back immediately. Ambiguous timeouts retry with jitter and the same collapse ID, wait fifteen seconds for a late delivery receipt, and require an atomic Redis compare-and-swap before stepping up.", P,
- "C: It rules out cross-channel duplicates and retry storms.", P,
- "C: It costs a webhook receiver, a fifteen-second hold on timeouts, and secondary vendor contracts."], part="Mechanism")
+mech_slide(4, 5, "Unknown is not failed: wait for proof, with an expiry", pid("S1") + " and " + pid("L2"),
+           "A permanent error falls back at once. A timeout retries the same push; the push expires; after the receipt wait, one compare-and-set claims the next channel if nothing was delivered.",
+           "Two channels for one alert while the first is still in flight; a fallback with no end.",
+           "A receipt path back from vendors and the app; 15 s or more before a second channel.", [
+ "C: The mechanism.", P,
+ f"C: It protects {ps('S1')} and {ps('L2')}.", P,
+ "C: Separate two kinds of error. A permanent one, such as an unregistered token, falls back at once. A timeout is unknown: retry the same push with the same IDs; give the push an expiry shorter than our patience, so the gateway stops trying; and after the wait, claim the next channel with a compare-and-set that succeeds only if nothing has reported delivery.", P,
+ "C: That rules out two channels racing for one alert, and a fallback that never resolves.", P,
+ "C: It costs a path for receipts and acks to come back, and fifteen seconds or more before the second channel."], part="Mechanism")
 
-stage("Challenge 4 of 6 · the C4 delta", "A webhook receiver closes the delivery feedback loop", "v3", [
- "C: That brings us to version three on our master container view.", P,
- "C: We add the webhook receiver container: external providers call it with delivery receipts, bounces, and opt-outs, which it writes to the state cache and dispatchers so the fallback engine knows whether an ambiguous push actually arrived."],
- vtag="V3", cap="V3: adding the webhook receiver to close the delivery loop")
+stage("Challenge 4 of 6 · the C4 delta", "V3 adds webhook ingest: the way back", "v3", [
+ "C: Version three adds the way back.", P,
+ "C: Webhook ingest: vendors call it with SMS delivery reports, email bounces and opt-out replies. It writes them to the cache and passes them to the dispatchers. Push proof arrives from our own app through the API, because the gateway sends none."],
+ vtag="V3", cap="V3: adds webhook ingest for vendor receipts, bounces and opt-outs")
 
-stage("Mechanism 4 · at protocol level", "A late delivery receipt blocks the fallback via compare-and-swap", "seq-fallback", [
- "C: Watch how the compare-and-swap prevents the duplicate at protocol level.", P,
- "C: The dispatcher sends push n-901 to APNs with collapse-id n-901.", P,
- "C: The socket times out at one second—we don't know if APNs accepted it.", P,
- "C: Instead of firing an email immediately, the fallback engine schedules a fifteen-second receipt timer in Redis.", P,
- "C: At second four, the phone wakes up and the delivery ack reaches our webhook receiver.", P,
- "C: The webhook receiver sets notif n-901 status to delivered in Redis.", P,
- "C: At second fifteen, the fallback timer fires.", P,
- "C: The fallback engine runs an atomic compare-and-swap in Redis: set channel to email only if status is not delivered.", P,
- "C: Redis rejects the swap because status is already delivered.", P,
- "C: The fallback is aborted—zero duplicate email or SMS—", P,
- "C: and the ledger row closes cleanly as delivered via push."],
- cap="Receipt-gated fallback: atomic CAS aborts the fallback when a late push ack arrives")
+stage("Mechanism 4 · at protocol level", "The app's ack arrives, and the fallback is refused", "seq-fallback", [
+ "C: At protocol level.", P,
+ "C: The dispatcher sends the push with a collapse ID, and an expiry fifteen seconds out.", P,
+ "C: A socket timeout: unknown.", P,
+ "C: It retries the same push, same IDs.", P,
+ "C: At four seconds the push arrives.", P,
+ "C: Our app acknowledges it.", P,
+ "C: and the API marks it delivered.", P,
+ "C: At eighteen seconds, both the wait and the push's expiry have passed.", P,
+ "C: The fallback engine tries to claim email, only if not delivered.", P,
+ "C: Refused.", P,
+ "C: No second channel."],
+ cap="Receipt-gated fallback: the compare-and-set is refused because the app already acknowledged")
 
-zoom("Challenge 4 of 6 · the fix, one level down", "Provider circuit breakers and CAS receipt fallback", "fb-fix", strip(("fixb", "Mechanism", "<code>410</code> → revoke &amp; fall back now. Timeout/<code>5xx</code> → retry + collapse key; &gt; 20 % errors trips breaker (SES → SendGrid, Twilio → Sinch); cross-channel fallback waits <code>T_wait</code> via Redis CAS."),
-                  ("whyb", "Covers, and does not", "Prevents duplicates on slow push and survives single-vendor outages. Still needs an SMS cost gate.")) + rejl(*ST.rej(4)), [
- "C: On the dispatcher zoom, three components work together.", P,
- "C: The pre-send guard,", P, "C: the provider pacer,", P, "C: and the fallback engine.", P,
- "C: If Twilio or SES crosses twenty percent errors, the circuit breaker shifts traffic to Sinch or SendGrid, while cross-channel fallback waits out T_wait and claims a Redis CAS.", P,
- "C: That covers slow push acks and single-vendor brownouts.", P,
- "C: Rejected: falling back to email or SMS the instant a push HTTP call times out."], cap="C4 component zoom: pre-send guard, provider pacer, and receipt-gated fallback engine")
+zoom("Challenge 4 of 6 · the fix, one level down", "Guard, pacer and fallback engine", "fb-fix",
+  strip(("fixb", "Mechanism", "Permanent error: fall back now. Timeout or 5xx: retry with jitter, same collapse ID; over 20 % errors opens that vendor's breaker and shifts to a second one. Push expiry ≤ the wait, then compare-and-set to the next channel."),
+        ("whyb", "Covers, and does not", "Removes the common duplicate. A delivered push whose ack is lost can still be followed by a fallback: we accept that for critical messages.")) + rejl(*ST.rej(4)), [
+ "C: Three components.", P,
+ "C: The pre-send guard, which holds the attempt claim.", P, "C: the provider pacer.", P, "C: and the fallback engine.", P,
+ "C: One level down: permanent errors fall back immediately. Timeouts and server errors retry with jitter and the same collapse ID. If a vendor passes twenty percent errors, its circuit breaker opens and traffic shifts to the second vendor. And the push expires no later than our wait, before the compare-and-set claims the next channel.", P,
+ "C: This removes the common duplicate. It doesn't remove all: a push that arrived whose ack got lost can still be followed by a fallback. For a critical message I accept that.", P,
+ "C: Rejected: falling back the instant a push call times out."],
+ cap="C4 component zoom: guard, pacer and receipt-gated fallback")
+
+S(dia("Challenge 4 of 6 · the lifecycle", "Two waiting states, each with its own clock", "state-notif",
+      cap="The lifecycle now: deferred until the wake time; awaiting a receipt before fallback"), [
+ "C: The lifecycle gains its two waiting states.", "[+*]",
+ "C: Deferred, from challenge one, wakes at the user's morning and goes back through the gate. Awaiting, new here, waits for a receipt, and leaves either to delivered, or to the next channel, or to failed. Every state has an exit and a clock."])
+
+stage("Challenge 4 of 6 · the data delta", "A notification gets attempts", "erd-c4", [
+ "C: And the attempts table promised in chapter three.", P,
+ "C: Delivery attempt: the notification, the attempt number, the channel, the vendor's message ID so a receipt can find it, and the status."],
+ cap="Data delta, challenge 4: delivery_attempt")
+
+api_build("Challenge 4 of 6 · the API delta", "Receipts come back in: from vendors, and from our app", "POST webhooks", [
+  ("POST /v1/webhooks/{vendor}", ("L2",)),
+  ("X-Signature: hmac-sha256=…", ("S2",)),
+  ('{"vendor_msg_id": "SM81",', ("L2",)),
+  (' "status": "undelivered"}', ("L2",)),
+  ("POST /v1/notifications/n-901:ack   (app)", ("S1",)),
+  ("message DispatchJob { ...", (), "old"),
+  ("  int32 attempt = 7; }", ("S1",))], [
+ "C: The new contracts.", P,
+ "C: A webhook endpoint per vendor.", P,
+ "C: It is signed, because an opt-out or a delivery report that anyone can forge is worthless.", P,
+ "C: with the vendor's message ID.", P,
+ "C: and the status.", P,
+ "C: An acknowledgement from our app, which is push's only proof.", P,
+ "C: And the job carries an attempt number, so a retry and a fallback are told apart."], delta=True)
 
 S(tech(**ST.tech("disp")), ST.say("disp"))
-
-push("What if push is down for an entire country and 25 million messages try to fall back to SMS at two cents each? How do you keep fallback from burning $500,000 in thirty minutes?")
-S(dia("Challenge 4 of 6 · one level deeper", "SMS is 2 % of volume and 97 % of the bill: gate SMS fallback by priority and budget", "cost",
-      chip=chips("2 % SMS = $12 M/mo", "no bulk → SMS fallback"), cap="Monthly notification bill by channel, and why SMS fallback is banned for non-critical traffic"), [
- "C: Look at the cost chart from our estimates. At baseline, push and in-app cost zero, email is three hundred and ninety thousand dollars a month, and just two percent SMS volume costs twelve million dollars a month.",
- "C: Look at the fifth pair of bars on the right: if a push outage triggers naive fallback to SMS across all lanes, the monthly bill jumps from twelve point four million to nearly twenty-seven million dollars. So we enforce two hard rules in the fallback engine: first, bulk and high-priority notifications may only fall back to in-app or email—never to SMS; only critical templates explicitly flagged allow_sms_fallback, like two-factor codes or fraud alerts, can step up to SMS. Second, every tenant has a daily SMS dollar circuit breaker in Redis that halts non-essential SMS before it can overspend."])
-
-say_slide([
- "<b>Separate permanent 410s from ambiguous timeouts</b>: fall back at once on <code>410</code>; wait for receipt timer on timeout",
- "<b>Atomic Redis CAS before fallback</b>: if a late push receipt arrived, abort the fallback send",
- "<b>Protect the $12 M/month SMS line</b>: dual-vendor circuit breakers + SMS fallback allowed only for <code>critical</code>"], [
- "[+]", "V: If asked, I'd say: we never fall back to a second channel immediately on an HTTP timeout, because a timeout is ambiguous and the push often arrives a few seconds later.",
- "[+]", "V: Instead, deterministic four-ten errors fall back at once, while timeouts wait a short receipt window and must win an atomic compare-and-swap in Redis against late delivery receipts from our webhook receiver.",
- "[+]", "V: And because two percent SMS volume is ninety-seven percent of our twelve-point-four-million-dollar monthly bill, only critical security templates are allowed to fall back to SMS, guarded by per-tenant daily dollar circuit breakers.",
- "[pause: 1.0]",
- "N: That fix creates the next question: the webhook receiver is now feeding us four-ten token errors, email bounces, and device changes. How do we keep stale tokens, bounce cliffs, and shared phones from breaking delivery and privacy?"])
-
-# ───────── Challenge 5 · stale tokens, 6 % bounce rate, and shared devices ─────────
-challenge(5, T, "Dead tokens, a 6 % bounce rate, and a shared phone", "Over six months, 30 % of device tokens go dead, one team's campaign hits a 6 % email bounce rate and gets your domain threatened with a block, and a user who logged out on a shared phone still sees the previous user's push banner. How do you fix channel hygiene?",
-          ["N: Challenge five is about long-term channel health and privacy: dead tokens, sender reputation across twenty teams, and shared-device leaks."])
-
-S(trace("Challenge 5 of 6 · the trace", "Three ways fire-and-forget delivery rots a platform", [
-  ("Month 6", "150 M stale tokens in DB → " + B("30 % of push capacity wasted on 410s")),
-  ("Tue 11:00", "Growth emails stale list on <code>mail.app.com</code> → " + B("6.2 % bounce rate")),
-  ("Tue 11:45", "Provider throttles domain → " + B("password reset emails land in spam")),
-  ("Any day", "Alice logs out on family iPad; Bob logs in → " + B("Alice's DM pops up on Bob's screen"))],
-  hedge=("The lesson", "Tokens, sender reputation, and device ownership mutate constantly outside our send path.")), [
- "C: Three operational decays hit every notification platform.", P,
- "C: Within six months, a hundred and fifty million dead tokens waste thirty percent of push capacity on four-ten responses.", P,
- "C: One bad marketing list hits a six point two percent bounce rate on a shared domain,", P,
- "C: causing providers to throttle password reset emails too.", P,
- "C: And when Alice logs out on a shared iPad and Bob logs in, Alice's DM preview pops up on Bob's screen.", P,
- "C: Channel state mutates outside our send path, so we must close the loop."])
-
-zoom("Challenge 5 of 6 · the break", "No feedback loop from provider errors and auth events back to user profiles", "rep-break", strip(("case", "Naive answer", "“Store a list of tokens per user and send to all of them; share one SES account across all teams.”"),
-                  ("case", "Break", "Dead tokens accumulate forever, one team's bounces poison password resets, and a device token stays bound to a logged-out user.")), [
- "C: Inside the channel dispatchers, look at the token and bounce hygiene component.", P,
- "C: It is marked.", P,
- "C: The naive design treats device tokens as an append-only list on the user row and sends all email from one domain and IP pool.", P,
- f"C: Without closed-loop hygiene, dead tokens pile up, one noisy campaign ruins critical email deliverability, and a logged-out device leaks private alerts, breaking {ps('S2')} and {ps('L1')}."], q=True, red=True, cap="C4 component zoom: token and bounce hygiene")
-
-mech_slide(5, 5, "Closed-loop hygiene, IP isolation, and atomic rebind", pid("S2") + " and " + pid("L1"),
-           "Revoke tokens on 410, globally suppress hard bounces, isolate critical vs bulk email onto separate subdomains and IP pools, and atomically rebind device_id on login/logout.",
-           "30 % dead-token waste, marketing bounces blocking resets, and shared-device push leaks.",
-           "Webhook ingestion, dedicated IP pools per class, and an auth logout hook.", [
- "C: Mechanism five: closed-loop hygiene, IP isolation, and atomic device rebind.", P, f"C: It protects {ps('S2')} and {ps('L1')}.", P,
- "C: Revoke tokens on four-ten, globally suppress hard bounces, separate critical and bulk email onto distinct subdomains and IP pools, and map each device token to at most one active user.", P,
- "C: It rules out dead-token waste, domain poisoning, and shared-device leaks.", P,
- "C: It costs webhook ingestion, dedicated IP warming, and a logout unbind hook."], part="Mechanism")
-
-zoom("Challenge 5 of 6 · the fix, one level down", "Bounce suppression, isolated domains, and single-owner tokens", "rep-fix", strip(("fixb", "Mechanism", "<code>410</code> → delete token. Hard bounce → global <code>suppressed=true</code> + auto-halt campaign at &gt; 3 % bounce. Separate <code>auth.mail.app.com</code> from <code>news.mail.app.com</code>."),
-                  ("whyb", "Covers, and does not", "Keeps dead tokens &lt; 1 % and protects 2FA/reset deliverability across all 20 teams.")) + rejl(*ST.rej(5)), [
- "C: On the dispatcher zoom, two components carry this fix.", P,
- "C: Token and bounce hygiene,", P, "C: and the ledger writer.", P,
- "C: Four-ten revokes the token immediately, hard bounces suppress the address globally, any campaign crossing three percent bounces auto-halts before the five percent cliff, and critical auth email runs on its own subdomain and IP pool.", P,
- "C: That keeps dead tokens under one percent and protects password resets.", P,
- "C: Rejected: sharing one email domain and IP pool across marketing and password resets."], cap="C4 component zoom: automated token revocation, bounce circuit breaker, and isolated IP pools")
-
 S(tech(**ST.tech("hook")), ST.say("hook"))
 
-push("Walk me through the shared iPad case one level deeper: what if Alice's phone goes offline in airplane mode before her logout call reaches your server?")
-S(plain("Challenge 5 of 6 · one level deeper", "Defense in depth on shared devices: atomic token rebind plus ID-only wake payloads", cards(
-  ("grn", "1 · Single active owner in DB", "Key the token table by <code>device_installation_id</code>: Bob's login executes an atomic rebind (unbind Alice → bind Bob) even if Alice's logout was lost."),
-  ("grn", "2 · ID-only push wake payload", "For sensitive notifications, the APNs/FCM payload carries only <code>notif_id</code>, never private text; the app's Notification Service Extension fetches the text with the current user's auth token."),
-  ("amb", "3 · Local OS tray wipe on logout", "The mobile SDK clears all delivered notifications from the OS notification centre the instant logout is tapped locally."), cols=3)), [
- P, "C: We use three layers of defense for shared devices so even an offline logout cannot leak private text. First, in our database, a device_installation_id can belong to at most one active user_id at a time: the moment Bob logs in on that iPad, his login atomically unbinds Alice from that token and binds Bob, even if Alice's earlier logout call was lost.", P,
- "C: Second, for any private or sensitive notification, the raw APNs or FCM push payload never contains the cleartext message body—it carries only the notification ID. When the push wakes the app's background Notification Service Extension, the extension fetches the body over HTTPS using the device's currently active session token. If Alice is no longer logged in, the extension drops the banner silently.", P,
- "C: Third, when a user taps logout, the local mobile SDK immediately clears our app's existing banners from the iOS or Android notification tray."])
+push("The push gateway is down for a whole country, and everything wants to fall back to SMS. What stops that?")
+S(dia("Challenge 4 of 6 · one level deeper", "SMS fallback is a permission, with a money limit", "cost",
+      chip=chips("critical templates only", "daily $ cap per team"), cap="Monthly bill by channel, and what naive push-to-SMS fallback adds"), [
+ "C: Look at the bill. Email is under half a million a month and SMS is twelve million. A half-hour push outage with naive fallback adds a quarter of a million. A whole day of it adds thirteen million, more than a normal month. So two rules in the fallback engine: only templates marked critical and explicitly allowed may fall back to SMS, everything else goes to the inbox or waits; and each team has a daily money limit for SMS, checked in the cache, that stops non-essential texts before they overspend."])
 
 say_slide([
- "<b>Closed-loop webhook hygiene</b>: <code>410</code> revokes the token; a hard bounce globally suppresses the address",
- "<b>Reputation bulkhead</b>: separate subdomains and dedicated IP pools for <code>critical</code> vs <code>bulk</code>, plus a 3 % bounce kill switch",
- "<b>Shared-device privacy</b>: atomic token rebind on login + ID-only push wake payload verified by the app extension"], [
- "[+]", "V: If asked, I'd say: we close the feedback loop through our webhook receiver—revoking device tokens on four-ten responses, globally suppressing hard-bounced addresses across all twenty teams, and auto-halting any campaign whose bounce rate crosses three percent.",
- "[+]", "V: We isolate critical transactional email on its own subdomain and dedicated IP pool so a marketing campaign can never poison password reset deliverability.",
- "[+]", "V: And to prevent shared-device leaks, each device token maps to at most one active user ID with atomic rebind on login, and sensitive pushes carry only an ID that the app extension resolves with the active session token.",
+ "<b>A permanent error falls back at once; a timeout means unknown</b>",
+ "<b>Retry the same ID, let the push expire, then compare-and-set</b> the next channel",
+ "<b>SMS fallback only for critical templates</b>, under a money limit"], [
+ P, "V: If asked, I'd say: a rejected token falls back immediately, but a timeout is not a failure, it's an unknown.",
+ P, "V: So I retry with the same collapse ID, let the push expire, wait for a receipt or our app's ack, and only then claim the next channel with a compare-and-set.",
+ P, "V: And SMS is a permission on critical templates with a money limit, because one outage could cost more than a month.",
  "[pause: 1.0]",
- "N: That fix creates the final question: every component is in place. How would you know when notifications stop arriving on real phones while every server and queue looks healthy?"])
+ "N: That fix creates the next question: vendors now send things back. What do we do with dead tokens, bounces, and phones that change hands?"])
 
-# ───────── Challenge 6 · green queues, silent phones in Germany ─────────
-challenge(6, T, "Green queues, silent phones: how do you know it is broken?", "Every Kafka queue has zero lag, every provider returns HTTP 200, and your dashboards are green—yet password reset SMS messages in Germany haven't arrived on a single phone for forty minutes. What happened, and how would you know first?",
-          ["N: Challenge six is observability—and at the manager bar, how you govern twenty tenant teams without burning out platform on-call."])
+# ───────── Challenge 5 · dead tokens, bounces, a shared device ─────────
+challenge(5, T, "Dead tokens, a 6 % bounce rate, a shared tablet", "Months in, a third of your device tokens are dead, one team's campaign hits a six percent bounce rate and your sending domain is being throttled, and someone sees another person's message preview on a shared tablet. Fix it.",
+          ["N: Challenge five is about what rots outside the send path: tokens, reputation and ownership."])
 
-S(trace("Challenge 6 of 6 · the trace", "HTTP 201 from an aggregator only means 'queued'", [
-  ("16:00", "German carrier route at Vendor A (Twilio) stalls on prefix <code>+49</code>"),
-  ("16:00 → 16:40", "SMS adapter gets <code>HTTP 201</code> in 45 ms on 100 % of calls; lag = 0"),
-  ("16:00 → 16:40", B("Async carrier delivery receipts (DLR) for +49 drop from 98 % to 4 %")),
-  ("16:40", B("German users cannot log in while every infra dashboard stays green"))],
-  hedge=("The blind spot", "Provider HTTP 2xx measures our hop to the vendor, not delivery to the phone.")), [
- "C: Trace why every server dashboard stayed green while German users couldn't log in.", P,
- "C: At four p.m., a German carrier route inside Twilio stalls on prefix plus-forty-nine.", P,
- "C: Our SMS adapters keep getting HTTP two-oh-one in forty-five milliseconds with zero queue lag.", P,
- "C: What dropped was asynchronous carrier delivery receipts for plus-forty-nine—falling from ninety-eight percent to four percent.", P,
- "C: German users cannot log in while every server dashboard stays green.", P,
- "C: Provider HTTP two hundreds only prove the vendor queued your request."])
+stage("Challenge 5 of 6 · the trace", "Three slow failures from ignoring what comes back", "seq-c5-rot", [
+ "C: Trace three slow failures.", P,
+ "C: Six months in, we're pushing to a hundred and fifty million dead tokens.", P,
+ "C: The gateway says unregistered, nobody listens, and we send again tomorrow.", P,
+ "C: One Tuesday, a team emails a two-year-old list.", P,
+ "C: Six percent hard-bounce, on the one domain we send everything from.", P,
+ "C: The mailbox providers throttle it, and password-reset mail lands in spam.", P,
+ "C: Meanwhile, on a shared tablet, one person logs out and another logs in.", P,
+ "C: and the first person's message preview appears on the second person's screen."],
+ q=True, red=True, cap="Challenge 5 trace: dead tokens, a poisoned domain and a leaked preview")
 
-stage("Challenge 6 of 6 · the C4 delta", "A canary prober audits carrier receipt rates and synthetic loopbacks", "v4", [
- "C: That brings us to version four, our final container view.", P,
- "C: We add the canary prober: it fires synthetic notifications every minute through the API to real loopback endpoints across channels and regions, and it computes rolling receipt-completion SLIs per channel, vendor, and country prefix from the ledger."],
- vtag="V4", cap="V4: the canary prober measures end-to-end delivery receipts and synthetic loopbacks")
+zoom("Challenge 5 of 6 · the break", "Nothing acts on what the vendors tell us", "rep-break",
+  strip(("case", "Naive answer", "“Keep a list of tokens per user; send everything from one mail domain.”"),
+        ("case", "Why it fails", "The list only grows; one bad campaign damages every team's mail; a token outlives the login it was registered under.")), [
+ "C: Token and bounce hygiene.", P,
+ "C: It is marked: it receives, and does nothing.", P,
+ "C: The naive answer: append tokens to the user, one mail domain for all.", P,
+ f"C: The list only grows, one campaign hurts every team, and a token outlives its login, which breaks {ps('S2')}."],
+ q=True, red=True, cap="C4 component zoom: token and bounce hygiene")
 
-S(plain("Challenge 6 of 6 · the fix, one level down", "Receipt SLIs by prefix, synthetic canaries, and conservation", cards(
-  ("grn", "Receipt SLI per prefix", "Track <code>receipts / accepted</code> over 2 min by (channel, vendor, prefix). When <code>+49</code> drops &lt; 80 %, fail over Twilio → Sinch."),
-  ("grn", "Synthetic canaries", "Every 60 s, send critical canaries to virtual SIMs, test devices, and seed inboxes; page if arrival &gt; 3 s."),
-  ("grn", "Intent conservation", "Every minute: <code>accepted == delivered + suppressed + deferred + halted + failed + in_flight</code>."), cols=3) +
-  strip(("whyb", "User support audit", "<code>GET /v1/audit/{user_id}</code> shows every intent, the policy rule applied, or the carrier receipt timestamp."), cols="one")), [
- "C: Three signals catch a silent blackhole within two minutes.", P,
- "C: First, two-minute receipt completion sliced by channel, vendor, and country prefix: when plus-forty-nine drops below eighty percent on Twilio, the breaker shifts German SMS to Sinch automatically.", P,
- "C: Second, synthetic loopback canaries every sixty seconds to virtual SIMs, headless devices, and seed inboxes.", P,
- "C: Third, per-minute intent conservation across all six states.", P,
- "C: And one user audit endpoint explains every suppressed, deferred, or delivered message."])
+mech_slide(5, 5, "Act on feedback, and separate reputations", pid("S2") + " and " + pid("L1"),
+           "Revoke a token on 410; suppress a hard-bounced address for every team; halt a campaign over 3 % bounces; send critical mail from its own domain and IPs; one user per installation.",
+           "Wasted sends; one team's list blocking another team's login codes; previews for the wrong person.",
+           "Warming and running separate sending pools; a logout hook in the apps.", [
+ "C: The mechanism.", P,
+ f"C: It protects {ps('S2')} and {ps('L1')}.", P,
+ "C: Act on every piece of feedback. Revoke a token the moment the gateway says it's gone. Suppress a hard-bounced address for all teams. Halt a campaign whose bounce rate crosses three percent, well before the level around five percent where mail providers start reviewing senders. Send critical mail from a domain and addresses of its own. And let one installation belong to one user.", P,
+ "C: That rules out endless dead sends, one team's list blocking another's login codes, and previews on the wrong screen.", P,
+ "C: It costs separate sending pools to warm and run, and a logout hook in every app."], part="Mechanism")
 
-S(plain("Challenge 6 of 6 · reading the signals", "Symptoms in pairs: what each combination diagnoses", table(["Symptom", "Paired with", "Diagnosis and automatic action"], [
-  ["Provider HTTP 2xx at 100 %", "Receipt rate &lt; 80 % on one country prefix", "downstream carrier blackhole → shift that prefix to backup SMS vendor"],
-  ["Push delivered receipts normal", "In-app open / extension render rate drops", "bad payload key in one app version → roll back template or app schema"],
-  ["<code>notif.bulk</code> lag growing for 20 min", "<code>notif.critical</code> p99 steady at 1.4 s", "healthy priority isolation during a big campaign → do not page"],
-  ["Suppressed count spikes 10×", "One tenant's <code>Idempotency-Key</code> hit rate 90 %", "caller retry loop storm → dedup gate is working; notify the tenant team"],
-  ["Email bounce rate &gt; 3 % on one campaign", "Critical auth email bounce rate &lt; 0.2 %", "bad marketing audience list → auto-halt that campaign; auth IP pool is safe"]], "bt xs mx")), [
- "C: Here is how we read symptoms in pairs so on-call diagnoses the root cause in seconds.", P,
- "C: Provider HTTP two hundreds at a hundred percent paired with receipt completion below eighty percent on one country prefix: a downstream carrier blackhole. Shift that prefix to the backup SMS vendor.", P,
- "C: Push delivery receipts normal paired with extension render beacons dropping on one app build: a malformed payload field for that client version.", P,
- "C: Bulk queue lag growing for twenty minutes while critical p99 sits flat at one point four seconds: that is healthy priority isolation during a campaign, not an incident.", P,
- "C: Suppressed count spiking ten times paired with ninety percent idempotency-key hits from one service: a caller retry storm that our dedup gate is absorbing cleanly.", P,
- "C: And email bounce rate crossing three percent on one campaign while auth email bounces stay below point two percent: a bad marketing list. The hygiene breaker halts that campaign automatically while our isolated auth IP pool stays untouched."])
+zoom("Challenge 5 of 6 · the fix, one level down", "Hygiene writes what the next send reads", "rep-fix",
+  strip(("fixb", "Mechanism", "410 / UNREGISTERED sets <code>revoked_at</code>; a hard bounce adds the address to <code>suppressed</code>; &gt; 3 % bounces halts the campaign through challenge 3's switch; <code>auth.</code> and <code>news.</code> mail domains are separate; a login rebinds the installation."),
+        ("whyb", "Covers, and does not", "Keeps dead tokens and bad addresses out of the next send and shields critical mail. It cannot undo a reputation already lost.")) + rejl(*ST.rej(5)), [
+ "C: Two components.", P,
+ "C: Hygiene.", P, "C: and the ledger writer that records it.", P,
+ "C: One level down: an unregistered answer revokes the token; a hard bounce suppresses the address; crossing three percent halts the campaign using the switch from challenge three; login codes go from their own mail domain; and a login rebinds the installation to the new user.", P,
+ "C: The next send reads clean data. A reputation already lost still takes weeks to rebuild.", P,
+ "C: Rejected: one mail domain and address pool for everything."],
+ cap="C4 component zoom: revocation, suppression, bounce halt")
 
-push("Twenty product teams depend on this platform. At the Engineering Manager bar: what is your quota model, and how do you keep your on-call engineers from getting paged every time a tenant team breaks their template or runs out of budget?")
-S(plain("Challenge 6 of 6 · one level deeper", "20-team contract: schema checks, quotas, and routed pages", cards(
-  ("grn", "Sync 422 schema check", "Missing variables or bad templates fail with <code>422</code> on the caller's thread—never inside an async worker at 2 a.m."),
-  ("amb", "3-D tenant quota", "Each team has contracted quotas: critical QPS, daily bulk volume, and monthly SMS dollars with chargeback."),
-  ("red", "Split page routing", "Tenant faults (422, 429, &gt; 3 % bounce halt) page the tenant; platform on-call pages only on platform SLIs."), cols=3)), [
- P, "C: At the manager bar, three boundaries keep twenty teams healthy. First, synchronous four-twenty-two schema checks reject bad payloads on the caller's thread.", P,
- "C: Second, every tenant has a three-dimensional Redis quota: critical QPS, daily bulk volume, and monthly SMS dollars with chargeback.", P,
- "C: Third, tenant quota or bounce alerts page the owning tenant, while platform on-call pages only on platform SLIs."])
+stage("Challenge 5 of 6 · the data delta", "Two columns that stop the repeat", "erd-c5", [
+ "C: The model.", P,
+ "C: On preferences, the suppressed addresses, so every team's next send sees them.", P,
+ "C: And on the device token, revoked at."],
+ cap="Data delta, challenge 5: suppressed addresses and revoked tokens")
+
+api_build("Challenge 5 of 6 · the API delta", "Logout says so, and the push carries no private text", "device binding", [
+  ("PUT /v1/users/42/devices/d-7  (rebinds)", (), "old"),
+  ("DELETE /v1/users/42/devices/d-7  (logout)", ("S2",)),
+  ('{"aps": {"mutable-content": 1},', ("FR3",)),
+  (' "notif_id": "n-901"}   // no private text', ("S2",))], [
+ "C: The contracts.", P,
+ "C: Logout deletes the binding.", P,
+ "C: And for sensitive templates the push payload carries no private text. It lets the app's extension run.", P,
+ "C: It runs with only the notification ID, and the app fetches the text with the current user's session."], lang="http", delta=True)
+
+push("The user logged out in airplane mode, so your server never heard. What protects them?")
+S(plain("Challenge 5 of 6 · one level deeper", "Three layers, none of which needs the logout call", cards(
+  ("grn", "Rebind on the next login", "The installation ID is the key: the new login takes it over, whether or not the old logout arrived."),
+  ("grn", "ID-only payload", "The app extension fetches the text with the current session; wrong user, nothing to show."),
+  ("amb", "Clear the tray locally", "The app removes its own notifications at logout, offline included."), cols=3)), [
+ P, "C: First, the next login takes the installation over, whether or not the logout ever arrived.", P,
+ "C: Second, sensitive pushes carry only an ID, and the app fetches the text with whoever is logged in now. Wrong person, nothing to show.", P,
+ "C: And third, the app clears its own banners from the tray at logout, which works offline."])
 
 say_slide([
- "<b>Provider HTTP 200 is not an SLI</b>: measure receipt completion by (channel, vendor, country prefix) and auto-failover",
- "<b>Synthetic loopback canaries every 60 s</b> + per-minute intent conservation across all six states",
- "<b>20-team governance contract</b>: synchronous <code>422</code> validation, SMS dollar quotas, and tenant faults page the tenant"], [
- "[+]", "V: If asked, I'd say: provider HTTP two hundred only means the vendor queued our request, so our real SLI is two-minute receipt completion sliced by channel, vendor, and country prefix, which automatically shifts a blackholed country prefix from Twilio to Sinch.",
- "[+]", "V: We pair that with synthetic loopback canaries every sixty seconds to real virtual SIMs, test devices, and seed inboxes, plus a per-minute conservation check across every intent state.",
- "[+]", "V: And across our twenty tenant teams, synchronous four-twenty-two schema validation, per-tenant SMS dollar quotas, and split alerting ensure tenant mistakes page the tenant while platform on-call only pages on platform SLIs.",
+ "<b>Every vendor answer changes data</b>: revoke, suppress, halt",
+ "<b>Reputation is a bulkhead</b>: critical mail on its own domain and addresses",
+ "<b>One installation, one user, no private text in the payload</b>"], [
+ P, "V: If asked, I'd say: every answer from a vendor changes something. Dead tokens are revoked, bad addresses suppressed for everyone, and a bouncing campaign halts itself.",
+ P, "V: Critical mail has its own reputation, so a marketing mistake can't block a password reset.",
+ P, "V: And a device belongs to one user at a time, with private text fetched under the current session.",
+ "[pause: 1.0]",
+ "N: That fix creates the last question: everything is in place. How would you know it stopped working?"])
+
+# ───────── Challenge 6 · how would you know it is broken ─────────
+challenge(6, T, "Green dashboards, silent phones", "Queues are empty, every vendor call succeeds, and login codes by SMS have not reached a single phone in one country for forty minutes. How did that happen, and how would you know first?",
+          ["N: Challenge six is observability, and at the manager bar, twenty teams and one on-call."])
+
+stage("Challenge 6 of 6 · the trace", "'Queued' is not 'delivered'", "seq-c6-silent", [
+ "C: Trace it.", P,
+ "C: A user in Germany asks for a login code.", P,
+ "C: Our adapter sends it to SMS vendor A.", P,
+ "C: The vendor answers: queued, in forty-five milliseconds.", P,
+ "C: It hands the message to a carrier route", P,
+ "C: that has stalled. Nothing reaches phones.", P,
+ "C: Our dashboards show full success and no queue lag.", P,
+ "C: The only signal is delivery receipts for that country prefix, falling from ninety-eight percent to four.", P,
+ "C: And forty minutes later, users tell us."],
+ q=True, red=True, cap="Challenge 6 trace: the vendor accepts every send while a carrier route delivers none")
+
+stage("Challenge 6 of 6 · the C4 delta", "V4 adds the canary prober", "v4", [
+ "C: Version four adds the last box.", P,
+ "C: The canary prober: it sends real notifications to test phones and mailboxes through the front door, and computes, from the ledger, what share of accepted sends produced a receipt."],
+ vtag="V4", cap="V4: adds the canary prober measuring receipts and synthetic loopbacks")
+
+S(plain("Challenge 6 of 6 · the fix, one level down", "Three signals that measure what the user got", cards(
+  ("grn", "1 · Receipt rate per route", "<code>receipts ÷ accepted</code> over 2 minutes, by channel, vendor and country prefix. Below 80 %: shift that route to the second vendor."),
+  ("grn", "2 · Canaries", "Every minute, a critical send to test phones and inboxes; page if it takes longer than 3 s."),
+  ("grn", "3 · Conservation", "Every minute: accepted = delivered + suppressed + deferred + halted + failed + in flight."), cols=3) +
+  rejl(*ST.rej(6))), [
+ "C: Three signals.", P,
+ "C: First, receipts divided by accepted sends, over two minutes, for every channel, vendor and country prefix. Under eighty percent on one route, and traffic moves to the other vendor automatically.", P,
+ "C: Second, canaries every minute to real test phones and mailboxes, which catches what receipts can't, such as a message that arrives late.", P,
+ f"C: Third, conservation: every accepted intent is in exactly one place. That is {ps('L2')}, checked.", P,
+ "C: Rejected: alerting on queue lag and vendor success codes. Both stayed green."])
+
+S(plain("Challenge 6 of 6 · symptom pairs", "One signal alerts; a pair diagnoses", table(["Signal", "Paired with", "Diagnosis and action"], [
+  ["vendor success 100 %", "receipts under 80 % on one prefix", "carrier route dead: shift vendor"],
+  ["push accepted, normal", "app acks fall for one app version", "client bug: roll back that release"],
+  ["bulk lag growing", "critical p99 flat", "lanes working: do not page"],
+  ["suppressions up 10 ×", "one team's duplicate rate 90 %", "their retry loop: tell the team"],
+  ["bounces over 3 % on a campaign", "critical mail bounces normal", "bad audience: halted; pool safe"]], "bt xs mx")), [
+ "C: Read them in pairs.", P,
+ "C: The vendor says yes and receipts say no, on one prefix: a dead carrier route.", P,
+ "C: Pushes accepted but acks falling for one app version: our client broke.", P,
+ "C: Bulk lag growing while critical stays flat: the lanes are doing their job. Nobody gets paged.", P,
+ "C: Suppressions up tenfold with one team's duplicate rate: their retry loop, and the gate is absorbing it.", P,
+ "C: And bounces up on one campaign only: a bad list, already halted."])
+
+stage("Challenge 6 of 6 · the data delta", "A rollup per minute, route and prefix", "erd-c6", [
+ "C: The last table.", P,
+ "C: A receipt rollup: per minute, per channel and vendor, per country prefix, how many were accepted and how many produced a receipt. It's small, and it's the SLI."],
+ cap="Data delta, challenge 6: receipt_rollup")
+
+push("Twenty teams depend on this. What is the quota model, and what does your on-call actually own?")
+S(plain("Challenge 6 of 6 · one level deeper", "The contract with twenty teams", cards(
+  ("grn", "Fail on the caller's thread", "Unknown template or missing variable: <code>422</code> at intake, not a failed job at 2 a.m."),
+  ("amb", "Three limits per team", "Rate per class, bulk volume per day, SMS money per day, charged back to the team."),
+  ("red", "Split the pages", "A team's rejected sends, bounce halt or exhausted budget page that team; the platform pages on its own SLIs."), cols=3)), [
+ P, "C: At the manager bar, three agreements. Mistakes fail on the caller's own request: a missing variable is a four-twenty-two at intake.", P,
+ "C: Each team has three limits, rate per class, daily bulk volume, and daily SMS money, and pays for what it uses.", P,
+ "C: And pages are split. A team's own errors go to that team. The platform on-call owns intake availability, critical latency, receipt rate and the kill switch."])
+
+say_slide([
+ "<b>A vendor's success is not delivery</b>: measure receipts by route and country",
+ "<b>Canaries and conservation</b> catch what receipts alone cannot",
+ "<b>Team mistakes page the team</b>; the platform pages on platform promises"], [
+ P, "V: If asked, I'd say: a vendor's success code means queued, so my indicator is receipts over accepted sends, by channel, vendor and country, with automatic vendor shift.",
+ P, "V: I add canaries to real devices and a per-minute conservation check, so nothing can quietly disappear.",
+ P, "V: And with twenty teams, their mistakes fail on their requests and page them, while we page only on what we promised.",
  "[pause: 1.0]"])

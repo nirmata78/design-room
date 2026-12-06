@@ -1,0 +1,206 @@
+{
+ "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-102). Short forms of chapters 1-4; front picture video/svg/recap.svg.",
+ "id": "SD-102",
+ "title": "Object sync engine",
+ "level": "Staff L6/L7",
+ "thesis": "Sync rows, not screens. Every client holds a permission-filtered, query-shaped replica; the server owns the order, the client owns the latency, and losing access is a write that must reach the device.",
+ "scale": [
+  [
+   "40 B writes",
+   "a month, from 10 M daily members"
+  ],
+  [
+   "30 B objects",
+   "≈ 30 TB; largest workspace 5 M"
+  ],
+  [
+   "50 k/s · 2 M",
+   "writes · open sessions, Monday 9 a.m."
+  ],
+  [
+   "5,000 online",
+   "in one workspace; an automation edits 10,000 tasks"
+  ]
+ ],
+ "fr": [
+  [
+   "FR1 Read locally",
+   "any view from the device's copy, online or not"
+  ],
+  [
+   "FR2 Edit",
+   "applied at once, then confirmed, adjusted or rolled back"
+  ],
+  [
+   "FR3 Live",
+   "others' edits reach every open view of them"
+  ],
+  [
+   "FR4 Offline · FR5 Search",
+   "days of edits, then catch-up; search beyond the copy"
+  ]
+ ],
+ "out": "rich-text co-editing, attachment bytes, notifications, defining the permission model, reporting.",
+ "nfr": [
+  [
+   "500 ms · 16 ms",
+   "others see an edit p95 · your own, one frame"
+  ],
+  [
+   "2 M · 50 k/s",
+   "open sessions · writes at peak"
+  ],
+  [
+   "≤ 1 s",
+   "revocation online; before render on reconnect"
+  ],
+  [
+   "30 days",
+   "offline, editing; local reads never blocked"
+  ]
+ ],
+ "estimates": [
+  [
+   "5 GB → 40 MB",
+   "5 M × 1 KB · 20 projects × 2,000 × 1 KB",
+   "partial sync by projection"
+  ],
+  [
+   "400 k deltas/s",
+   "50 k writes/s × ~8 holders",
+   "invalidate by key; no re-query"
+  ],
+  [
+   "2 MB → 100 B",
+   "a board vs a patch; 160 GB fingerprints",
+   "send changed fields only"
+  ],
+  [
+   "9.9 M → 4,950",
+   "4,950 sessions × 2,000 tasks; resync 200 GB",
+   "one eviction per lost scope"
+  ],
+  [
+   "250 M rows",
+   "50 k sessions × 5 k rows per restart",
+   "brokers apart from loaders; drain"
+  ],
+  [
+   "~12 → ~1.6",
+   "50 offline edits × 25 %; × 2/15 fields",
+   "named mutators; field order; rebase"
+  ],
+  [
+   "500 ms budget",
+   "500 − 100 − 80 − 20 − 150 − 30 = 120 spare",
+   "push on a held socket; no read"
+  ]
+ ],
+ "api": [
+  [
+   "WS /v1/sync subscribe",
+   "named projection + args → rows with versions, seq",
+   "FR1"
+  ],
+  [
+   "push → ack",
+   "mutations by name and client ID → last_mutation, rejected",
+   "FR2"
+  ],
+  [
+   "delta · evict",
+   "changed fields + version · scope + keep list, ahead of data",
+   "FR3 S1"
+  ],
+  [
+   "hello",
+   "client, cursor, scope_v, schema → catch-up or reset",
+   "FR4"
+  ],
+  [
+   "GET /v1/search",
+   "ids and titles in scope; rows only by subscribing",
+   "FR5"
+  ]
+ ],
+ "view": "recap",
+ "v1": "Client SDK (local store + mutation queue) ↔ one sync server over WebSocket → PostgreSQL by workspace → CDC → Kafka → the server diffs fingerprints and pushes patches.",
+ "challenges": [
+  [
+   "removed, still on the laptop",
+   "no rows means nothing sent",
+   "<b>access as data; one eviction per lost scope</b>; purge before render",
+   "V1"
+  ],
+  [
+   "10,000 tasks, 5,000 screens",
+   "50 M re-run queries",
+   "<b>invalidate by key</b>, 50 ms coalescing, field patches; access lane first",
+   "V2"
+  ],
+  [
+   "five days offline",
+   "whole rows overwrite others' edits",
+   "<b>named mutators</b> in server order, applied once by ID; client rebase",
+   "V2"
+  ],
+  [
+   "deploy at 10 a.m.",
+   "a restart is a reconnect and a reload",
+   "<b>brokers apart from loaders</b>; resume by cursor; 30-min jittered drain",
+   "V3"
+  ],
+  [
+   "how would you know?",
+   "a missing frame raises no error",
+   "<b>divergence audits</b>, revocation canaries, lag on devices",
+   "V3"
+  ]
+ ],
+ "back": {
+  "component": "recap-sync",
+  "component_title": "sync server",
+  "erd": "erd-physical",
+  "contracts": [
+   [
+    "subscribe (FR1): a named projection, never SQL",
+    "{\"op\": \"subscribe\", \"sub\": 7,\n \"query\": \"project_board\", \"args\": {\"project\": \"p5\"}}"
+   ],
+   [
+    "push and ack (FR2): applied once per (client, id)",
+    "{\"op\": \"push\", \"client\": \"c-9f\",\n \"mutations\": [{\"id\": 42, \"name\": \"setStatus\", …}]}\n{\"op\": \"ack\", \"last_mutation\": 42, \"rejected\": []}"
+   ],
+   [
+    "evict (M1): one frame per lost scope, ahead of data",
+    "{\"op\": \"evict\", \"scope\": \"p7\",\n \"keep\": [\"t-501\"], \"seq\": 9120}"
+   ],
+   [
+    "hello (FR4): scope checked before any data",
+    "{\"op\": \"hello\", \"client\": \"c-9f\", \"cursor\": 8990,\n \"scope_v\": 41, \"schema\": 14}"
+   ]
+  ],
+  "ops": {
+   "sli": "<b>commit → apply</b> on devices p95 under 500 ms · <b>revocation canaries</b> ≤ 1 s, every minute · <b>divergence audit</b> mismatch rate (page on silence too)",
+   "cost": "broker memory for fingerprints (≈ 4 GB × 40) and the object cache; levers: coalescing window, projections that hold less, idle-socket shedding",
+   "rollout": "loaders deploy freely; brokers drain over 30 min with jittered reconnect; servers speak schema N and N−2; canaries gate every deploy",
+   "org": "three seams: <b>sync platform</b> (brokers, log, loaders) · <b>client SDK</b> · <b>feature teams</b> (projections, mutators); contract: the declarative schema"
+  }
+ },
+ "ask": [
+  "What fits on a phone? (working set 40 MB, not 5 GB)",
+  "How fresh, how long offline? (500 ms p95 · 30 days)",
+  "What does removed mean? (gone within 1 s; before render)"
+ ],
+ "traps": [
+  "“Stop sending updates” on revoke: the rows stay on disk",
+  "Last write wins on whole rows, by the phone's clock"
+ ],
+ "crux": {
+  "estimates": [
+   4
+  ],
+  "challenges": [
+   1
+  ]
+ }
+}

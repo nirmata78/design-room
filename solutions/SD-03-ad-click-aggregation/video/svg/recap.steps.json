@@ -13,5 +13,11 @@
   ],
   [
     "p:badge:api"
+  ],
+  [
+    "p:badge:log"
+  ],
+  [
+    "p:badge:lake"
   ]
 ]

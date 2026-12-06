@@ -1,0 +1,70 @@
+{
+  "_doc": "Animated social card for SD-09 (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif.",
+  "thesis": "Start from the mailbox, not the socket: durable Raft-sequenced log + per-device cursors.",
+  "grid": [
+    "sender  probe   msg    store   .   ",
+    "  .      gw      .     log    push ",
+    "recip   rcpt    reg    dlv     .   "
+  ],
+  "kpis": [
+    ["100 M", "open WebSockets"],
+    ["1 M/s", "peak messages"],
+    ["< 500 ms", "online p99"],
+    ["99.99%", "send availability"],
+    ["0", "loss after ACK"]
+  ],
+  "api": [
+    ["WS", "SEND / ACK", "conv_id, client_msg_id → seq, status: sent"],
+    ["WS", "MSG / SYNC", "live push or cursor delta {conv_id: last_seq}"],
+    ["WS", "RECEIPT", "cumulative up_to_seq; aggregate > 50 members"]
+  ],
+  "math": [
+    ["~86% collisions", "100 msg/s × 20 ms RTT in hot group", "per-conv Raft sequencer + dedup-before-seq"],
+    ["100 M receipts/s", "1,000 × 999 × 100 msg/s", "cumulative cursors + aggregate > 50"],
+    ["~21.6 PB / 5 yr", "600 B/mo × 200 B × 3 repl × 5 yr", "ScyllaDB shared log + hot/cold tiering"]
+  ],
+  "data": [
+    ["messages", "ScyllaDB", "(conv_id, seq DESC) single source of truth", true],
+    ["conv_sequencer", "Multi-Raft", "last_seq + 24 h client_msg_id dedup map", false],
+    ["session_registry", "Redis Cluster", "device -> gw_id, 60 s TTL soft state", false]
+  ],
+  "tradeoffs": [
+    ["Shared log + inbox_index", "1,000 inbox copies", "100 k writes/s"],
+    ["Multi-Raft seq + dedup", "Redis INCR / Snowflake", "failover reuse / gaps"]
+  ],
+  "guardrail": [
+    "Silent-failure SLI",
+    "synthetic probe devices measure E2E p99, zero loss, and offline SYNC"
+  ],
+  "paths": {
+    "write": {
+      "label": "Send: WS → Raft seq → ScyllaDB → Kafka",
+      "legs": [
+        "sender->gw",
+        "gw->msg",
+        "msg->store",
+        "msg->log"
+      ]
+    },
+    "read": {
+      "label": "Deliver: Kafka → Redis → GW → Recipient",
+      "legs": [
+        "log->dlv",
+        "dlv->reg",
+        "dlv->gw",
+        "gw->recip"
+      ]
+    }
+  },
+  "crux": {
+    "label": "Crux: Multi-Raft seq + dedup before ACK",
+    "elements": [
+      "msg",
+      "store"
+    ],
+    "edges": [
+      "msg-store"
+    ],
+    "math": 1
+  }
+}

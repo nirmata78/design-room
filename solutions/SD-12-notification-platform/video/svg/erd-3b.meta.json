@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3b", "introduces": ["c:nt.campaign_id", "c:pr.user_id", "c:pr.channels", "c:pr.tz", "c:pr.quiet_hours", "c:dv.device_id", "c:dv.user_id", "c:dv.token", "c:dv.platform", "c:tp.template_id", "c:tp.tenant_id", "c:tp.body", "c:tp.var_schema", "c:cp.campaign_id", "c:cp.template_id", "c:cp.audience_ref", "c:cp.state"]}

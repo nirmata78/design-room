@@ -10,19 +10,35 @@ timeline as a sorted set, time-ordered 64-bit IDs, the vocabulary), backed by th
 [`theory/11-feeds-and-fan-out.md`](../../../theory/11-feeds-and-fan-out.md). Every challenge trace is a sequence diagram. The
 2026-12-01 cut is in git history.
 
-**Length:** pending render · 162 logical slides, 657 frames · 12,491 spoken words (candidate 83 %; estimated ≈ 105 min) · 1080p,
+**Length:** 108:43 (rendered 2026-12-05, 237 MB) · 161 slides, 657 frames · 12,491 spoken words (candidate 83 %) · 1080p,
 sidecar captions. The extra ~28 minutes against the 2026-12-01 cut are derivation: chapter 2 grew from 396 to 1,193 words (seven
 causal chains and the derived 80 ms ranking budget), chapter 3 from 634 to 1,299 (four journeys, contracts built field by field,
 the field audit, the conceptual model, the naming slide, the physical model in steps), challenge 1 gained the two runner-ups, the
 options matrix and the ERD and API deltas, and chapter 1 the primer.
-**Files (local, gitignored, after Phase 2):** `news-feed-reference.mp4`, `.srt` (upload to YouTube), `.vtt`.
+**Files (local, gitignored):** `news-feed-reference.mp4`, `.srt` (upload to YouTube), `.vtt`.
 **Written design:** [`../SD-08_News_Feed_Reference_Design.md`](../SD-08_News_Feed_Reference_Design.md) (generated).
 **Recap sheet:** `../SD-08_News_feed_home_timeline_Recap_Sheet.pdf` (local) · previews `publish/recap-sheet.png`,
 `publish/recap-sheet-back.png`. **Publish data:** `publish/meta.json` (the rest of the kit is written by Phase 2).
 
 ## Chapters
 
-Times are pending render.
+| Time | Chapter |
+|---|---|
+| 0:00 | 1 Prompt, questions and context |
+| 16:05 | 2 Estimates |
+| 25:46 | 3 API and data model |
+| 26:09 | 3.1 Journeys → API |
+| 33:12 | 3.2 Entities and names |
+| 35:07 | 3.3 The physical model |
+| 36:57 | 4 Design, driven by challenges |
+| 41:06 | 4.1 Challenge 1: Ninety thousand opens, and the 110 M-follower post |
+| 57:33 | 4.2 Challenge 2: Where is the line, and who crosses it? |
+| 1:06:52 | 4.3 Challenge 3: Delete, block, and 4.5 M post reads/s |
+| 1:14:22 | 4.4 Challenge 4: Twice, or never: crashes and scroll shift |
+| 1:24:06 | 4.5 Challenge 5: A shard is lost, and ranking takes 300 ms |
+| 1:32:28 | 4.6 Challenge 6: How would you know it silently got worse? |
+| 1:37:13 | 5 When you don't need all this |
+| 1:39:36 | 6 Recap |
 
 | Chapter | Words | Logical slides |
 |---|---|---|
@@ -77,8 +93,11 @@ python3 .claude/skills/reference-solution/scripts/ref_solution.py batch SD-08   
   second step, the challenge-1 data delta, R1's and R2's breaking sequences; R1's and R2's whiteboard views as PNGs (in R2 the
   author-index arrow is erased and the post service's append arrow left to the sequence, because it crossed the existing arrows).
 - Recap sheet front and back generated cleanly; its API rows match the new contracts (`PUT` follows and blocks, `204`).
-- Phase 2 (pending terminal batch): MP4, sidecar captions, chapter timestamps, frame sampling, audio QA (`check_audio.py`),
-  thumbnail.
+- Render ok (2026-12-05), automated QA ok with no warnings (H.264 + AAC 1920×1080, 15 chapters, captions, layout gate).
+- Looked at: the thumbnail and 19 frames cut from the MP4 (empty frames are mid-reveal and fill in; one doubled frame is a
+  cross-fade).
+- Audio: `check_audio.py` on three 90 s excerpts (0:40, 41:40, 83:20): match 88–92 %; the differences read as homophones or
+  transcriber noise (cache/cash, waits/weights), so no pronunciation entry was added. Not listened to by a person.
 
 ## Canon check
 

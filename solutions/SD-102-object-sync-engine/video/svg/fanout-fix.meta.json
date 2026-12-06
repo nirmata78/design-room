@@ -1,0 +1,46 @@
+{
+  "key": "fanout-fix",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:client",
+    "e:hs",
+    "e:reg",
+    "e:feed",
+    "e:scope",
+    "e:diff",
+    "e:fp",
+    "e:lanes",
+    "e:log"
+  ],
+  "edge_keys": [
+    "l:client-hs",
+    "l:hs-reg",
+    "l:hs-scope",
+    "l:feed-log",
+    "l:feed-reg",
+    "l:feed-scope",
+    "l:feed-diff",
+    "l:diff-scope",
+    "l:diff-fp",
+    "l:diff-lanes",
+    "l:lanes-client"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-sync",
+  "full": false,
+  "source": "comp-sync",
+  "overflow": [],
+  "renderer": "native"
+}

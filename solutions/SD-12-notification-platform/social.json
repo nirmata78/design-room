@@ -5,7 +5,7 @@
     ". prober cache disp prov",
     "user store . hook ."
   ],
-  "thesis": "Governance is the product: dedup, consent, quiet hours and caps once, in memory, for every team.",
+  "thesis": "Governance is the product: dedup, consent, quiet hours and caps, decided once per user for every team.",
   "kpis": [
     [
       "1 B",
@@ -32,53 +32,53 @@
     [
       "POST",
       "/v1/notifications",
-      "Idempotency-Key · 202 notif_id · priority locked to template"
+      "Idempotency-Key · 202 notif_id · no priority field"
     ],
     [
       "POST",
       "/v1/campaigns/{id}:cancel",
-      "200 halted + sent count · < 1 s kill bit"
+      "200 halted + sent count · stops in ≤ 5 s"
     ],
     [
       "POST",
-      "/v1/webhooks/{provider}",
-      "HMAC receipts, 410 revoke, bounces, STOP"
+      "/v1/webhooks/{vendor}",
+      "signed receipts, bounces, STOP"
     ]
   ],
   "math": [
     [
-      "116,000/s",
-      "1 B ÷ 86,400 s × 10× peak",
-      "an in-memory Lua gate; no SQL join per send"
+      "1 M races/day",
+      "1 B × 1 % retried × 10 % overlap",
+      "atomic set-if-absent, never read-then-write"
     ],
     [
-      "208 GB",
-      "192 GB 72-h dedup + 16 GB caps",
-      "SET NX EX 72h + counter on {user_id}"
+      "350 k ops/s",
+      "claim + cap + prefs at 116 k/s",
+      "per-user state in memory, one script"
     ],
     [
-      "$12.0 M/month",
+      "$12 M/month",
       "20 M SMS/day × $0.02 × 30 d",
-      "no non-critical SMS fallback; $ quotas"
+      "SMS fallback only for critical; money caps"
     ]
   ],
   "data": [
     [
       "dedup + caps",
       "Redis",
-      "per {user_id}: 72-h keys, 24-h counters",
+      "per user: 72-h keys, 24-h counters",
       true
     ],
     [
       "ledger",
       "Cassandra",
-      "(user_id, day_bucket), 90-day TTL",
+      "(user_id, day), 90-day expiry",
       false
     ],
     [
       "templates",
-      "SQL",
-      "priority locked to template_id",
+      "PostgreSQL",
+      "priority class set at review",
       false
     ]
   ],
@@ -89,14 +89,14 @@
       "duplicates, 3 a.m. pushes"
     ],
     [
-      "Fallback driven by real receipts",
+      "Fallback waits for a receipt",
       "SMS on a push timeout",
-      "an SMS storm at $0.02 each"
+      "two copies, an SMS storm"
     ]
   ],
   "guardrail": [
     "Silent-failure SLI",
-    "canary prober: receipts per prefix, SIM loopbacks, conservation of sends"
+    "receipts ÷ accepted by route and country, canaries, conservation of intents"
   ],
   "paths": {
     "write": {
@@ -129,6 +129,6 @@
       "api-gov",
       "gov-cache"
     ],
-    "math": 1
+    "math": 2
   }
 }

@@ -1,31 +1,36 @@
-# SD-09 chat and messaging — mock-round video (v2, Staff L6/L7)
+# SD-09 · Chat / messaging (1:1 and groups) — reference-solution video
 
-A narrated mock system-design round at the **Staff L6/L7** bar, **43:33 at 1080p, 24 chapters, 85 numbered slides** (AUX = EM layer, optional), in local
-Kokoro voices (interviewer, candidate, candidate key lines spoken slower, coach) with burned-in captions and
-chapters. Built with the `system-design-video` skill to `slide-video-kit/STANDARD.md`, with SD-08 v3 as the model; content follows
-`../../SD-09-chat-messaging.md`, and goes deeper where the Staff bar asks.
+**Format:** derivation-first (spec 3.0, six chapters, C4-first) · **Target level:** Staff L6/L7 (EM layer as follow-up + recap sheet ops)
+**Length:** 92.2 min (5,533 s · 141 logical slides · 558 frames · 9,623 spoken words · 202 MB) · **MP4:** `chat-messaging-reference.mp4` (local only, gitignored)
 
-| File | Role |
-|---|---|
-| `chat-mock.script.md` | the spoken script: `[slide: v-NN]` / `[pause: s]` cues, `I:` / `C:` / `V:` (key line) / `N:` coach |
-| `video-slides.html` + `video.css` + `deck.css` | 85 one-idea 16:9 slides; diagrams inlined from `svg/` |
-| `diagrams.py` → `svg/` | socket vs mailbox, the log and its cursors, a Chen conceptual ERD, the physical tables, wide-column partitions, the hot keys and their writers, C4 context, send-path and sync-path containers, the message-service component view, eleven sequences (commit before ACK, send to an offline user, two devices, sync, a missed push, concurrent sends, leader failover, the lost ACK, receipts, the reconnect, a month offline), delivery routing, groups compared, the edit/delete delta, phasing, five follow-up diagrams |
-| `build-video.sh` | diagrams → slides → `frames/` → `chat-mock.mp4` (`--frames` stops after the frames) |
-| `publish/` | YouTube and LinkedIn kit from `meta.json`, by `slide-video-kit/scripts/publish_kit.py`: `youtube.md` (fields and upload steps), `linkedin.md`, paste-ready text, `thumbnail.png`, a native teaser |
+## Chapters
 
-Shape: requirements ("neither loss nor duplicates"), six terms with two pictures, the thesis ("start from the mailbox, not the
-socket"), estimates as arithmetic (2 TB of sockets, 20 PB a year, a million receipts per group message), wire formats for send,
-deliver, sync and the push platform, the data model in five views, technology against the alternatives, the send path and the
-sync path each as C4 → rule → sequence → code, four deep dives (ordering and failover; the lost ACK at every crash point; groups,
-inbox coalescing and the tier line; a gateway dying with 500 k connections, and a month offline), edit and delete as a delta,
-failures, probe-conversation SLOs, cost, the close; then five follow-ups: **(1)** end-to-end encryption by Friday; **(2)** a deploy
-restarts a zone; **(3)** a broadcast channel with a million subscribers; **(4)** storage cost down 40%; **(5)** forty pages a month (AUX).
+| Time | Chapter |
+|---:|---|
+| 0:00 | 1 Prompt, questions and context |
+| 13:30 | 2 Estimates |
+| 23:58 | 3 API and data model |
+| 24:23 | 3.1 Journeys → API |
+| 31:53 | 3.2 Entities and names |
+| 34:15 | 3.3 Physical model |
+| 36:52 | 4 Design, driven by challenges |
+| 40:52 | 4.1 Challenge 1: Ordering, races, and the lost ACK (Crux: R1 Snowflake, R2 Redis `INCR`, Multi-Raft + dedup, `comp-msg`) |
+| 56:21 | 4.2 Challenge 2: Group fan-out, offline sync, and Edit/Delete (V1 → V2: Kafka + Delivery workers `comp-dlv` + `inbox_index`) |
+| 1:04:54 | 4.3 Challenge 3: The million-receipt trap (V2 → V3: cumulative cursors, Receipt & sync svc, aggregation > 50) |
+| 1:11:21 | 4.4 Challenge 4: A gateway dies with 500,000 connections (60 s jitter, TLS 1.3 resumption, token-bucket SYNC, `GOAWAY`) |
+| 1:16:51 | 4.5 Challenge 5: How would you know it is broken? (V3 → V4: synthetic E2E probes, symptom pairs, 2-of-3 quorum) |
+| 1:22:42 | 5 When you don't need all this (`alt`: single Go service + PostgreSQL primary, crossover ~20–50 k msg/s or ~500 k sockets) |
+| 1:24:25 | 6 Recap (badged V4, `recap-msg`, `recap-dlv`, full physical ERD, stack, 5 mistakes, 5 follow-ups, close) |
 
-Beyond the `.md`, for depth: the sequencer is a partition's Raft leader, dedup runs before numbering, partitions are capped by a
-bucket computed from seq, the session registers before sync reads, and receipts split at a configurable tier line (~32 members).
+## Rebuild
 
-QA: Whisper excerpts 80–86% (flagged words are homophones: sync/sink, leader/liter), sync probe at 40:00, sampled frames; not
-watched end to end. The MP4 and `frames/` are gitignored; rebuild with `video/build-video.sh` (about 15 minutes). Copied to Drive as
-`Interview videos/System design/SD-09-chat-messaging.mp4`. v1 (L6 EM, 21:38) is in `.v1-em-2026-10-29/`.
+```bash
+python3 .claude/skills/reference-solution/scripts/ref_solution.py author SD-09
+python3 .claude/skills/reference-solution/scripts/ref_solution.py up SD-09
+```
 
-**Written companion:** [`../SD-09_Chat_Messaging_Reference_Design.md`](../SD-09_Chat_Messaging_Reference_Design.md), which shares these diagrams (`../build-sd-booklet.sh SD-09_Chat_Messaging_Reference_Design`). It goes deeper than the video; the video's v2.1 render carries its code and sync corrections.
+## QA & canon check
+
+- **Authoring gate (`author SD-09`):** PASS (outline, 24 C4 views / 49 SVGs, 142 slides / 0 layout failures, 17,110-word Markdown, 2-sided A4 recap sheet, animated social card, meta-check 0 warnings)
+- **Render & audio QA:** PASS (H.264 + AAC, 1920×1080, 14 chapters, 92.2 min, `.srt`/`.vtt` verified, no subtitle stream, sample frames & audio checked)
+- **Canon check:** all 13 standard points from `questions/B-social-feed-content.md` covered (see `OUTLINE.md`)

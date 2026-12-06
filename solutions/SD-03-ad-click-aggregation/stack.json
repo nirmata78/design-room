@@ -41,23 +41,23 @@
       "title": "Kafka: 1,024 partitions, keyed by event ID, three days on the brokers",
       "pick": "Kafka, 1,024 partitions, RF 3 over 3 zones",
       "why": "A replayable log is the one copy everything is derived from; keyed by event ID, load is even and a retry lands beside its original.",
-      "how": "Topic `events.raw`: partition = hash(event ID) mod 1,024, RF 3 over three zones, `min.insync.replicas=2`. Brokers keep three days.",
-      "detail": "Brokers keep three days (about 390 TB compressed, with replicas); replays older than that read the lake. Keying by ad would put a 2-million-a-second ad on one partition; keying by event ID spreads it and keeps a retry on the same partition as its original, which the stream's dedup uses. Six gigabytes a second at peak, three replicas, is 18 GB/s of broker writes: about 80 brokers at 250 MB/s each (illustrative). Consumer groups: the live aggregator, the lake sink. Tiered storage is possible but not relied on. RabbitMQ was also rejected: a queue, not a log, so a consumed message is gone and there is nothing to replay.",
+      "how": "Topic `events.raw`: partition = hash(event ID) mod 1,024, RF 3 with one replica per zone, `acks=all`, `min.insync.replicas=2`, unclean leader election off. Brokers keep three days.",
+      "detail": "1,024 partitions: 30 M events/s at peak ÷ ~30 k a consumer subtask can process with state lookups, rounded up to a power of two, so 512 Flink subtasks read exactly two each and a later split to 2,048 halves every partition cleanly. Fixed from day one: changing the count remaps keys. 3,072 replicas over ~80 brokers is ~38 each, far below the per-broker comfort zone. `min.insync.replicas=2` with RF 3: an acknowledged batch is on two zones, and losing any one zone neither loses it nor stops writes. Brokers keep three days (~390 TB compressed, with replicas); replays older than that read the lake. RabbitMQ was also rejected: a queue, not a log, so a consumed message is gone and there is nothing to replay.",
       "rejected": [
         [
           "Google Pub/Sub",
-          "An honest equal on Google Cloud; rejected for per-key placement and portability."
+          "No partitions or offsets to checkpoint with the job's state, and no control of where a key lands; an honest equal with Dataflow on Google Cloud."
         ],
         [
           "Amazon Kinesis",
-          "1 MB/s a shard: about 6,000 shards to manage at 6 GB/s."
+          "1 MB/s of writes a shard: about 6,000 shards to manage at 6 GB/s."
         ]
       ],
       "summary": [
         "Event log",
-        "Kafka, keyed by event ID",
-        "Pub/Sub (equal), Kinesis",
-        "replayable; even load; retries co-located"
+        "Kafka, 1,024 partitions, keyed by event ID",
+        "Pub/Sub (equal with Dataflow), Kinesis",
+        "offsets to checkpoint; placement we control"
       ],
       "course": "building-blocks course, part 10 §10.2–10.5 (inside a partitioned log, delivery semantics)",
       "parts": "10 §10.2–10.5"
@@ -69,7 +69,7 @@
       "title": "Flink: deduplicate, combine, then count by event time",
       "pick": "Apache Flink, 512 subtasks, RocksDB state",
       "why": "Keyed state with a TTL, event-time windows, and checkpoints that hold state and offsets together. The same job runs in batch mode for the bill.",
-      "how": "Dedup keyed by event ID (TTL 10 min), a per-subtask combiner flushed every second, then ad × minute windows: early results every 2 s, final on the watermark. Checkpoints every 30 s.",
+      "how": "Source ×512 (two partitions each) → time assigner → `keyBy(event ID)` → dedup (RocksDB, TTL 10 min) → combiner (1 s) → `keyBy(ad, minute)` → windows (early every 2 s, final on the watermark) → sink. Checkpoints every 30 s hold state and offsets together.",
       "detail": "The watermark is the minimum over partitions of (largest event time seen minus 2 minutes); an idle partition is excluded after 30 seconds so it cannot hold the watermark back. Allowed lateness is one hour: a late event updates its minute again; anything later goes to a side output that only counts late events (the lake has them anyway). Unique reach is a HyperLogLog sketch per campaign and minute, merged across minutes on read. The sink writes rows with a version (window end, emit sequence) so a re-emitted minute replaces the old row. Dataflow (Apache Beam) is an honest equal on Google Cloud: the same model as a service; rejected only to keep one engine for both runs on any cloud.",
       "rejected": [
         [
@@ -130,7 +130,7 @@
       "title": "Iceberg tables: snapshots to pin, partitions to overwrite",
       "pick": "Apache Iceberg on GCS, Parquet + zstd",
       "why": "Each commit is a snapshot with an ID, so a run pins what it read, and replacing an hour is atomic.",
-      "how": "`events` partitioned by event hour, 0.6 PB a month. `billing_hour` keyed by (campaign, ad, hour, version); each run commits version n + 1 with its manifest.",
+      "how": "An Iceberg table is Parquet files plus a tree of metadata; a commit writes new metadata and swaps one pointer in the catalog atomically. `events` is partitioned by event hour; `billing_hour` is keyed by (campaign, ad, hour, version).",
       "detail": "The lake sink (a Flink job) commits files every five minutes; late events for an old hour are new files in that hour's partition, stamped with the ingest time, so \"hour H as of the cutoff\" is a snapshot, not a guess. Raw events are kept six months (the dispute window is 90 days) and then expired by snapshot expiry; billing tables are kept seven years (about 15 TB). The billing job is the live aggregator's code run in Flink's batch mode over one hour: the same dedup, combine and window operators, with all data present. BigQuery as the system of record was also considered: a good choice on Google Cloud, rejected here for the per-query cost of re-running months and to keep the truth in open files.",
       "rejected": [
         [
@@ -158,21 +158,85 @@
     }
   ],
   "challenges": {
-    "1": [
-      "Kafka exactly-once (idempotent producer and transactions)",
-      "it removes a producer's own retry inside one session; an SDK retry over HTTP is a new request, and only dedup on the event ID removes it."
-    ],
-    "2": [
-      "Processing-time windows",
-      "they bill a phone's Tuesday-evening impressions in Wednesday's 6 a.m. hour."
-    ],
+    "1": {
+      "rejected": [
+        "Lambda: a speed layer and a batch layer in two codebases",
+        "two implementations of the same rules drift, and every difference between live and final becomes a mystery."
+      ],
+      "runner_ups": [
+        {
+          "id": "R1",
+          "name": "Lambda: two layers, two codebases",
+          "view": "ru-lambda",
+          "how_title": "A speed layer for now, a batch layer for truth, a merge on read",
+          "breaks_at": "Correct today; the two codebases drift",
+          "number_ref": "E-money",
+          "number_text": "0.3 % of clicks retried ≈ $375 M a month: dedup is the rule most likely to differ between two codebases",
+          "keeps_title": "What the pick keeps from Lambda, and what it adds",
+          "winner_keeps": "**Two runs** over **one log**: a fast one for people and an exact one for money, and the exact one has the last word.",
+          "winner_adds": "**One codebase**: the same operators run streaming and in batch mode, so a difference between live and final is data (lateness, the dedup window), never logic.",
+          "how_seq": "seq-ru1-how",
+          "breaks_seq": "seq-ru1-breaks"
+        },
+        {
+          "id": "R2",
+          "name": "Kappa: the stream's result is the bill",
+          "view": "ru-kappa",
+          "how_title": "One stream job; reprocess by replaying the log",
+          "breaks_at": "One codebase, but the bill needs 48 h of state",
+          "number_ref": "E-dedup",
+          "number_text": "48 h of seen IDs at 10 M/s ≈ 69 TB of keyed state, against 0.72 TB for 10 minutes",
+          "keeps_title": "What the pick keeps from Kappa, and what it adds",
+          "winner_keeps": "**One implementation** of the counting rules, and the **log as the source of truth** that every number is derived from.",
+          "winner_adds": "A **bounded second run** over each closed hour, read from a **pinned lake snapshot**: exact dedup over the hour without 48 h of state, and a result that is bit for bit the same on every re-run.",
+          "how_seq": "seq-ru2-how",
+          "breaks_seq": "seq-ru2-breaks"
+        }
+      ]
+    },
+    "2": {
+      "rejected": [
+        "A Bloom filter of seen IDs",
+        "a false positive drops a real click: money lost silently, which breaks count-once just as surely as a duplicate."
+      ],
+      "runner_ups": [
+        {
+          "id": "R3",
+          "name": "A central dedup store: Redis SET NX",
+          "view": "ru-redis",
+          "how_title": "Ask Redis for every event: first time, or seen?",
+          "breaks_at": "A crash between SET NX and the checkpoint loses the event",
+          "number_ref": "E-dedup",
+          "number_text": "30 M round trips a second and 0.72 TB of IDs, held outside the job's checkpoint",
+          "keeps_title": "What the pick keeps from R3, and what it adds",
+          "winner_keeps": "A **set of seen event IDs** with a **10-minute lifetime**, consulted before anything is counted.",
+          "winner_adds": "The set lives **inside the job's keyed state**, snapshotted with the Kafka offsets: a restore rolls both back together, so a replayed event is never mistaken for a duplicate. Local, so no network hop per event.",
+          "how_seq": "seq-ru3-how",
+          "breaks_seq": "seq-ru3-breaks"
+        },
+        {
+          "id": "R4",
+          "name": "Kafka exactly-once: idempotent producer and transactions",
+          "view": "ru-eos",
+          "how_title": "The broker drops a producer's retries; transactions tie output to offsets",
+          "breaks_at": "Correct inside Kafka; the duplicate was made before it",
+          "number_ref": "E-money",
+          "number_text": "0.3 % of batches retried by SDKs over HTTPS ≈ 750 M duplicate clicks, $375 M a month",
+          "keeps_title": "What the pick keeps from R4, and what it adds",
+          "winner_keeps": "The **idempotent producer** stays on (it removes the collector's own retries) and the job's **checkpointed, exactly-once state**.",
+          "winner_adds": "An **ID minted at the source**, when the event happens, and dedup keyed by it **end to end**: the only thing that recognises an SDK's retry over HTTPS.",
+          "how_seq": "seq-ru4-how",
+          "breaks_seq": "seq-ru4-breaks"
+        }
+      ]
+    },
     "3": [
-      "Redis `INCRBY` on one counter key",
-      "one key is one shard's thread, about 100,000 operations a second against 2 million, and a replay increments again."
+      "Processing-time windows",
+      "they bill a phone's Tuesday-evening impressions in Wednesday's 6 a.m. hour, and a replay moves every event to the hour of the replay."
     ],
     "4": [
-      "Flink's two-phase-commit sink alone",
-      "it makes one run's output atomic; a second run from four hours earlier still adds on top unless the write replaces by key."
+      "Redis `INCRBY` on one counter key",
+      "one key is one shard's thread, about 100,000 operations a second against 2 million, and a replay increments again."
     ],
     "5": [
       "Updating billed rows in place",
@@ -180,7 +244,7 @@
     ],
     "6": [
       "Lag and CPU dashboards",
-      "they stay green while the pipeline counts wrong; only conservation checks and canaries see a wrong number."
+      "they stay green while the pipeline counts wrong; only checks on the numbers see a wrong number."
     ]
   }
 }

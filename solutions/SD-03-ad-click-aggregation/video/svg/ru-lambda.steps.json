@@ -1,0 +1,35 @@
+[
+  [
+    "e:cli",
+    "e:col",
+    "e:log",
+    "e:lake",
+    "e:batch",
+    "e:bill",
+    "e:api",
+    "e:adv",
+    "l:cli-col",
+    "l:col-log",
+    "l:lake-log",
+    "l:batch-lake",
+    "l:batch-bill",
+    "l:adv-api",
+    "l:api-bill"
+  ],
+  [
+    "e:stream",
+    "e:live",
+    "l:stream-log",
+    "l:stream-live",
+    "l:api-live"
+  ],
+  [
+    "p:alternate:stream"
+  ],
+  [
+    "p:alternate:live"
+  ],
+  [
+    "p:alternate:api"
+  ]
+]

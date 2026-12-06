@@ -1,0 +1,26 @@
+[
+  [
+    "p:badge:ingest"
+  ],
+  [
+    "p:badge:lake"
+  ],
+  [
+    "p:badge:orch"
+  ],
+  [
+    "p:badge:spark"
+  ],
+  [
+    "p:badge:catalog"
+  ],
+  [
+    "p:badge:gate"
+  ],
+  [
+    "p:badge:query"
+  ],
+  [
+    "p:badge:sla"
+  ]
+]

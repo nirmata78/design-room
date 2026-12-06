@@ -1,407 +1,471 @@
 {
-  "_doc": "Every C4 picture of SD-12, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view instead of cropping it.",
-  "views": {
-    "c4-context": {
-      "slot": "stage",
-      "box": [
-        380,
-        170
-      ],
-      "grid": [
-        "  .     team    .   ",
-        "  .     np     prov ",
-        "  .     user    .   "
-      ],
-      "steps": [
-        "team",
-        "np",
-        "user",
-        "prov"
-      ]
-    },
-    "containers": {
-      "slot": "stage",
-      "box": [
-        236,
-        176
-      ],
-      "grid": [
-        "team    api     gov     bus      .  ",
-        " .      store   cache   disp    prov",
-        "user    prober   .      hook     .  "
-      ]
-    },
-    "alt": {
-      "slot": "stage",
-      "box": [
-        360,
-        170
-      ],
-      "grid": [
-        "team    mono   prov ",
-        "user    store   .   "
-      ],
-      "alternate": [
-        "mono"
-      ]
-    },
-    "comp-gov": {
-      "slot": "stage",
-      "box": [
-        290,
-        140
-      ],
-      "grid": [
-        "api    dedup   pref    tmpl ",
-        " .     quiet   cap     route",
-        " .     cache   store   bus  "
-      ],
-      "steps": [
-        [
-          "api",
-          "dedup",
-          "pref",
-          "cache"
-        ],
-        [
-          "quiet",
-          "cap"
-        ],
-        [
-          "tmpl",
-          "store",
-          "route",
-          "bus"
-        ]
-      ],
-      "hide": [
-        "api->store",
-        "api->cache",
-        "api->bus"
-      ]
-    },
-    "comp-disp": {
-      "slot": "stage",
-      "box": [
-        290,
-        140
-      ],
-      "grid": [
-        "bus    guard   pace    adapt",
-        "hook   fall    hyg     ledg ",
-        " .     cache   store   prov "
-      ],
-      "steps": [
-        [
-          "bus",
-          "guard",
-          "cache",
-          "pace"
-        ],
-        [
-          "adapt",
-          "prov",
-          "ledg",
-          "store"
-        ],
-        [
-          "fall",
-          "hook",
-          "hyg"
-        ]
-      ],
-      "hide": [
-        "prov->hook",
-        "hook->cache"
-      ]
-    },
-    "v1": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "gov",
-        "cache",
-        "hook",
-        "prober"
-      ],
-      "steps": [
-        "team",
-        "api",
-        "store",
-        "bus",
-        "disp",
-        "prov",
-        "user"
-      ]
-    },
-    "flow-v1": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "gov",
-        "cache",
-        "hook",
-        "prober"
-      ],
-      "flow": [
-        "team->api",
-        "api->store",
-        "api->bus",
-        "disp->bus",
-        "disp->prov",
-        "user->api"
-      ]
-    },
-    "v1-break": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "gov",
-        "cache",
-        "hook",
-        "prober"
-      ],
-      "breaks": [
-        "api",
-        "store"
-      ]
-    },
-    "v2": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "hook",
-        "prober",
-        "api->bus"
-      ],
-      "new": [
-        "gov",
-        "cache"
-      ]
-    },
-    "gov-fix": {
-      "from": "comp-gov",
-      "slot": "stage",
-      "keep": [
-        "dedup",
-        "pref",
-        "quiet",
-        "cap"
-      ],
-      "fix": [
-        "dedup",
-        "pref",
-        "quiet",
-        "cap"
-      ],
-      "hide": [
-        "api->store",
-        "api->cache",
-        "api->bus"
-      ]
-    },
-    "lane-break": {
-      "from": "comp-gov",
-      "slot": "stage",
-      "keep": [
-        "tmpl",
-        "route"
-      ],
-      "breaks": [
-        "route"
-      ],
-      "hide": [
-        "api->store",
-        "api->cache",
-        "api->bus"
-      ]
-    },
-    "lane-fix": {
-      "from": "comp-gov",
-      "slot": "stage",
-      "keep": [
-        "tmpl",
-        "route"
-      ],
-      "fix": [
-        "tmpl",
-        "route"
-      ],
-      "hide": [
-        "api->store",
-        "api->cache",
-        "api->bus"
-      ]
-    },
-    "kill-break": {
-      "from": "comp-gov",
-      "slot": "stage",
-      "keep": [
-        "route"
-      ],
-      "breaks": [
-        "route"
-      ],
-      "hide": [
-        "api->store",
-        "api->cache",
-        "api->bus"
-      ]
-    },
-    "kill-fix": {
-      "from": "comp-gov",
-      "slot": "stage",
-      "keep": [
-        "route"
-      ],
-      "fix": [
-        "route"
-      ],
-      "hide": [
-        "api->store",
-        "api->cache",
-        "api->bus"
-      ]
-    },
-    "fb-break": {
-      "from": "comp-disp",
-      "slot": "stage",
-      "keep": [
-        "pace",
-        "adapt",
-        "fall"
-      ],
-      "breaks": [
-        "adapt",
-        "fall"
-      ],
-      "hide": [
-        "prov->hook",
-        "hook->cache"
-      ]
-    },
-    "v3": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "prober",
-        "api->bus"
-      ],
-      "new": [
-        "hook"
-      ]
-    },
-    "fb-fix": {
-      "from": "comp-disp",
-      "slot": "stage",
-      "keep": [
-        "guard",
-        "pace",
-        "adapt",
-        "fall"
-      ],
-      "fix": [
-        "guard",
-        "pace",
-        "fall"
-      ],
-      "hide": [
-        "prov->hook",
-        "hook->cache"
-      ]
-    },
-    "rep-break": {
-      "from": "comp-disp",
-      "slot": "stage",
-      "keep": [
-        "adapt",
-        "hyg",
-        "ledg"
-      ],
-      "breaks": [
-        "hyg"
-      ],
-      "hide": [
-        "prov->hook",
-        "hook->cache"
-      ]
-    },
-    "rep-fix": {
-      "from": "comp-disp",
-      "slot": "stage",
-      "keep": [
-        "adapt",
-        "hyg",
-        "ledg"
-      ],
-      "fix": [
-        "hyg",
-        "ledg"
-      ],
-      "hide": [
-        "prov->hook",
-        "hook->cache"
-      ]
-    },
-    "v4": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "api->bus"
-      ],
-      "new": [
-        "prober"
-      ]
-    },
-    "recap": {
-      "from": "containers",
-      "slot": "stage",
-      "hide": [
-        "api->bus"
-      ],
-      "badges": {
-        "api": "schema + 202 intake",
-        "gov": "dedup + prefs + quiet",
-        "store": "sharded ledger",
-        "cache": "72h dedup + halts",
-        "bus": "3 priority lanes",
-        "disp": "breakers + CAS fallback",
-        "hook": "bounces + STOP",
-        "prober": "carrier SLI + canaries"
-      }
-    },
-    "recap-gov": {
-      "from": "comp-gov",
-      "slot": "stage",
-      "badges": {
-        "dedup": "72h SET NX lock",
-        "pref": "consent + legal",
-        "quiet": "local wake window",
-        "cap": "24h user cap",
-        "tmpl": "locked priority",
-        "route": "3 lanes + halt bit"
-      },
-      "hide": [
-        "api->store",
-        "api->cache",
-        "api->bus"
-      ]
-    },
-    "recap-disp": {
-      "from": "comp-disp",
-      "slot": "stage",
-      "badges": {
-        "guard": "pre-send kill check",
-        "pace": "token bucket + breaker",
-        "adapt": "warm HTTP/2 pools",
-        "fall": "receipt timer + CAS",
-        "hyg": "token revoke + STOP",
-        "ledg": "attempt audit"
-      },
-      "hide": [
-        "prov->hook",
-        "hook->cache"
-      ]
-    }
+ "_doc": "Every C4 picture of SD-12, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view instead of cropping it.",
+ "views": {
+  "c4-context": {
+   "slot": "stage",
+   "box": [
+    380,
+    170
+   ],
+   "grid": [
+    "  .     team    .   ",
+    "  .     np     prov ",
+    "  .     user    .   "
+   ],
+   "steps": [
+    "team",
+    "np",
+    "user",
+    "prov"
+   ]
+  },
+  "containers": {
+   "slot": "stage",
+   "box": [
+    236,
+    176
+   ],
+   "grid": [
+    "team    api     gov     bus      .  ",
+    " .      store   cache   disp    prov",
+    "user    prober   .      hook     .  "
+   ]
+  },
+  "alt": {
+   "slot": "stage",
+   "box": [
+    360,
+    170
+   ],
+   "grid": [
+    "team    mono   prov ",
+    "user    pg      .   "
+   ],
+   "alternate": [
+    "mono"
+   ]
+  },
+  "comp-gov": {
+   "slot": "stage",
+   "box": [
+    290,
+    140
+   ],
+   "grid": [
+    "api    dedup   pref    tmpl ",
+    " .     quiet   cap     route",
+    " .     cache   store   bus  "
+   ],
+   "steps": [
+    [
+     "api",
+     "dedup",
+     "pref",
+     "cache"
+    ],
+    [
+     "quiet",
+     "cap"
+    ],
+    [
+     "tmpl",
+     "store",
+     "route",
+     "bus"
+    ]
+   ],
+   "hide": [
+    "api->store",
+    "api->cache",
+    "api->bus"
+   ]
+  },
+  "comp-disp": {
+   "slot": "stage",
+   "box": [
+    290,
+    140
+   ],
+   "grid": [
+    "bus    guard   pace    adapt",
+    "hook   fall    hyg     ledg ",
+    " .     cache   store   prov "
+   ],
+   "steps": [
+    [
+     "bus",
+     "guard",
+     "cache",
+     "pace"
+    ],
+    [
+     "adapt",
+     "prov",
+     "ledg",
+     "store"
+    ],
+    [
+     "fall",
+     "hook",
+     "hyg"
+    ]
+   ],
+   "hide": [
+    "prov->hook",
+    "hook->cache"
+   ]
+  },
+  "v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "gov",
+    "cache",
+    "hook",
+    "prober"
+   ],
+   "steps": [
+    "team",
+    "api",
+    "store",
+    "bus",
+    "disp",
+    "prov",
+    "user"
+   ]
+  },
+  "flow-v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "gov",
+    "cache",
+    "hook",
+    "prober"
+   ],
+   "flow": [
+    "team->api",
+    "api->store",
+    "api->bus",
+    "disp->bus",
+    "disp->prov",
+    "user->api"
+   ]
+  },
+  "v1-break": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "gov",
+    "cache",
+    "hook",
+    "prober"
+   ],
+   "breaks": [
+    "api",
+    "store"
+   ]
+  },
+  "v2": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "hook",
+    "prober",
+    "api->bus"
+   ],
+   "new": [
+    "gov",
+    "cache"
+   ]
+  },
+  "gov-fix": {
+   "from": "comp-gov",
+   "slot": "stage",
+   "keep": [
+    "dedup",
+    "pref",
+    "quiet",
+    "cap"
+   ],
+   "fix": [
+    "dedup",
+    "pref",
+    "quiet",
+    "cap"
+   ],
+   "hide": [
+    "api->store",
+    "api->cache",
+    "api->bus"
+   ]
+  },
+  "lane-break": {
+   "from": "comp-gov",
+   "slot": "stage",
+   "keep": [
+    "tmpl",
+    "route"
+   ],
+   "breaks": [
+    "route"
+   ],
+   "hide": [
+    "api->store",
+    "api->cache",
+    "api->bus"
+   ]
+  },
+  "lane-fix": {
+   "from": "comp-gov",
+   "slot": "stage",
+   "keep": [
+    "tmpl",
+    "route"
+   ],
+   "fix": [
+    "tmpl",
+    "route"
+   ],
+   "hide": [
+    "api->store",
+    "api->cache",
+    "api->bus"
+   ]
+  },
+  "kill-break": {
+   "from": "comp-gov",
+   "slot": "stage",
+   "keep": [
+    "route"
+   ],
+   "breaks": [
+    "route"
+   ],
+   "hide": [
+    "api->store",
+    "api->cache",
+    "api->bus"
+   ]
+  },
+  "kill-fix": {
+   "from": "comp-gov",
+   "slot": "stage",
+   "keep": [
+    "route"
+   ],
+   "fix": [
+    "route"
+   ],
+   "hide": [
+    "api->store",
+    "api->cache",
+    "api->bus"
+   ]
+  },
+  "fb-break": {
+   "from": "comp-disp",
+   "slot": "stage",
+   "keep": [
+    "pace",
+    "adapt",
+    "fall"
+   ],
+   "breaks": [
+    "adapt",
+    "fall"
+   ],
+   "hide": [
+    "prov->hook",
+    "hook->cache"
+   ]
+  },
+  "v3": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "prober",
+    "api->bus"
+   ],
+   "new": [
+    "hook"
+   ]
+  },
+  "fb-fix": {
+   "from": "comp-disp",
+   "slot": "stage",
+   "keep": [
+    "guard",
+    "pace",
+    "adapt",
+    "fall"
+   ],
+   "fix": [
+    "guard",
+    "pace",
+    "fall"
+   ],
+   "hide": [
+    "prov->hook",
+    "hook->cache"
+   ]
+  },
+  "rep-break": {
+   "from": "comp-disp",
+   "slot": "stage",
+   "keep": [
+    "adapt",
+    "hyg",
+    "ledg"
+   ],
+   "breaks": [
+    "hyg"
+   ],
+   "hide": [
+    "prov->hook",
+    "hook->cache"
+   ]
+  },
+  "rep-fix": {
+   "from": "comp-disp",
+   "slot": "stage",
+   "keep": [
+    "adapt",
+    "hyg",
+    "ledg"
+   ],
+   "fix": [
+    "hyg",
+    "ledg"
+   ],
+   "hide": [
+    "prov->hook",
+    "hook->cache"
+   ]
+  },
+  "v4": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "api->bus"
+   ],
+   "new": [
+    "prober"
+   ]
+  },
+  "recap": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "api->bus"
+   ],
+   "badges": {
+    "api": "schema + 202 intake",
+    "gov": "dedup + prefs + quiet",
+    "store": "sharded ledger",
+    "cache": "72h dedup + halts",
+    "bus": "3 priority lanes",
+    "disp": "breakers + CAS fallback",
+    "hook": "bounces + STOP",
+    "prober": "carrier SLI + canaries"
+   }
+  },
+  "recap-gov": {
+   "from": "comp-gov",
+   "slot": "stage",
+   "badges": {
+    "dedup": "72h SET NX lock",
+    "pref": "consent + legal",
+    "quiet": "local wake window",
+    "cap": "24h user cap",
+    "tmpl": "locked priority",
+    "route": "3 lanes + halt bit"
+   },
+   "hide": [
+    "api->store",
+    "api->cache",
+    "api->bus"
+   ]
+  },
+  "recap-disp": {
+   "from": "comp-disp",
+   "slot": "stage",
+   "badges": {
+    "guard": "pre-send kill check",
+    "pace": "token bucket + breaker",
+    "adapt": "warm HTTP/2 pools",
+    "fall": "receipt timer + CAS",
+    "hyg": "token revoke + STOP",
+    "ledg": "attempt audit"
+   },
+   "hide": [
+    "prov->hook",
+    "hook->cache"
+   ]
+  },
+  "board": {
+   "slot": "stage",
+   "box": [
+    236,
+    176
+   ],
+   "video": false,
+   "grid": [
+    "team    api     pdb     bus      .  ",
+    " .      store   cache   disp    prov",
+    "user    prober   .      hook     .  "
+   ]
+  },
+  "ru-sql": {
+   "from": "board",
+   "slot": "stage",
+   "hide": [
+    "cache",
+    "hook",
+    "prober"
+   ],
+   "steps": [
+    [
+     "team",
+     "api",
+     "store",
+     "bus",
+     "disp",
+     "prov",
+     "user"
+    ],
+    "pdb"
+   ],
+   "runner_up": [
+    "api",
+    "pdb"
+   ]
+  },
+  "ru-stream": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "cache",
+    "hook",
+    "prober",
+    "api->gov"
+   ],
+   "steps": [
+    [
+     "team",
+     "api",
+     "store",
+     "bus",
+     "disp",
+     "prov",
+     "user"
+    ],
+    "gov"
+   ],
+   "runner_up": [
+    "bus",
+    "gov"
+   ]
   }
+ }
 }

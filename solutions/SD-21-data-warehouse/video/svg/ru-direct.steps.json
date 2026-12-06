@@ -1,0 +1,30 @@
+[
+  [
+    "e:src",
+    "e:ingest",
+    "e:lake",
+    "e:orch",
+    "e:spark",
+    "e:query",
+    "e:analyst",
+    "e:bi",
+    "l:ingest-src",
+    "l:ingest-lake",
+    "l:orch-spark",
+    "l:spark-lake",
+    "l:query-lake",
+    "l:analyst-query",
+    "l:bi-query"
+  ],
+  [
+    "e:catalog",
+    "l:spark-catalog",
+    "l:query-catalog"
+  ],
+  [
+    "p:alternate:spark"
+  ],
+  [
+    "p:alternate:catalog"
+  ]
+]

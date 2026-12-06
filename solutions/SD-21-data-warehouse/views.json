@@ -1,0 +1,398 @@
+{
+  "_doc": "Every C4 picture of SD-21, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view instead of cropping it.",
+  "views": {
+    "c4-context": {
+      "slot": "stage",
+      "box": [
+        360,
+        170
+      ],
+      "grid": [
+        "  .      src      .    ",
+        " bi      dw    analyst "
+      ],
+      "steps": [
+        "dw",
+        "analyst",
+        "bi",
+        "src"
+      ]
+    },
+    "containers": {
+      "slot": "stage",
+      "box": [
+        236,
+        176
+      ],
+      "grid": [
+        "analyst  query    catalog  gate",
+        "bi       lake     spark    orch",
+        "src      ingest   .        sla"
+      ]
+    },
+    "alt": {
+      "slot": "stage",
+      "box": [
+        360,
+        170
+      ],
+      "grid": [
+        "src   cron   mono   analyst"
+      ],
+      "alternate": [
+        "cron",
+        "mono"
+      ]
+    },
+    "comp-ingest": {
+      "slot": "stage",
+      "box": [
+        290,
+        146
+      ],
+      "grid": [
+        "src     reader    log       check     .",
+        "  .     consumer  registry  lander    lake",
+        "  .      .         .         .        catalog"
+      ],
+      "steps": [
+        [
+          "src",
+          "reader",
+          "consumer",
+          "log"
+        ],
+        [
+          "check",
+          "registry"
+        ],
+        [
+          "lander",
+          "lake",
+          "catalog"
+        ]
+      ]
+    },
+    "comp-orch": {
+      "slot": "stage",
+      "box": [
+        290,
+        146
+      ],
+      "grid": [
+        "specs   planner   sched    catalog",
+        " .      bplan     pools    gate",
+        " .       .        runs     spark"
+      ],
+      "steps": [
+        [
+          "specs",
+          "planner"
+        ],
+        [
+          "sched",
+          "catalog",
+          "gate"
+        ],
+        [
+          "pools",
+          "spark"
+        ],
+        [
+          "bplan",
+          "runs"
+        ]
+      ],
+      "hide": [
+        "spark->catalog",
+        "gate->spark"
+      ]
+    },
+    "comp-query": {
+      "slot": "stage",
+      "box": [
+        290,
+        146
+      ],
+      "grid": [
+        "analyst  coord    guard    catalog",
+        "  .      groups   meter     .",
+        "  .      workers   .       lake"
+      ],
+      "steps": [
+        [
+          "analyst",
+          "coord",
+          "catalog"
+        ],
+        [
+          "guard",
+          "meter"
+        ],
+        [
+          "groups",
+          "workers",
+          "lake"
+        ]
+      ]
+    },
+    "v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "catalog",
+        "gate",
+        "sla"
+      ],
+      "steps": [
+        "src",
+        "ingest",
+        "lake",
+        "orch",
+        "spark",
+        "query",
+        "analyst",
+        "bi"
+      ]
+    },
+    "flow-v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "catalog",
+        "gate",
+        "sla"
+      ],
+      "flow": [
+        "ingest->src",
+        "ingest->lake",
+        "orch->spark",
+        "spark->lake",
+        "analyst->query",
+        "query->lake"
+      ]
+    },
+    "v1-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "catalog",
+        "gate",
+        "sla"
+      ],
+      "breaks": [
+        "spark",
+        "lake"
+      ]
+    },
+    "ru-marker": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "catalog",
+        "gate",
+        "sla"
+      ],
+      "steps": [
+        [
+          "src",
+          "ingest",
+          "lake",
+          "orch",
+          "spark",
+          "query",
+          "analyst",
+          "bi"
+        ]
+      ],
+      "runner_up": [
+        "spark",
+        "lake"
+      ]
+    },
+    "ru-direct": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "gate",
+        "sla"
+      ],
+      "steps": [
+        [
+          "src",
+          "ingest",
+          "lake",
+          "orch",
+          "spark",
+          "query",
+          "analyst",
+          "bi"
+        ],
+        "catalog"
+      ],
+      "runner_up": [
+        "spark",
+        "catalog"
+      ]
+    },
+    "v2": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "sla"
+      ],
+      "new": [
+        "catalog",
+        "gate"
+      ]
+    },
+    "v3": {
+      "from": "containers",
+      "slot": "stage",
+      "new": [
+        "sla"
+      ]
+    },
+    "recap": {
+      "from": "containers",
+      "slot": "stage",
+      "badges": {
+        "ingest": "CDC + contracts",
+        "lake": "immutable raw, 512 MB files",
+        "orch": "data-aware DAG + backfill",
+        "spark": "pinned inputs, per-day writes",
+        "catalog": "atomic snapshots + branches",
+        "gate": "audit before publish",
+        "query": "scan guard + team pools",
+        "sla": "watermarks + projected ETA"
+      }
+    },
+    "contract-break": {
+      "from": "comp-ingest",
+      "slot": "stage",
+      "keep": [
+        "reader",
+        "log",
+        "lander",
+        "lake"
+      ],
+      "breaks": [
+        "lander"
+      ]
+    },
+    "contract-fix": {
+      "from": "comp-ingest",
+      "slot": "stage",
+      "keep": [
+        "check",
+        "registry",
+        "lander"
+      ],
+      "fix": [
+        "check",
+        "registry"
+      ]
+    },
+    "backfill-break": {
+      "from": "comp-orch",
+      "slot": "stage",
+      "keep": [
+        "planner",
+        "sched",
+        "pools"
+      ],
+      "breaks": [
+        "pools"
+      ],
+      "hide": [
+        "spark->catalog",
+        "gate->spark"
+      ]
+    },
+    "backfill-fix": {
+      "from": "comp-orch",
+      "slot": "stage",
+      "keep": [
+        "planner",
+        "bplan",
+        "pools",
+        "runs"
+      ],
+      "fix": [
+        "bplan",
+        "pools",
+        "runs"
+      ],
+      "hide": [
+        "spark->catalog",
+        "gate->spark"
+      ]
+    },
+    "scan-break": {
+      "from": "comp-query",
+      "slot": "stage",
+      "keep": [
+        "coord",
+        "groups",
+        "workers"
+      ],
+      "breaks": [
+        "coord",
+        "workers"
+      ]
+    },
+    "scan-fix": {
+      "from": "comp-query",
+      "slot": "stage",
+      "keep": [
+        "coord",
+        "guard",
+        "meter",
+        "groups"
+      ],
+      "fix": [
+        "guard",
+        "groups",
+        "meter"
+      ]
+    },
+    "recap-ingest": {
+      "from": "comp-ingest",
+      "slot": "stage",
+      "badges": {
+        "reader": "log position = lsn",
+        "log": "7-day replay buffer",
+        "check": "compatibility + quarantine",
+        "registry": "versioned contracts",
+        "lander": "hourly files + watermark"
+      }
+    },
+    "recap-orch": {
+      "from": "comp-orch",
+      "slot": "stage",
+      "badges": {
+        "specs": "declared, reviewed",
+        "planner": "lineage from inputs",
+        "sched": "data-aware triggers",
+        "pools": "tier 1 first, preempts",
+        "bplan": "one atomic multi-day publish",
+        "runs": "pinned input snapshots"
+      },
+      "hide": [
+        "spark->catalog",
+        "gate->spark"
+      ]
+    },
+    "recap-query": {
+      "from": "comp-query",
+      "slot": "stage",
+      "badges": {
+        "coord": "prunes from manifests",
+        "guard": "scan cap + required filter",
+        "meter": "spend per team",
+        "groups": "per-team pools",
+        "workers": "skip row groups by stats"
+      }
+    }
+  }
+}

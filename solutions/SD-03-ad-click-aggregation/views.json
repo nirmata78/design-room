@@ -201,11 +201,13 @@
       "from": "containers",
       "slot": "stage",
       "badges": {
-        "stream": "M2 M3 M4",
+        "stream": "M1 M2 M3 M4",
         "live": "replace by version",
         "batch": "M1 M2 M3",
         "bill": "versions",
-        "api": "provisional | final"
+        "api": "provisional | final",
+        "log": "1,024 × RF 3, min ISR 2",
+        "lake": "pinned snapshots"
       }
     },
     "recap-stream": {
@@ -364,6 +366,166 @@
       ],
       "fix": [
         "recon"
+      ]
+    },
+    "board": {
+      "slot": "stage",
+      "box": [
+        236,
+        176
+      ],
+      "grid": [
+        "cli    .       fraud   .      adv",
+        "col    lake    batch   bill   api",
+        "log    stream  dds     live   . "
+      ]
+    },
+    "board-kappa": {
+      "slot": "stage",
+      "box": [
+        236,
+        176
+      ],
+      "grid": [
+        "cli    .       fraud   .      adv",
+        "col    lake    batch   bill   api",
+        "log    stream  .       live   . "
+      ]
+    },
+    "v1-log": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "stream",
+        "live",
+        "fraud"
+      ],
+      "focus": [
+        "col",
+        "log"
+      ]
+    },
+    "v1-lake": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "stream",
+        "live",
+        "fraud"
+      ],
+      "focus": [
+        "lake",
+        "batch",
+        "bill"
+      ]
+    },
+    "ru-lambda": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "fraud"
+      ],
+      "steps": [
+        [
+          "cli",
+          "col",
+          "log",
+          "lake",
+          "batch",
+          "bill",
+          "api",
+          "adv"
+        ],
+        [
+          "stream",
+          "live"
+        ]
+      ],
+      "runner_up": [
+        "stream",
+        "live",
+        "api"
+      ]
+    },
+    "ru-kappa": {
+      "from": "board-kappa",
+      "slot": "stage",
+      "hide": [
+        "fraud",
+        "lake",
+        "batch"
+      ],
+      "steps": [
+        [
+          "cli",
+          "col",
+          "log",
+          "bill",
+          "api",
+          "adv",
+          "live"
+        ],
+        [
+          "stream"
+        ]
+      ],
+      "runner_up": [
+        "stream",
+        "bill"
+      ]
+    },
+    "ru-redis": {
+      "from": "board",
+      "slot": "stage",
+      "hide": [
+        "fraud"
+      ],
+      "steps": [
+        [
+          "cli",
+          "col",
+          "log",
+          "lake",
+          "batch",
+          "bill",
+          "api",
+          "adv",
+          "stream",
+          "live"
+        ],
+        [
+          "dds"
+        ]
+      ],
+      "runner_up": [
+        "stream",
+        "dds"
+      ]
+    },
+    "ru-eos": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": [
+        "fraud"
+      ],
+      "steps": [
+        [
+          "cli",
+          "col",
+          "log",
+          "lake",
+          "batch",
+          "bill",
+          "api",
+          "adv",
+          "stream",
+          "live"
+        ]
+      ],
+      "runner_up": [
+        "col",
+        "log",
+        "stream"
       ]
     }
   }

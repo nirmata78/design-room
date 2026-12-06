@@ -1,0 +1,129 @@
+{
+ "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+ "thesis": "Sync rows, not screens: a revocable replica on every device, kept live.",
+ "kpis": [
+  [
+   "2 M",
+   "open sessions"
+  ],
+  [
+   "50 k/s",
+   "writes at peak"
+  ],
+  [
+   "500 ms",
+   "edit to other screens, p95"
+  ],
+  [
+   "16 ms",
+   "your own edit"
+  ],
+  [
+   "≤ 1 s",
+   "revoked = gone"
+  ]
+ ],
+ "api": [
+  [
+   "WS",
+   "/v1/sync subscribe",
+   "projection → rows, versions, seq"
+  ],
+  [
+   "WS",
+   "/v1/sync push",
+   "mutations by name, ID → ack"
+  ],
+  [
+   "WS",
+   "/v1/sync evict",
+   "scope + keep list, ahead of data"
+  ]
+ ],
+ "math": [
+  [
+   "9.9 M → 4,950",
+   "4,950 sessions × 2,000 tasks",
+   "one eviction per lost scope"
+  ],
+  [
+   "50 M → 0",
+   "10,000 changes × 5,000 sessions",
+   "invalidate by key, no re-query"
+  ],
+  [
+   "250 M rows",
+   "50 k sessions × 5 k rows a restart",
+   "brokers apart from loaders"
+  ]
+ ],
+ "data": [
+  [
+   "task_home",
+   "PostgreSQL",
+   "reach is a path through any home",
+   true
+  ],
+  [
+   "session_object",
+   "broker memory",
+   "versions each session holds",
+   false
+  ],
+  [
+   "row changes",
+   "Kafka",
+   "one order per workspace, access included",
+   false
+  ]
+ ],
+ "tradeoffs": [
+  [
+   "Evict by scope in the feed",
+   "resync every affected session",
+   "200 GB for one click"
+  ],
+  [
+   "Named mutators + rebase",
+   "last write wins per row",
+   "~12 of 50 edits lost"
+  ]
+ ],
+ "guardrail": [
+  "Silent-failure SLI",
+  "clients hash what they hold; revocation canaries every minute"
+ ],
+ "paths": {
+  "write": {
+   "label": "Edit → mutator → commit → feed",
+   "legs": [
+    "member->client",
+    "client->sync",
+    "sync->loader",
+    "loader->db",
+    "db->log",
+    "log->inval"
+   ]
+  },
+  "read": {
+   "label": "Open: disk first, then held rows",
+   "legs": [
+    "member->client",
+    "client->sync",
+    "sync->loader",
+    "loader->cache"
+   ]
+  }
+ },
+ "crux": {
+  "label": "Crux: access is data, evicted by scope",
+  "elements": [
+   "sync",
+   "log"
+  ],
+  "edges": [
+   "sync-log"
+  ],
+  "math": 1
+ }
+}

@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "C1", "introduces": ["c:dataset.published_snapshot", "c:snap.snapshot_id", "c:snap.run_id", "c:snap.branch", "c:snap.committed_at", "c:check.run_id", "c:check.check_name", "c:check.status"]}

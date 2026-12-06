@@ -54,10 +54,6 @@
       "Where would you set the push/pull threshold, and what happens when a creator crosses it overnight?",
       "#SystemDesign #SoftwareEngineering #DistributedSystems"
     ],
-    "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-08-news-feed/SD-08_News_Feed_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room",
-    "document": {
-      "pdf": "../../SD-08_News_Feed_Reference_Design.pdf",
-      "title": "The news feed: a Staff-level reference design"
-    }
+    "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-08-news-feed/SD-08_News_Feed_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room"
   }
 }

@@ -558,7 +558,7 @@ The status column's lifecycle, from the requirements alone. A post starts publis
 
 Chapter four: the architecture, starting from version one as our C4 container view. Version one is deliberately the pull design: correct, simple, and the shape chapter five will recommend at small scale. Chapter two already told us where it breaks. Then the interviewer attacks it six times, and every fix either adds a C4 delta on the same canvas or zooms into a container's components.
 
-#### V1Version 1: separate write and read paths, pulling by author
+#### V1 · Version 1: separate write and read paths, pulling by author
 
 <sub>C4 level 2 · containers</sub>
 
@@ -729,7 +729,7 @@ Now the mechanism, earned. It protects `[L1-fresh-in-5s]` and `[L2-open-in-200ms
 
 Both paths at protocol level. At-ana, two hundred followers, posts p-one. The outbox relay publishes PostCreated with tier push. A fan-out worker consumes it, And pipelines Z-ADDs into her active followers' timelines, trimmed to five hundred. At-star, a hundred and ten million followers, posts p-two, tier pull. The worker consumes it, And writes one Z-ADD to celeb colon at-star, trimmed to a hundred. One write instead of a hundred and ten million. The partition is free again in a millisecond. When a reader opens the feed, the feed service reads their timeline plus the lists of the few celebrities they follow, Five hundred IDs and about six lists, merged in ten milliseconds.
 
-#### V2Add the event log, fan-out workers, and the timeline cache
+#### V2 · Add the event log, fan-out workers, and the timeline cache
 
 <sub>Challenge 1 of 6 · the C4 delta (V2)</sub>
 
@@ -1015,7 +1015,7 @@ Version two, with both failure points marked. The timeline cache holds millions 
 
 Mechanism three: isolated post cache plus read-time visibility filtering. It protects `[S1-hidden-stays-hidden]` and `[L2-open-in-200ms]`. Timelines store sixteen-byte IDs only. Every read filters blocked authors at merge and hydrates fifty IDs from an isolated Memcached pool; deleting a post updates one SQL row and invalidates one cache key. It rules out delete races across timelines and takes four and a half million reads a second off PostgreSQL. It costs a hundred-gigabyte Memcached pool and a twenty-millisecond multi-get.
 
-#### V3Add the isolated Memcached post cache with delete invalidation
+#### V3 · Add the isolated Memcached post cache with delete invalidation
 
 <sub>Challenge 3 of 6 · the C4 delta (V3)</sub>
 
@@ -1439,7 +1439,7 @@ Where is the crossover number from chapter two? At a thousand feed opens a secon
 
 Chapter six, the recap: the final container view with every mechanism badged in place, both level-three component views we opened, the technology stack against its rejected rivals, the common mistakes, and the follow-up questions an interviewer asks next.
 
-#### V3Where every mechanism landed on the master container layout
+#### V3 · Where every mechanism landed on the master container layout
 
 <sub>Recap · the final container view</sub>
 

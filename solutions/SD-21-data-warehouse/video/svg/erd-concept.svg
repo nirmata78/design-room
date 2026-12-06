@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 780" width="1600" height="780">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-k="n:s"><path d="M230.0,376.8 L230.0,287.6" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:d"><path d="M800.0,463.2 L800.0,542.4" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:r"><path d="M1370.0,376.8 L1370.0,287.6" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:r"><path d="M1410.1,463.2 L1478.0,536.3" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:fd"><path d="M330.0,420.0 L420.0,420.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:fd"><path d="M610.0,420.0 L700.0,420.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:bb"><path d="M900.0,420.0 L985.5,420.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:bb"><path d="M1184.5,420.0 L1270.0,420.0" fill="none" stroke="#3c4043" stroke-width="7"/><path d="M1184.5,420.0 L1270.0,420.0" fill="none" stroke="#ffffff" stroke-width="3"/></g>
+<g data-k="n:dep"><path d="M730.0,376.8 L784.5,215.7" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:dep"><path d="M815.5,215.7 L870.0,376.8" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:s"><rect x="130.0" y="376.8" width="200.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="230.0" y="429.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">SOURCE</text></g>
+<g data-k="n:d"><rect x="700.0" y="376.8" width="200.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="800.0" y="429.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">DATASET</text></g>
+<g data-k="n:r"><rect x="1270.0" y="376.8" width="200.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="1370.0" y="429.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">RUN</text></g>
+<g data-k="n:fd"><path d="M515.0,367.2 L610.0,420.0 L515.0,472.8 L420.0,420.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="515.0" y="427.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">FEEDS</text></g>
+<g data-k="n:bb"><path d="M1085.0,367.2 L1184.5,420.0 L1085.0,472.8 L985.5,420.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="1085.0" y="427.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">BUILT BY</text></g>
+<g data-k="n:dep"><path d="M800.0,117.2 L914.4,170.0 L800.0,222.8 L685.6,170.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="800.0" y="177.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">DEPENDS ON</text></g>
+<g data-k="n:s"><ellipse cx="230.0" cy="260.0" rx="84.6" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="230.0" y="266.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">source_id</text>
+<line x1="178.2" y1="271.9" x2="281.8" y2="271.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:d"><ellipse cx="800.0" cy="570.0" rx="91.6" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="800.0" y="576.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">dataset_id</text>
+<line x1="742.4" y1="581.9" x2="857.6" y2="581.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:r"><ellipse cx="1370.0" cy="260.0" rx="63.8" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="1370.0" y="266.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">run_id</text>
+<line x1="1335.4" y1="271.9" x2="1404.6" y2="271.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:r"><ellipse cx="1500.0" cy="560.0" rx="42.9" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="1500.0" y="566.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124">day</text></g>
+<g data-k="n:fd"><text x="375.0" y="449.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="n:fd"><text x="655.0" y="449.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="n:bb"><text x="942.7" y="449.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="n:bb"><text x="1227.3" y="449.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="n:dep"><text x="768.0" y="335.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">M</text></g>
+<g data-k="n:dep"><text x="747.3" y="264.2" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.2" font-style="italic" fill="#5f6368">reads</text></g>
+<g data-k="n:dep"><text x="832.0" y="335.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="n:dep"><text x="852.7" y="264.2" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.2" font-style="italic" fill="#5f6368">feeds</text></g>
+<g data-k="note:0"><rect x="200" y="640" width="1080" height="82.1" rx="6" fill="#fef7e0" stroke="#b06000" stroke-width="1.2"/>
+<text x="214" y="668.5" font-family="Inter, Roboto, sans-serif" font-size="22.8" fill="#202124">Per dataset and day, exactly ONE run&#x27;s output is what readers see: that cardinality is</text>
+<text x="214" y="699.3" font-family="Inter, Roboto, sans-serif" font-size="22.8" fill="#202124">no-partial-reads</text></g>
+<g data-k="legend"><rect x="1334" y="32" width="36" height="16" fill="#e8f0fe" stroke="#4285f4" stroke-width="1.6"/>
+<text x="1384" y="46.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">entity</text>
+<path d="M1352,62 L1372,72 L1352,82 L1332,72 Z" fill="#fef7e0" stroke="#b06000" stroke-width="1.6"/>
+<text x="1384" y="78.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">relationship</text>
+<ellipse cx="1352" cy="104" rx="20" ry="9" fill="#fff" stroke="#5f6368" stroke-width="1.4"/>
+<line x1="1343" y1="107" x2="1361" y2="107" stroke="#202124" stroke-width="1.4"/>
+<text x="1384" y="110.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">key attribute</text>
+<line x1="1332" y1="136" x2="1372" y2="136" stroke="#3c4043" stroke-width="6"/><line x1="1332" y1="136" x2="1372" y2="136" stroke="#fff" stroke-width="2.4"/>
+<text x="1384" y="142.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">total participation</text></g>
+</svg>

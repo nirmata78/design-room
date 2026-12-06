@@ -1,0 +1,17 @@
+[
+  [
+    "e:dw"
+  ],
+  [
+    "e:analyst",
+    "l:analyst-dw"
+  ],
+  [
+    "e:bi",
+    "l:bi-dw"
+  ],
+  [
+    "e:src",
+    "l:dw-src"
+  ]
+]

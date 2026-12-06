@@ -7,7 +7,7 @@ Post from a computer, after the YouTube video is public. The link is still pendi
 ```text
 Two VPs open the same dashboard. One must see 214, the other 200. Cache it by chart ID and you've leaked.
 
-I've published a 69-minute reference solution for permission-aware reporting at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, on 124 numbered slides.
+I've published a 98-minute reference solution for permission-aware reporting at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, on 169 numbered slides.
 
 The idea that unlocks it: a chart is a query, not a document. One declarative spec, compiled by one engine, with the viewer's scope inside the WHERE clause and inside the cache key, so results are shared per visibility, never per chart.
 

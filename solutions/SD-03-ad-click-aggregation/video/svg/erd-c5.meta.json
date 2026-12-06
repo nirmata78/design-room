@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "C5", "introduces": ["c:mf.invalid_snapshot", "c:iv.event_id", "c:iv.hour", "c:iv.reason", "c:iv.rule_version", "c:aj.campaign_id", "c:aj.hour", "c:aj.to_version", "c:aj.delta_micros"]}

@@ -1,29 +1,33 @@
-Two VPs open the same dashboard URL and must see different numbers. A Staff-bar (L6/L7) reference solution for universal reporting in a work-management product, run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. 69 minutes, 124 numbered slides.
+Two VPs open the same dashboard URL and must see different numbers. A Staff-bar (L6/L7) reference solution for universal reporting in a work-management product, run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, six times, with each mechanism and technology introduced at the moment it is needed. 98 minutes, 169 numbered slides.
 
 The thesis: a chart is a query, not a document. Compile one declarative spec inside the viewer's permissions, against a copy of the work graph built for scanning, and cache the answer per visibility, never per chart.
 
 IN THIS VIDEO
-• Estimates from one scale line: 4,000 chart loads a second, a 40 M-task organisation, 3.7 trillion rows if you snapshot history daily
-• V1 → V4 on one C4 container view, with component zooms for every fix
+• A primer first: change capture into a columnar copy
+• Seven estimates, each a causal chain from one scale line to a decision: 4,000 chart loads a second, a 40 M-task organisation, a 480 KB scope compiled to 3 KB, 2,000 viewers in ~20 scopes
+• The API derived journey by journey, field by field, and the data model built column group by column group
+• V1 → V4 on one C4 container view; the crux's two closest rivals, a visible-ID list and row-level security, deep-dived before the pick
 • Six challenges: the same dashboard for two VPs, Monday 9 a.m., one task in three projects, a chart that didn't update, a question asked in English, and a leak nobody noticed
-• Mechanisms where they are needed: scope compiled into the query, a scope-keyed cache, distinct counts with one predicate for bar and list, history as intervals, epochs pushed to open dashboards, an assistant that writes specs, never SQL
 
 HOW TO USE IT
 Run the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first.
 
 CHAPTERS
 0:00 1 Prompt, questions and context
-9:22 2 Estimates
-13:16 3 API and data model
-17:20 4 Design, driven by challenges
-21:02 4.1 Challenge 1: Same dashboard, two VPs
-29:44 4.2 Challenge 2: Monday, 9 a.m.
-37:18 4.3 Challenge 3: One task, three projects
-44:30 4.4 Challenge 4: I moved it; the chart didn't
-51:07 4.5 Challenge 5: Ask it in English
-56:51 4.6 Challenge 6: How would you know it leaked?
-1:01:09 5 When you don't need all this
-1:02:58 6 Recap
+12:59 2 Estimates
+22:24 3 API and data model
+22:46 3.1 Journeys → API
+31:11 3.2 Entities and names
+33:07 3.3 The physical model
+35:47 4 Design, driven by challenges
+39:29 4.1 Challenge 1: Same dashboard, two VPs
+54:58 4.2 Challenge 2: Monday, 9 a.m.
+1:04:03 4.3 Challenge 3: One task, three projects
+1:12:12 4.4 Challenge 4: I moved it; the chart didn't
+1:19:29 4.5 Challenge 5: Ask it in English
+1:26:00 4.6 Challenge 6: How would you know it leaked?
+1:30:18 5 When you don't need all this
+1:32:07 6 Recap
 
 LINKS
 Written reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-101-universal-reporting/SD-101_Universal_Reporting_Reference_Design.md

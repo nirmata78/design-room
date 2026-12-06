@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "C2", "introduces": ["c:messages.edited_at", "c:messages.deleted_at", "c:inbox_index.user_id", "c:inbox_index.updated_at", "c:inbox_index.conv_id", "c:inbox_index.last_seq"]}
