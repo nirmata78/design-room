@@ -1,0 +1,6 @@
+Inbox & Activity Notifications System Design: Staff-Level Reference Solution (Fold, Rank, Retract)
+
+A/B alternatives:
+Design an Inbox: Eight Edits, Eight Buzzes (Staff System Design)
+System Design Interview: Activity Notifications for a Work Graph
+One Story, Not Eight Buzzes: Inbox System Design (Staff L6/L7)

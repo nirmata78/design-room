@@ -1,0 +1,1 @@
+[["legend", "t:ac"], ["c:ac.account_id", "c:ac.posted_balance", "c:ac.holds_total"], ["t:hd"], ["c:hd.account_id", "c:hd.hold_id", "r:0"], ["c:hd.amount", "c:hd.state"]]

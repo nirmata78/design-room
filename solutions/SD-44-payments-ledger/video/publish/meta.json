@@ -4,11 +4,17 @@
   "thumbnail": {
     "kicker": "Staff reference solution",
     "title": "The bank timed out.<br><em>Now what?</em>",
-    "sub": "Idempotency keys, an UNKNOWN state, a double-entry journal, reconciliation. Why Go, why a gateway, why Debezium.",
-    "id": "design-room · SD-44"
+    "sub": "UNKNOWN inquiry, idempotency, double-entry, recon.",
+    "id": "design-room · SD-44",
+    "chips": [
+      "9 B / month",
+      "10,000 / s peak",
+      "5,000 / s hot",
+      "p99 ≤ 2 s"
+    ]
   },
   "youtube": {
-    "title": "Payment System & Double-Entry Ledger Design: Staff-Level Reference (Idempotency, Outbox, Gateway)",
+    "title": "Payment System & Double-Entry Ledger Design: Staff Reference (UNKNOWN, Outbox, Recon)",
     "playlist": "System design reference solutions · design-room (create it once, reuse it)",
     "tags": [
       "system design",
@@ -20,7 +26,6 @@
       "debezium",
       "change data capture",
       "reconciliation",
-      "stripe vs processor",
       "payment gateway",
       "partition key",
       "fintech system design",
@@ -28,33 +33,34 @@
       "distributed systems"
     ],
     "description_top": [
-      "The happy path of a payment is three boxes and a database. This question is about the other paths: a bank call that times out and leaves you not knowing whether the customer paid, three retries at once, and a statement that disagrees with your books. A compact reference solution at the Staff bar (L6/L7): theory, a three-version design, technology choices against their rivals, an alternate path for a small business, and six challenges that break it. {DURATION} minutes, {SLIDES} numbered slides, with an interviewer, a candidate and a coach.",
+      "The happy path of a payment is three boxes and a database. This question is about everything else: a bank call that times out after capturing, three concurrent client retries, a crash between SQL commit and Kafka, a flash-sale merchant at 5,000 writes/s, and a settlement file that disagrees with your books. A Staff-bar (L6/L7) reference solution derived step by step: one C4 container view evolving V1 → V5 through six interviewer challenges. {DURATION} minutes, {SLIDES} numbered slides.",
       "The thesis: exactly-once does not exist across a network boundary. So the design is at-least-once delivery, one effect per intent, a state for not knowing yet, and a reconciliation that finds what the rest missed, on an append-only double-entry journal.",
-      "IN THIS VIDEO\n• Estimates from one scale line: 9 billion payments a month, 40,000 journal entries a second, 580 TB in seven years\n• Why the partition key is the merchant and not the account, and what changes with a million one-time accounts\n• Why Go, against Java virtual threads, Spring WebFlux, Python and Rust\n• Gateway or direct processor: what a gateway buys, what it costs, the break-even\n• Debezium against a polling relay and the other ways to read the log\n• Six challenges: the timeout, three retries, a crash before the event, the hot merchant, 999,998 against 1,000,000, and how you would know first",
+      "IN THIS VIDEO\n• A three-slide primer on double-entry bookkeeping, minor units, and the payment lifecycle\n• Seven causal-chain estimates: 40,000 entries/s, 5,000/s hot merchant, 10 unknowns/s, 2,000 ms latency budget, 580 TB 7-year storage, 290 M daily settlement lines, ~$10 M/mo gateway break-even (illustrative)\n• API contracts and physical schema derived field by field and column by column\n• Six challenges: the bank timeout (with two runner-ups deep-dived before the pick), three concurrent retries, a crash between ledger and event, the hot merchant and 1 M one-time accounts, 999,998 vs 1,000,000 (plus the 40k double-post curveball), and silent 3 a.m. drift\n• When you don't need all this: hosted gateway + single PostgreSQL primary below 300/s and $10 M/mo",
       "HOW TO USE IT\nRun the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first."
     ],
     "description_bottom": [
       "LINKS\nWritten reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-44-payments-ledger/SD-44_Payments_Ledger_Reference_Design.md\nRun this round yourself, with an AI interviewer: https://github.com/nirmata78/design-room\nAll videos: https://github.com/nirmata78/design-room/blob/main/solutions/VIDEOS.md",
-      "ABOUT THIS VIDEO\nThis is a scripted walkthrough, not a recording of a real interview, and the interviewer, candidate and coach are not real people. The voices are synthetic (Kokoro-82M, generated locally). Script, diagrams and the written design were produced with Claude Code. Numbers are back-of-the-envelope estimates for the exercise, labelled as given, illustrative or initial targets, not any company's real figures, and this is not any company's actual design. Not legal, accounting or compliance advice. The technical content has not been reviewed by a person.",
-      "#SystemDesign #SoftwareEngineering #Fintech"
+      "ABOUT THIS VIDEO\nThis is a scripted walkthrough, not a recording of a real interview, and the interviewer, candidate and coach are not real people. The voices are synthetic (Kokoro-82M, generated locally). Script, diagrams and the written design were produced with Claude Code. Numbers are back-of-the-envelope estimates for the exercise, labelled as given, derived, illustrative or initial targets, not any company's real figures, and this is not any company's actual design. Not legal, accounting or compliance advice. The technical content has not been reviewed by a person.",
+      "#SystemDesign #Fintech #Payments"
+    ],
+    "title_alternatives": [
+      "Design a Payment System & Double-Entry Ledger: Staff System Design (SD-44)",
+      "The Bank Timed Out — Now What? Payment System & Ledger Architecture",
+      "Why “Retry With Backoff” Fails the Payment System Design Interview"
     ]
   },
   "linkedin": {
     "post": [
-      "\"Retry with backoff\" is the answer that double-charges a customer. The grade is on what you do instead.",
-      "I've published a {DURATION}-minute reference solution for a payment system and its double-entry ledger at the Staff bar: theory, a three-version design, and six challenges, on {SLIDES} numbered slides.",
-      "The idea that unlocks it: exactly-once does not exist across the bank boundary, so build one effect per intent, a state for \"not knowing yet\", and books you can reconcile.",
-      "What it goes into:\n→ The bank timed out: an UNKNOWN state and an inquiry by your own reference\n→ Why partition by merchant, not by account (and a million one-time cards)\n→ Gateway or direct processor, with the break-even\n→ Debezium, and what to use instead below 1,000 events a second",
+      "“Retry with backoff” is the answer that double-charges a customer. The grade is on what you do instead.",
+      "I've published a {DURATION}-minute Staff-level reference solution for payment processing and a double-entry ledger (SD-44), derived step by step across {SLIDES} slides as one C4 architecture evolves V1 → V5.",
+      "The idea that unlocks it: exactly-once does not exist across a bank boundary — build one effect per intent, an explicit UNKNOWN state resolved by inquiry, and daily reconciliation on an immutable double-entry journal.",
+      "What it goes into:\n→ The bank timed out: why failing over to a backup processor or holding a Redis lock both break — and how durable attempts + UNKNOWN + inquiry work\n→ Three concurrent retries: insert-first composite primary keys with request hashing (409 / replay / 422)\n→ Crash between SQL and Kafka: Debezium WAL CDC outbox + max_slot_wal_keep_size guardrails\n→ 5,000/s hot merchant & 1 M one-time accounts: merchant sharding, append-only entries, async balance projection, TigerBeetle upgrade\n→ 999,998 vs 1,000,000: Spark reconciliation by attempt_ref and fixing a 40k double-post without UPDATE",
       "Best on a second pass: pause after each question and answer it first.",
       "▶ {YOUTUBE_URL}",
       "It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.",
-      "Do you integrate a gateway or a processor directly, and at what volume did you switch?",
-      "#SystemDesign #SoftwareEngineering #DistributedSystems"
+      "Where is your break-even volume for switching from a hosted payment gateway to direct processors?",
+      "#SystemDesign #Fintech #DistributedSystems"
     ],
-    "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-44-payments-ledger/SD-44_Payments_Ledger_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room",
-    "document": {
-      "pdf": "../../SD-44_Payments_Ledger_Reference_Design.pdf",
-      "title": "Payment processing and the double-entry ledger: a Staff-level reference design"
-    }
+    "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-44-payments-ledger/SD-44_Payments_Ledger_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room"
   }
 }

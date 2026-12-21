@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3a", "introduces": ["c:st.user_id", "c:st.story_id", "c:st.task_id", "c:st.summary", "c:fo.task_id", "c:fo.user_id", "c:fo.reason"]}

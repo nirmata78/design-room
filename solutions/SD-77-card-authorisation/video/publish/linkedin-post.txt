@@ -1,13 +1,13 @@
-"Check the balance and say yes" is wrong three times over in card authorisation.
+“Check the balance and say yes” is wrong three times over in card authorisation.
 
-I've published a 90-minute reference solution for the card authorisation question, at the Staff bar: theory, a three-version design, eight challenges, and the build cost, on 560 numbered slides.
+I've published a 95-minute Staff-level reference solution for card authorisation and issuer processing (SD-77), run like a real round: one C4 container diagram evolving through six interviewer challenges across 172 slides.
 
 The idea that unlocks it: an approval is a promise made inside someone else's deadline. It places a hold, not a debit, and the real money moves days later in a file, often for a different amount.
 
 What it goes into:
-→ Why two swipes two milliseconds apart need one conditional write per account
-→ A reversal that arrives before its authorisation
-→ A fraud model at 1.8 seconds: a cut-off and a fail-policy table that risk and finance sign
+→ Two swipes two milliseconds apart, a retry and an early reversal: one conditional write per network reference, and why a lock and a per-account log both lose
+→ The tip: holds, clearing, and matching by reference before amount
+→ A fraud model at 1.8 seconds: a cut-off and a fail table that risk and finance sign
 → Twenty minutes of stand-in: record what the network decided, even when it overdraws
 
 Best on a second pass: pause after each question and answer it first.
@@ -16,6 +16,6 @@ Best on a second pass: pause after each question and answer it first.
 
 It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.
 
-Who should own the fail-open policy for fraud: engineering, risk or finance?
+Who should own the fail policy for fraud when the model is late: engineering, risk or finance?
 
 #SystemDesign #Fintech #Payments

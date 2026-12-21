@@ -1,0 +1,228 @@
+{
+  "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-44): what to re-read the evening before. Short forms of chapters 1-4; the pictures are video/svg/recap.svg, recap-pay.svg and erd-physical.svg.",
+  "id": "SD-44",
+  "title": "Payment processing & double-entry ledger",
+  "level": "Staff L6/L7",
+  "thesis": "No exactly-once across a bank: one effect per intent, explicit UNKNOWN inquiry, and daily reconciliation on an append-only double-entry journal.",
+  "scale": [
+    [
+      "9 B / mo",
+      "290 M/d, 50 currencies"
+    ],
+    [
+      "10,000 / s",
+      "peak · 40 k entries/s"
+    ],
+    [
+      "5,000 / s",
+      "single hot merchant"
+    ],
+    [
+      "≤ 2 s p99",
+      "bank takes ~1.5 s"
+    ],
+    [
+      "7 years",
+      "2.9 T entries (580 TB)"
+    ]
+  ],
+  "fr": [
+    [
+      "FR1 Pay",
+      "auth & capture (or void); retry returns stored result"
+    ],
+    [
+      "FR2 Adjust",
+      "partial/full refunds & Day-90 chargebacks as new entries"
+    ],
+    [
+      "FR3 Notify",
+      "reliable HMAC-signed webhooks to merchants"
+    ],
+    [
+      "FR4 Reconcile",
+      "match daily settlement files by ref; owned breaks"
+    ],
+    [
+      "FR5 Explain",
+      "query account balance & 7-year entry history"
+    ]
+  ],
+  "out": "raw PAN vault (tokens only), fraud ML, FX conversion, KYC, payout rails.",
+  "nfr": [
+    [
+      "0 double charges",
+      "at most one capture per intent"
+    ],
+    [
+      "zero-sum",
+      "debits + credits = 0 at COMMIT"
+    ],
+    [
+      "≤ 2 s p99",
+      "decision or 202 UNKNOWN"
+    ],
+    [
+      "99 % ≤ 15 m",
+      "UNKNOWNs resolved automatically"
+    ],
+    [
+      "99.99 % · 7 yr",
+      "breaks owned ≤ 1 biz day"
+    ]
+  ],
+  "estimates": [
+    [
+      "40 k rows/s",
+      "10 k/s × 4 vs ~1.2 k/s",
+      "64 shards by merchant_id"
+    ],
+    [
+      "5 k/s · 300/s",
+      "vs ~670/s lock; 3 % retry",
+      "append-only; insert-first keys"
+    ],
+    [
+      "10 unknowns/s",
+      "10 k/s × 0.1 % (290 k/d)",
+      "attempt first + UNKNOWN + inquiry"
+    ],
+    [
+      "90 / 2,000 ms",
+      "1,500 bank + 410 spare",
+      "2 commits; async webhooks"
+    ],
+    [
+      "580 TB · 600 GB",
+      "2.9 T × 200 B; 7 d keys",
+      "90 d hot + Parquet; 7 d TTL"
+    ],
+    [
+      "290 M lines/d",
+      "58 GB/d; ~5 m Spark",
+      "Spark join by attempt_ref"
+    ],
+    [
+      "~$10 M/mo",
+      "$80 k/mo ÷ 0.7 % fee",
+      "direct here; gateway below"
+    ]
+  ],
+  "api": [
+    [
+      "POST /v1/payments (Idempotency-Key, minor amt)",
+      "201 · 202 UNKNOWN · 409 · 422",
+      "FR1"
+    ],
+    [
+      "POST /v1/payments/{id}/refunds (amount_minor)",
+      "refund_id, txn_id, remaining",
+      "FR2"
+    ],
+    [
+      "POST <webhook> (event_id, HMAC signature)",
+      "200 OK · dedup on event_id",
+      "FR3"
+    ],
+    [
+      "SFTP file + POST /v1/adjustments",
+      "settled_at, breaks, reversal",
+      "FR4"
+    ],
+    [
+      "GET /v1/accounts/{id}/entries?cursor=",
+      "entries[], avail, as_of_entry",
+      "FR5"
+    ]
+  ],
+  "view": "recap",
+  "flows": {
+    "merch-pay": "write",
+    "pay-adp": "write",
+    "adp-proc": "write",
+    "inq-adp": "read",
+    "rec-proc": "async"
+  },
+  "v1": "Merchant → Go Payment service → 64 merchant-sharded PostgreSQL primaries + Go Adapter → Processors (double-entry in minor units).",
+  "challenges": [
+    [
+      "bank timed out",
+      "retry double-charges",
+      "<b>attempt first + UNKNOWN + inquiry</b>",
+      "V2"
+    ],
+    [
+      "3 concurrent retries",
+      "check-then-insert race",
+      "<b>insert-first PK + req_hash</b> (409/422)",
+      "zoom"
+    ],
+    [
+      "crash after COMMIT",
+      "webhook lost",
+      "<b>outbox + Debezium WAL</b> → Kafka",
+      "V3"
+    ],
+    [
+      "5 k/s hot merchant",
+      "balance lock ~670/s",
+      "<b>append-only + async projector</b>",
+      "V4"
+    ],
+    [
+      "999,998 vs 1,000,000",
+      "totals hide breaks",
+      "<b>Spark join by attempt_ref</b> + breaks",
+      "V5"
+    ],
+    [
+      "green ops, drifting $",
+      "finance finds at 09:00",
+      "<b>invariant SLIs + $0.01 probe</b>",
+      "zoom"
+    ]
+  ],
+  "back": {
+    "component": "recap-pay",
+    "component_title": "Payment service",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Timeout handling (M1)",
+        "ref = new_uuid()\n**INSERT payment_attempt(ref, ATTEMPTING)**\nres, err = adapter.capture(ctx, ref, amt)\nif err.class == AMBIGUOUS:\n  **UPDATE payment_attempt SET state=UNKNOWN**\n  return **202** {status: UNKNOWN, attempt_ref: ref}"
+      ],
+      [
+        "Insert-first idempotency (M2)",
+        "**INSERT idempotency_key(m_id, key, hash, IN_PROGRESS)**\n  ON CONFLICT DO NOTHING\nif conflict:\n  hash != stored → **422**  # key reused with new body\n  IN_PROGRESS    → **409**  # Retry-After: 1\n  COMPLETED      → **stored response**"
+      ],
+      [
+        "Atomic capture + outbox (M3, M4)",
+        "BEGIN;  # one merchant shard, no balance lock\n  UPDATE payment SET state=CAPTURED, version=v+1\n  INSERT journal_txn + 3 **zero-sum** journal_entry\n  INSERT **outbox_event**(event_id, payload)\nCOMMIT;  # Debezium tails WAL → Kafka → webhook"
+      ]
+    ],
+    "ops": {
+      "sli": "<b>UNKNOWN p99 age (> 15 m)</b> · approval rate by processor vs last week · WAL slot lag bytes · unmatched breaks > 0.05 % · <b>zero-sum (= 0)</b> · $0.01 probe",
+      "cost": "gateway ~0.7 % premium breaks even at ~$10 M/mo vs ~$80 k/mo direct team; 90 d hot shards + Parquet archive caps DB storage",
+      "rollout": "payout kill switch on zero-sum/double-post; bad releases fixed via deterministic reversing txns (never UPDATE); max_slot_wal_keep_size caps WAL",
+      "org": "3 contract-owned teams: Payments Core, Ledger Platform, Reconciliation & Finance Ops; 2 one-way doors: ledger schema & idempotency contract"
+    }
+  },
+  "ask": [
+    "Priority order? (0 double charges > balanced ledger > 2 s)",
+    "Gateway or direct? (~$10 M/mo crossover)",
+    "Late refunds & chargebacks? (days–90 d → new entries)"
+  ],
+  "traps": [
+    "Retrying a timeout or failing it over to a second processor",
+    "Mutable balance column or check-then-insert idempotency"
+  ],
+  "crux": {
+    "estimates": [
+      2,
+      3
+    ],
+    "challenges": [
+      1
+    ]
+  }
+}

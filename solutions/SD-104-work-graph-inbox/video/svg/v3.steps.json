@@ -1,0 +1,8 @@
+[
+  [
+    "e:presence",
+    "p:new:presence",
+    "l:iapi-presence",
+    "l:push-presence"
+  ]
+]

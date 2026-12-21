@@ -1,0 +1,27 @@
+[
+  [
+    "e:nclr",
+    "e:load",
+    "e:exact",
+    "e:store",
+    "l:load-nclr",
+    "l:load-exact",
+    "l:exact-store"
+  ],
+  [
+    "e:fuzzy",
+    "e:post",
+    "e:lpost",
+    "e:ledger",
+    "l:exact-fuzzy",
+    "l:exact-post",
+    "l:fuzzy-post",
+    "l:post-store",
+    "l:post-lpost",
+    "l:lpost-ledger"
+  ],
+  [
+    "e:exp",
+    "l:exp-store"
+  ]
+]

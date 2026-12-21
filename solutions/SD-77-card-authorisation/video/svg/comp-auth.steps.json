@@ -1,0 +1,29 @@
+[
+  [
+    "e:net",
+    "e:map",
+    "e:fread",
+    "e:feat",
+    "l:net-map",
+    "l:map-fread",
+    "l:fread-feat"
+  ],
+  [
+    "e:reng",
+    "e:rules",
+    "e:mcli",
+    "e:model",
+    "l:fread-reng",
+    "l:reng-rules",
+    "l:reng-mcli",
+    "l:mcli-model"
+  ],
+  [
+    "e:pol",
+    "e:res",
+    "e:store",
+    "l:mcli-pol",
+    "l:pol-res",
+    "l:res-store"
+  ]
+]

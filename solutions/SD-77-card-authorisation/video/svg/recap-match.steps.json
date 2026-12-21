@@ -1,0 +1,20 @@
+[
+  [
+    "p:badge:load"
+  ],
+  [
+    "p:badge:exact"
+  ],
+  [
+    "p:badge:fuzzy"
+  ],
+  [
+    "p:badge:post"
+  ],
+  [
+    "p:badge:lpost"
+  ],
+  [
+    "p:badge:exp"
+  ]
+]

@@ -1,0 +1,42 @@
+{
+  "key": "revoke-break",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:guest",
+    "e:auth",
+    "e:sess",
+    "e:routes",
+    "e:appr",
+    "e:proj",
+    "e:db"
+  ],
+  "edge_keys": [
+    "l:proj-db",
+    "l:guest-auth",
+    "l:guest-routes",
+    "l:auth-sess",
+    "l:routes-sess",
+    "l:sess-db",
+    "l:routes-proj",
+    "l:routes-appr",
+    "l:appr-db"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-portal",
+  "full": false,
+  "source": "comp-portal",
+  "overflow": [],
+  "renderer": "native"
+}

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 700" width="1700" height="700">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-k="t:fo"><rect x="10" y="24" width="390" height="199" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M10,32 a8,8 0 0 1 8,-8 h374 a8,8 0 0 1 8,8 v38 h-390 z" fill="#5f6368"/>
+<text x="24" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">follower</text>
+<g data-k="c:fo.task_id"><rect x="24" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="44.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="74.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">task_id</text><text x="386" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:fo.user_id"><rect x="11" y="108" width="388" height="38" fill="#f8f9fa"/><rect x="24" y="115.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="44.9" y="133.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="74.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">user_id</text><text x="386" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:fo.reason"><text x="74.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">reason</text><text x="386" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">enum</text></g>
+<text x="24" y="207.1" font-family="Inter, Roboto, sans-serif" font-size="18.9" font-style="italic" fill="#5f6368">work graph DB, today</text></g>
+<g data-k="t:st"><rect x="450" y="24" width="430" height="351" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M450,32 a8,8 0 0 1 8,-8 h414 a8,8 0 0 1 8,8 v38 h-430 z" fill="#ea4335"/>
+<text x="464" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">story</text>
+<g data-k="c:st.user_id"><rect x="464" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="484.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="514.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">user_id</text><text x="866" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:st.story_id"><rect x="451" y="108" width="428" height="38" fill="#f8f9fa"/><rect x="464" y="115.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="484.9" y="133.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="514.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">story_id</text><text x="866" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">timeuuid</text></g>
+<g data-k="c:st.task_id"><text x="514.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">task_id</text><text x="866" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:st.summary"><rect x="451" y="184" width="428" height="38" fill="#f8f9fa"/><text x="514.8" y="209.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">summary</text><text x="866" y="209.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">text</text></g>
+<g data-k="c:st.read_at"><text x="514.8" y="247.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">read_at</text><text x="866" y="247.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">time</text></g>
+<g data-k="c:st.event_count"><rect x="451" y="260" width="428" height="38" fill="#fef7e0"/><rect x="451" y="260" width="5" height="38" fill="#F9AB00"/><text x="514.8" y="285.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">event_count</text><text x="866" y="285.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">int</text></g>
+<g data-k="c:st.window_end"><rect x="451" y="298" width="428" height="38" fill="#fef7e0"/><rect x="451" y="298" width="5" height="38" fill="#F9AB00"/><text x="514.8" y="323.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">window_end</text><text x="866" y="323.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">time</text></g>
+<text x="464" y="359.1" font-family="Inter, Roboto, sans-serif" font-size="18.9" font-style="italic" fill="#5f6368">partition user_id; TTL 90 d</text></g>
+<g data-k="t:is"><rect x="930" y="24" width="350" height="199" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M930,32 a8,8 0 0 1 8,-8 h334 a8,8 0 0 1 8,8 v38 h-350 z" fill="#4285f4"/>
+<text x="944" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">inbox_state</text>
+<g data-k="c:is.user_id"><rect x="944" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="964.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="994.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">user_id</text><text x="1266" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:is.unread"><rect x="931" y="108" width="348" height="38" fill="#f8f9fa"/><text x="994.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">unread</text><text x="1266" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">int</text></g>
+<g data-k="c:is.seq"><text x="994.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">seq</text><text x="1266" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">int64</text></g>
+<text x="944" y="207.1" font-family="Inter, Roboto, sans-serif" font-size="18.9" font-style="italic" fill="#5f6368">one row per user</text></g>
+<g data-k="t:dv"><rect x="1320" y="24" width="370" height="237" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M1320,32 a8,8 0 0 1 8,-8 h354 a8,8 0 0 1 8,8 v38 h-370 z" fill="#4285f4"/>
+<text x="1334" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">device</text>
+<g data-k="c:dv.user_id"><rect x="1334" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="1354.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="1384.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">user_id</text><text x="1676" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:dv.device_id"><rect x="1321" y="108" width="368" height="38" fill="#f8f9fa"/><rect x="1334" y="115.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="1354.9" y="133.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="1384.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">device_id</text><text x="1676" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:dv.platform"><text x="1384.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">platform</text><text x="1676" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">enum</text></g>
+<g data-k="c:dv.token"><rect x="1321" y="184" width="368" height="38" fill="#f8f9fa"/><text x="1384.8" y="209.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">token</text><text x="1676" y="209.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">text</text></g>
+<text x="1334" y="245.1" font-family="Inter, Roboto, sans-serif" font-size="18.9" font-style="italic" fill="#5f6368">a push token per device</text></g>
+<g data-k="r:0"><path d="M450.0,165.0 L425.0,165.0 L425.0,89.0 L400.0,89.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="450.0" cy="165.0" r="4" fill="#5f6368"/>
+<text x="434.0" y="159.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">N</text>
+<circle cx="400.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="416.0" y="109.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="r:1"><path d="M930.0,89.0 L880.0,89.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="930.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="914.0" y="83.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">1</text>
+<circle cx="880.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="896.0" y="109.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="r:2"><path d="M1320.0,89.0 L1280.0,89.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="1320.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="1304.0" y="83.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">N</text>
+<circle cx="1280.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="1296.0" y="109.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="legend"><rect x="30" y="541.2" width="30.3" height="18.9" rx="3" fill="#4285f4"/>
+<text x="69.7" y="557.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">durable table</text>
+<rect x="225.6328" y="541.2" width="30.3" height="18.9" rx="3" fill="#ea4335"/>
+<text x="265.4" y="557.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">the table the design hinges on</text>
+<rect x="575.6528" y="541.2" width="30.3" height="18.9" rx="3" fill="#5f6368"/>
+<text x="615.4" y="557.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">log, analytics or external</text></g>
+</svg>

@@ -355,3 +355,69 @@ named, heavy caching, intersection for mutuals, supernode handling. *Exceptional
 queries the shard key sacrifices and why that's acceptable, handles the failed second write with a
 repair mechanism, bounds the mutual-friends cost explicitly, and treats the query surface as a
 platform contract to be governed.
+
+---
+
+### SD-104 · Work-graph inbox & activity notifications   [T2 · MS G]
+
+**Read aloud:** *"In our work-management product, people assign tasks, comment, @mention each other and edit tasks all
+day. Design the inbox and activity notifications: when something happens on a task you care about, you find out — in the
+inbox on web, desktop and mobile, by push, or in a digest."*
+
+**Frequency:** work-management and collaboration SaaS (Asana-, Monday-, ClickUp-, Linear-class) for Staff and EM loops,
+often a 35–40 minute "design a feature" round with check-ins, where UX, data model, platforms and global scale are all fair
+game. The complement of SD-12: SD-12 is the company-wide delivery platform; this question is the **inbox as a product**.
+
+**The crux.** **The inbox is a per-user view of the work graph, written by one writer per user: events are folded into one
+story per (user, task) inside a short window, ranked by how close the user is to the task, and push is only a hint that the
+inbox can take back.** Done per event instead, one colleague editing a task eight times sends eight pushes, two workers race
+on the same user's story and badge, a push buzzes on the phone of someone already reading the task, and a person removed
+from a project still gets the story that was waiting in the window.
+
+**If they ask:**
+| Question | Answer |
+|---|---|
+| How many? | 10 M daily members, each on about 3 devices (web, desktop, phone) |
+| Writes? | about 26 B task writes a month (10 k/s average); Monday 9 a.m. in each region is 5 × (50 k/s) |
+| Who is notified? | the assignee, collaborators and followers of the task, and anyone @mentioned; never the actor |
+| How fast? | an @mention or an assignment pushes within 3 s p99; the inbox shows a change within 1 s |
+| Bursts? | one person edits a task about 8 times in 90 s; one automation rule can touch 10,000 tasks |
+| Retention? | inbox history 90 days |
+| Out of scope | the delivery vendors (APNs, FCM, email) and their internals, the rules engine, chat |
+
+**A good design contains:**
+- **Asynchronous** generation from the task database's change log (or an outbox), never in the task write.
+- **Recipient resolution** from assignee, collaborators, followers and mentions, minus the actor, with the reason kept
+  (proximity), so ranking can use it.
+- **One open story per (user, task)** folded within a 60–120 s window; automation bursts folded per (user, actor, run).
+- **One writer per user** (the log partitioned by recipient), so folding and the unread counter never race.
+- **Ranking** into urgent (push now), normal (push at window close if still unread) and digest, from proximity, the
+  user's settings and presence.
+- **Presence-aware push**: skip it when the user is viewing the task; hold it when they are active elsewhere.
+- **Read state as server data**: a maintained unread counter and a per-user sequence, synced to every open client, and a
+  silent push that clears the badge and the delivered notification on other devices.
+- **Access re-checked at send time**, and a revocation that **retracts** held pushes and inbox stories for the lost scope.
+- **The senior insight:** the inbox is the record; push, badge and email are views of it, so every one of them can be
+  recomputed or withdrawn from the inbox's state.
+
+**Probe ladder:**
+- *Requirements:* "Who gets notified when Bob comments on a task?" · "What must a user never see?"
+- *Estimation:* "How many stories would one colleague's eight edits produce, for each follower?"
+- *Design:* walk one @mention from the comment to the lock screen; then "where does the unread count come from?"
+- *Deep dive:* rapid edits and two workers (crux, race) · reading on the laptop while the phone buzzes · removed from a
+  project while a story waits in the window.
+- *EM bar:* how would you know the inbox is noisy, or that mentions are late, before users tell you?
+
+**Curveball:** "An automation reassigns 10,000 tasks to Ana at 9:00." (Fold per (user, actor, run): one story with 10,000
+rows behind it, on the normal lane, never ahead of an @mention.)
+
+**Weak / Strong / Exceptional:**
+- *Weak* — one inbox row and one push per event; the badge counted on read; the push sent inline from the task write.
+- *Strong* — async from the change log, fold per (user, task), a counter per user, urgency classes, access checked at send.
+- *Exceptional* — partitions by recipient so folding and counters are race-free without locks, makes push presence-aware
+  and retractable, syncs read state with a sequence, and proves it with a conservation check and a canary mention.
+
+**Traps:** a debounce timer per event; grouping on read; each device keeping its own unread count; forgetting that the
+fold window delays the first push of an @mention; treating a revoked user's held items as already gone.
+
+**Reference solution:** `solutions/SD-104-work-graph-inbox/` (40–50 min cut; see its `CUTS.md`).

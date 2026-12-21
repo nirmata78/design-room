@@ -1,0 +1,26 @@
+[
+  [
+    "e:merch",
+    "e:edge",
+    "e:idem",
+    "e:db",
+    "l:merch-edge",
+    "l:edge-idem",
+    "l:idem-db"
+  ],
+  [
+    "e:fsm",
+    "e:jpost",
+    "l:idem-fsm",
+    "l:fsm-jpost",
+    "l:jpost-db"
+  ],
+  [
+    "e:pcli",
+    "e:cb",
+    "e:adp",
+    "l:fsm-pcli",
+    "l:pcli-cb",
+    "l:cb-adp"
+  ]
+]

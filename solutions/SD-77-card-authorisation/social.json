@@ -1,0 +1,132 @@
+{
+  "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+  "grid": [
+    "ana rules model clear ledger",
+    "net auth store log nclr",
+    ". feat jobs . ."
+  ],
+  "thesis": "A hold, not a debit: one effect per network message, inside a deadline someone else sets.",
+  "kpis": [
+    [
+      "8 M",
+      "debit cards"
+    ],
+    [
+      "4,000/s",
+      "busiest-day peak"
+    ],
+    [
+      "≤ 300 ms",
+      "our answer, p99"
+    ],
+    [
+      "22,000",
+      "duplicate races a day"
+    ],
+    [
+      "20 min",
+      "of stand-in, recorded"
+    ]
+  ],
+  "api": [
+    [
+      "ISO",
+      "Authorise network_ref, amount, mcc",
+      "approve + auth_code · retry → stored answer"
+    ],
+    [
+      "ISO",
+      "Advice decided_by: stand-in",
+      "ack always · no balance check"
+    ],
+    [
+      "FILE",
+      "ClearingRecord → Post",
+      "posting_id = record_id · cleared amount"
+    ]
+  ],
+  "math": [
+    [
+      "22,000 races/day",
+      "20 M × 0.1 % retried + early reversals",
+      "one conditional write per network reference"
+    ],
+    [
+      "300 ms budget",
+      "5+10+3+10+60+10+5 = 103, 197 spare",
+      "the model gets a 60 ms cut-off"
+    ],
+    [
+      "$13 k/min",
+      "90,000 unscored × $45 × 32 bps",
+      "a fail table with a signed cap"
+    ]
+  ],
+  "data": [
+    [
+      "holds + messages",
+      "PostgreSQL",
+      "by account: one txn, unique network_ref",
+      true
+    ],
+    [
+      "burst counters",
+      "Redis",
+      "per card per minute, 15-min expiry",
+      false
+    ],
+    [
+      "decision log",
+      "Kafka",
+      "outbox, 7 years archived",
+      false
+    ]
+  ],
+  "tradeoffs": [
+    [
+      "Check inside one write",
+      "a Redis lock per account",
+      "a pause outlives the lease"
+    ],
+    [
+      "Record every advice",
+      "decline advices that overdraw",
+      "books disagree with the network"
+    ]
+  ],
+  "guardrail": [
+    "Decision SLI",
+    "approval rate by merchant category and rule version, against the same hour last week"
+  ],
+  "paths": {
+    "write": {
+      "label": "Authorise: network → decision → hold",
+      "legs": [
+        "net->auth",
+        "auth->feat",
+        "auth->model",
+        "auth->store",
+        "store->log"
+      ]
+    },
+    "read": {
+      "label": "Clear: file → hold → ledger",
+      "legs": [
+        "clear->nclr",
+        "clear->store",
+        "clear->ledger"
+      ]
+    }
+  },
+  "crux": {
+    "label": "Crux: one conditional write per network message",
+    "elements": [
+      "auth",
+      "store"
+    ],
+    "edges": [
+      "auth-store"
+    ],
+    "math": 1
+  }
+}

@@ -1,0 +1,212 @@
+{
+  "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-77): what to re-read the evening before. Short forms of chapters 1-4; the pictures are video/svg/recap.svg, recap-auth.svg and erd-physical.svg. <b>, <i>, <code>, <br> allowed.",
+  "id": "SD-77",
+  "title": "Card authorisation & issuer processing",
+  "level": "Staff L6/L7",
+  "thesis": "A promise inside someone else's deadline: answer with a hold, one effect per network message in any order, a budget with a fail table, and a ledger that absorbs stand-in.",
+  "scale": [
+    [
+      "8 M cards",
+      "6 M accounts; one fleet account has 2,000 cards"
+    ],
+    [
+      "20 M / day",
+      "authorisation messages, $45 average"
+    ],
+    [
+      "1,500 · 4,000 /s",
+      "normal evening · busiest shopping day"
+    ],
+    [
+      "~2 s",
+      "network timeout, then stand-in"
+    ],
+    [
+      "7 years",
+      "every decision kept for disputes and audit"
+    ]
+  ],
+  "fr": [
+    [
+      "FR1 Authorise",
+      "approve or decline inside the deadline; place a hold"
+    ],
+    [
+      "FR2 Reverse, advise",
+      "release holds; record stand-in decisions"
+    ],
+    [
+      "FR3 Clear",
+      "match the daily file, post the real amount, expire"
+    ],
+    [
+      "FR4 Change rules",
+      "versioned rule sets, live in 5 min, no deploy"
+    ]
+  ],
+  "out": "issuing, the network and processor, disputes, statements, model training, credit, 3-D Secure; card numbers stay in the processor's vault.",
+  "nfr": [
+    [
+      "≤ 300 ms p99",
+      "our answer, inside the network's ~2 s"
+    ],
+    [
+      "99.99 %",
+      "every minute down is stand-in"
+    ],
+    [
+      "once",
+      "one effect per network message"
+    ],
+    [
+      "by 09:00",
+      "the day's clearing posted"
+    ],
+    [
+      "7 years",
+      "every decision replayable"
+    ]
+  ],
+  "estimates": [
+    [
+      "12,000 reads/s",
+      "4,000/s × 3",
+      "our own auth store"
+    ],
+    [
+      "7 GB · 8,000 w/s",
+      "36 M holds × 200 B",
+      "partition by account, blast radius"
+    ],
+    [
+      "22,000 races/day",
+      "20 M × 0.1 % + early reversals",
+      "one conditional write per reference"
+    ],
+    [
+      "300 ms",
+      "5+10+3+10+60+10+5, 197 spare",
+      "the model gets a 60 ms cut-off"
+    ],
+    [
+      "$13 k/min",
+      "90,000 × $45 × 32 bps",
+      "a fail table with a signed cap"
+    ],
+    [
+      "360,000",
+      "20 min × 300/s stand-in",
+      "record advices; over limit"
+    ],
+    [
+      "10 M records",
+      "5 GB/day, 1 % no reference",
+      "exact, then fuzzy, then a queue"
+    ]
+  ],
+  "api": [
+    [
+      "Authorise (ISO 8583 0100) network_ref, token, amount, mcc",
+      "approve/decline + auth_code; retry → stored answer",
+      "FR1"
+    ],
+    [
+      "Reversal (0400) · Advice (0120)",
+      "ack; advice always, no balance check",
+      "FR2"
+    ],
+    [
+      "ClearingRecord → Post posting_id = record_id",
+      "posted / already_posted",
+      "FR3"
+    ],
+    [
+      "POST /v1/rulesets · {v}:promote · active",
+      "version; mode shadow/slice/enforce",
+      "FR4"
+    ]
+  ],
+  "view": "recap",
+  "v1": "Go auth service → PostgreSQL auth store (by account) with a model scorer and a rule service; a Java clearing job posts to the core ledger. The reserve is read-then-write.",
+  "challenges": [
+    [
+      "two swipes, retry, reversal first",
+      "overdrawn, held twice",
+      "<b>one conditional write</b> keyed by reference",
+      "zoom"
+    ],
+    [
+      "the tip",
+      "$60 held, $72 cleared",
+      "<b>holds + exact/fuzzy match</b>, expiry",
+      "zoom"
+    ],
+    [
+      "model at 1.8 s",
+      "stand-in or fail open",
+      "<b>60 ms cut-off + fail table</b>",
+      "zoom"
+    ],
+    [
+      "4 swipes in 9 s",
+      "stream counter lags",
+      "<b>inline counters</b>, outbox log",
+      "V2"
+    ],
+    [
+      "down 20 minutes",
+      "advices refused",
+      "<b>advices are facts</b>; over limit",
+      "zoom"
+    ],
+    [
+      "declines doubled",
+      "dashboards green",
+      "<b>decision SLIs</b>; staged rules",
+      "V3"
+    ]
+  ],
+  "back": {
+    "component": "recap-auth",
+    "component_title": "Auth service",
+    "erd": "erd-physical",
+    "contracts": [
+      [
+        "Authorise and its answer (FR1)",
+        "Authorise network_ref: R-5521  token: tok_8f3a\n  amount: 6000  mcc: 5812  entry: chip\n→ approve  auth_code: 4F21\nretry of R-5521 → **the stored answer**"
+      ],
+      [
+        "The reserve, one transaction (M1)",
+        "if not **insert(message(ref))**: return stored_answer\nif reversal: release(original) or tombstone\n**UPDATE account SET holds = holds + amt**\n  **WHERE posted − holds ≥ amt**   # else decline 51\ninsert hold(expires by mcc); answer; COMMIT"
+      ],
+      [
+        "Clearing and stand-in (M2, M5)",
+        "exact by network_ref → auth_code → fuzzy ±20 %, 7 d\npost **cleared amount**, end the hold, one txn\nadvice: record once, **no balance check** → over_limit\nfile loads once by **checksum**; expiry waits"
+      ]
+    ],
+    "ops": {
+      "sli": "<b>approval rate by MCC and rule version</b> vs last week · stand-in count · degraded decisions by cell · unmatched clearing over 3 %",
+      "cost": "fraud ≈ 8 bps ≈ $720 k/day is the line item that matters; a fail-table cap of $250 k/hour signed by finance; 1 bp ≈ $90 k/day",
+      "rollout": "rules: backtest → shadow → 5 % slice → enforce, expiry 90 days; reserve shipped in shadow against the old path; failover drilled",
+      "org": "auth, clearing and fraud rules as three owners; risk owns the fail table and stand-in limits; finance signs the cap"
+    }
+  },
+  "ask": [
+    "Who sets the deadline, and what happens past it? (~2 s, stand-in)",
+    "Which messages besides the authorisation? (incremental, reversal, advice, clearing file)",
+    "Is the cleared amount the authorised one? (no: tips, hotels, fuel)"
+  ],
+  "traps": [
+    "Read the balance, then insert the hold: two swipes both see $100",
+    "Decline an advice that overdraws: the network already paid"
+  ],
+  "crux": {
+    "estimates": [
+      3,
+      4
+    ],
+    "challenges": [
+      1
+    ]
+  }
+}

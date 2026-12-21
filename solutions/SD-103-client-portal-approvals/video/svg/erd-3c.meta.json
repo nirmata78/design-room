@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3c", "introduces": ["c:dl.deliverable_id", "c:dl.task_id", "c:dv.version_id", "c:dv.deliverable_id", "c:dv.sha256", "c:dc.decision_id", "c:dc.version_id", "c:dc.actor_id", "c:dc.decision", "c:dc.at"]}

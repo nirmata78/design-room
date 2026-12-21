@@ -1,0 +1,36 @@
+{
+  "key": "alt",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:ana",
+    "e:net",
+    "e:nclr",
+    "e:ledger",
+    "e:sync",
+    "e:pjob"
+  ],
+  "edge_keys": [
+    "l:ana-sync",
+    "l:sync-net",
+    "l:pjob-nclr",
+    "l:pjob-ledger"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:alt",
+  "full": false,
+  "source": "alt",
+  "overflow": [],
+  "renderer": "native"
+}

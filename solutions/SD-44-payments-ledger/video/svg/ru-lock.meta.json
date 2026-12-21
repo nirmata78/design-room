@@ -1,0 +1,37 @@
+{
+  "key": "ru-lock",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:merch",
+    "e:proc",
+    "e:pay",
+    "e:adp",
+    "e:db",
+    "e:lock"
+  ],
+  "edge_keys": [
+    "l:merch-pay",
+    "l:pay-db",
+    "l:pay-adp",
+    "l:adp-proc",
+    "l:pay-lock"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:board2",
+  "full": false,
+  "source": "board2",
+  "overflow": [],
+  "renderer": "native"
+}

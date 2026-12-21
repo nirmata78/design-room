@@ -1,234 +1,223 @@
 {
- "_doc": "Single source for SD-44's technology choices (compact cut, 2026-11-22). `how` is spoken, so it carries no code; summary cells under 36 characters.",
- "c4": {
-  "api": [
-   "Payments API",
-   "Go, gRPC and REST",
-   "Keys, validation, 2 s deadline."
+  "_doc": "Single source for SD-44's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection and runner-ups. Read by kit/stack.py. Container technologies on the C4 boxes live in workspace.dsl. Text is Markdown-lite: `code` and **bold** only. Every number is illustrative.",
+  "stack": [
+    {
+      "id": "payments-db",
+      "heading": "Ledger database: PostgreSQL 16, partitioned by merchant",
+      "kicker": "Technology · ledger database",
+      "title": "PostgreSQL by merchant: every posting stays in one partition",
+      "pick": "PostgreSQL 16, 64 logical partitions by `merchant_id`, synchronous standby each",
+      "why": "Payment state, idempotency key, double-entry journal and outbox commit together in one partition; a capture never spans shards.",
+      "how": "Shard key is `merchant_id`, not `account_id`: a 3-account capture stays in one shard. Shared accounts exist per shard and sum globally; a deferred trigger checks zero-sum at commit.",
+      "detail": "64 logical partitions map onto ~10 physical primaries, so rebalancing moves a partition, not rows. Accounts are rows (~100 B): a million one-time escrow accounts are ~100 MB and change nothing in the sharding layout. Time-partitioned hot tables keep 90 days live and archive 7 years to S3 Parquet.",
+      "rejected": [
+        [
+          "Partition by `account_id`",
+          "every 3-account capture crosses shards."
+        ],
+        [
+          "TigerBeetle (ledger DB)",
+          "fastest at postings (upgrade path), but state/keys/outbox still need SQL."
+        ],
+        [
+          "KV store or Kafka as truth",
+          "no multi-row ACID zero-sum or refund-cap check."
+        ]
+      ],
+      "summary": [
+        "Ledger database",
+        "PostgreSQL, by merchant",
+        "by account; TigerBeetle; KV",
+        "state, journal and outbox in one txn"
+      ],
+      "course": "theory/03 (partitioning) and theory/18 (double-entry ledgers)",
+      "parts": "03, 18"
+    },
+    {
+      "id": "runtime",
+      "heading": "Services runtime: Go with context deadlines end to end",
+      "kicker": "Technology · language and runtime",
+      "title": "Go: services wait on a bank call, not on CPU",
+      "pick": "Go services, one static binary each, `context.WithTimeout` propagated through every call",
+      "why": "Our share of the 2 s budget is ≤ 90 ms and PostgreSQL commits dominate it; Go gives small memory (30–80 MB), flat tail latency and built-in deadline cancellation.",
+      "how": "The processor takes up to 1.5 s, our two single-partition commits take ~30 ms, and application code takes microseconds. Go keeps goroutine-per-request code readable while enforcing one shared deadline across DB and adapter hops.",
+      "detail": "Java 21+ with virtual threads (Spring Boot or Quarkus) is an equal choice for a Java org (slightly higher memory, 200–500 MB JVM, plain blocking code without WebFlux complexity). Rust saves microseconds we do not spend; Python suffers GIL throughput limits and fatter tails.",
+      "rejected": [
+        [
+          "Java 21+ with virtual threads",
+          "an equal choice for a Java team; slightly more memory per replica, same flat blocking model."
+        ],
+        [
+          "Spring WebFlux",
+          "reactive complexity for what virtual threads give with plain code, and JDBC blocks anyway."
+        ],
+        [
+          "Python or Rust",
+          "Python has ~5× lower per-core throughput and fatter tails; Rust optimises microseconds we do not spend."
+        ]
+      ],
+      "summary": [
+        "Payment services",
+        "Go, context deadlines",
+        "WebFlux; Python; Rust",
+        "flat tail, low memory, clear deadlines"
+      ],
+      "course": "theory/02 (estimation) and theory/08 (reliability)",
+      "parts": "02, 08"
+    },
+    {
+      "id": "adapter",
+      "heading": "Processor adapter: direct processors behind one canonical port",
+      "kicker": "Technology · processor adapter",
+      "title": "One Go adapter per processor; a gateway is just another adapter",
+      "pick": "Direct processor adapters in Go behind one port, sending our own `attempt_ref` on every call",
+      "why": "At 9 B payments/month, a ~0.7 % gateway premium costs hundreds of millions a year (break-even is ~$10 M/month); our own `attempt_ref` lets us inquire and reverse.",
+      "how": "The port exposes `authorise`, `capture`, `void`, `refund`, `inquire` and `fetch_settlement`. Each adapter maps provider codes into three classes: decline, retryable, or `UNKNOWN`.",
+      "detail": "Below ~$10 M/month card volume, a blended payment gateway (~2.9 % + $0.30) saves months of PCI-DSS Level 1 certification and underwriting. Either way, the double-entry ledger stays ours: a gateway timeout is still an unknown outcome.",
+      "rejected": [
+        [
+          "One generic HTTP client",
+          "provider codes collapse and timeouts get retried as declines."
+        ],
+        [
+          "Gateway-only at 9 B/mo",
+          "~0.7 % premium costs hundreds of millions/yr (right below ~$10 M/mo)."
+        ],
+        [
+          "Retrying every timeout",
+          "double-charges when the bank captured the first call."
+        ]
+      ],
+      "summary": [
+        "Processor adapter",
+        "Go per processor, 3 error classes",
+        "generic client; gateway-only",
+        "own attempt_ref; interchange-plus cost"
+      ],
+      "course": "theory/07 (correctness under failure) and theory/18 (double-entry ledgers)",
+      "parts": "07, 18"
+    },
+    {
+      "id": "outbox-log",
+      "heading": "Outbox relay & event log: Debezium reading the WAL into Kafka",
+      "kicker": "Technology · outbox and event log",
+      "title": "Debezium tails the WAL PostgreSQL already writes",
+      "pick": "Transactional `outbox_event` table + Debezium WAL CDC into Kafka, partitioned by `merchant_id`",
+      "why": "Reading the write-ahead log adds zero extra queries to PostgreSQL, preserves commit order and guarantees at-least-once delivery across crashes.",
+      "how": "The payment transaction inserts `outbox_event` alongside the journal entries. Debezium reads the PostgreSQL logical replication slot and publishes to Kafka; Webhook sender and Balance projector consume independently and dedup by `event_id`.",
+      "detail": "Guardrail: cap `max_slot_wal_keep_size` and alert on slot lag bytes so a stalled connector never fills primary disk; fall back to indexed polling if tripped. Below ~1,000 events/s, a `SELECT ... FOR UPDATE SKIP LOCKED` polling relay avoids Kafka Connect entirely.",
+      "rejected": [
+        [
+          "Publishing to Kafka after `COMMIT`",
+          "a crash between commit and produce loses the event permanently."
+        ],
+        [
+          "Polling relay (`SKIP LOCKED`)",
+          "adds 100–500 ms lag and hot poll queries at 10,000/s; right below ~1,000 events/s (chapter 5)."
+        ],
+        [
+          "PostgreSQL `LISTEN`/`NOTIFY` or DMS",
+          "`LISTEN`/`NOTIFY` is lossy on disconnect; DMS is built for analytics copies with weaker ordering."
+        ]
+      ],
+      "summary": [
+        "Outbox & event log",
+        "Debezium WAL → Kafka",
+        "publish after commit; polling",
+        "atomic with ledger, commit order"
+      ],
+      "course": "theory/06 (messaging and the outbox)",
+      "parts": "06"
+    },
+    {
+      "id": "reconciliation",
+      "heading": "Reconciliation: expectation-based Spark join with owned breaks",
+      "kicker": "Technology · reconciliation",
+      "title": "Match every settlement line by `attempt_ref`, turn gaps into owned breaks",
+      "pick": "Nightly Spark batch joining raw settlement files against ledger expectations, writing an owned break queue",
+      "why": "290 M settlement lines/day (~58 GB) join in ~5 minutes off the live ledger; matching by `attempt_ref` pinpoints the exact missing or mismatched row.",
+      "how": "Store raw SFTP files unchanged, export expected postings keyed by `attempt_ref` net of fees, and outer-join in Spark. Matches stamp `settled_at`; gaps become owned `recon_break` rows.",
+      "detail": "Four break types: missing at processor, missing in ledger, amount/fee differs, duplicate at processor. Finance ops resolves breaks via immutable adjusting entries, never `UPDATE`s.",
+      "rejected": [
+        [
+          "Comparing daily totals",
+          "offsetting errors look balanced; cannot pinpoint which of 290 M rows broke."
+        ],
+        [
+          "Matching on amount + time",
+          "two $9.99 subscriptions in one second are indistinguishable."
+        ],
+        [
+          "Live join in PostgreSQL",
+          "290 M rows contend with 10,000/s payment primaries."
+        ]
+      ],
+      "summary": [
+        "Reconciliation",
+        "Spark batch by attempt_ref",
+        "daily totals; amount+time; live SQL",
+        "pinpoints every break with an owner"
+      ],
+      "course": "theory/07 (reconciliation) and theory/08 (operations)",
+      "parts": "07, 08"
+    }
   ],
-  "svc": [
-   "Payment service",
-   "Go, state machine",
-   "Edges are conditional updates."
-  ],
-  "db": [
-   "Ledger database",
-   "PostgreSQL 16",
-   "By merchant. Outbox."
-  ],
-  "adp": [
-   "Processor adapter",
-   "Go, one per processor",
-   "Three error classes."
-  ],
-  "rly": [
-   "Outbox relay + log",
-   "Debezium, Kafka",
-   "Commit order."
-  ],
-  "wh": [
-   "Webhook sender",
-   "Go workers",
-   "Signed, retried."
-  ],
-  "inq": [
-   "Inquiry job",
-   "Scheduled worker",
-   "UNKNOWN to final."
-  ],
-  "rec": [
-   "Reconciliation",
-   "Spark batch",
-   "Expectations, breaks."
-  ]
- },
- "stack": [
-  {
-   "id": "payments-db",
-   "heading": "Ledger database: PostgreSQL, partitioned by merchant",
-   "kicker": "Technology · ledger database",
-   "title": "PostgreSQL: one merchant's postings stay in one partition",
-   "pick": "PostgreSQL 16, 64 partitions by merchant, a synchronous standby each",
-   "why": "State, journal and outbox commit together or not at all; a posting never leaves its partition.",
-   "how": "The key is the owner, the merchant, not the account: a capture touches three accounts and would span partitions. Shared accounts, like fee revenue, exist once per partition and are summed for the company view.",
-   "detail": "A deferred constraint checks that debits equal credits at commit. Unique keys on the idempotency key and on the processor reference. 64 logical partitions are mapped to physical primaries, so a rebalance moves a partition, not rows. Accounts are rows: a million one-time accounts are about 100 MB and change nothing in the layout. TigerBeetle is a purpose-built ledger database (Zig, 128-byte accounts and transfers, thousands of transfers per batch on a single leader, strict serialisability): the fastest at plain debits and credits and a natural upgrade for the ledger core past one primary, but it holds only accounts and transfers, so the state machine, keys and outbox still need a database.",
-   "rejected": [
-    [
-     "Partitioning by account",
-     "Every capture becomes a cross-partition transaction."
+  "challenges": {
+    "1": {
+      "rejected": [
+        "Treating a processor timeout as a decline",
+        "the bank may have captured the first call; a blind retry double-charges the customer."
+      ],
+      "runner_ups": [
+        {
+          "id": "R1",
+          "name": "Fail over to a backup processor on timeout",
+          "view": "ru-failover",
+          "how_title": "Processor A times out; immediately send the payment to Processor B",
+          "breaks_at": "Processor A actually captured it — now both processors did",
+          "number_ref": "E-unknown",
+          "number_text": "10 timeouts/s × 50 % silent success = 5 double charges every second",
+          "keeps_title": "What the pick keeps from R1, and what it adds",
+          "winner_keeps": "**Multiple processor adapters behind one port** so we can route around an outage.",
+          "winner_adds": "**Never fail over an ambiguous attempt**: only route *new* payments or definite pre-send failures; park ambiguous ones in `UNKNOWN` and inquire.",
+          "how_seq": "seq-ru1-how",
+          "breaks_seq": "seq-ru1-breaks"
+        },
+        {
+          "id": "R2",
+          "name": "Hold a Redis lock and retry synchronously inside the request",
+          "view": "ru-lock",
+          "how_title": "Lock `payment_id` in Redis, poll or retry the bank until it answers",
+          "breaks_at": "The request busts the 2 s budget, or the lease expires mid-retry",
+          "number_ref": "E-budget",
+          "number_text": "1,500 ms first call + retry > 2,000 ms deadline; client retries while lock expires",
+          "keeps_title": "What the pick keeps from R2, and what it adds",
+          "winner_keeps": "**One stable attempt reference** per external charge so retries ask about the same attempt.",
+          "winner_adds": "A **durable `payment_attempt` row before the call + `UNKNOWN` state + async inquiry job**: no Redis lease to outlive, and the HTTP worker returns `202` inside 2 s.",
+          "how_seq": "seq-ru2-how",
+          "breaks_seq": "seq-ru2-breaks"
+        }
+      ]
+    },
+    "2": [
+      "Check-then-insert (`SELECT` then `INSERT`) for the idempotency key",
+      "two concurrent retries both read 'not found' and both call the processor; a unique constraint must decide."
     ],
-    [
-     "TigerBeetle, a ledger database",
-     "Fastest at debits and credits, but state, keys and outbox need a database anyway. The upgrade past one primary."
+    "3": [
+      "Publishing to Kafka right after `COMMIT`",
+      "a crash between the database commit and the broker produce loses the event forever."
     ],
-    [
-     "A key-value store, or a log as the truth",
-     "No multi-row transaction, no synchronous refund limit."
+    "4": [
+      "Updating a single `merchant.balance` row on every capture",
+      "one row lock caps throughput at ~670/s against a 5,000/s flash sale; append journal entries and project balances asynchronously."
+    ],
+    "5": [
+      "Comparing daily totals or matching on amount and timestamp",
+      "offsetting errors hide in totals, and identical $9.99 payments collide; join line by line on `attempt_ref`."
+    ],
+    "6": [
+      "Alerting only on HTTP 5xx rate and p99 latency",
+      "infra stays green while `UNKNOWN`s age out and books drift; alert on `UNKNOWN` age, WAL slot lag, zero-sum and unmatched breaks."
     ]
-   ],
-   "summary": [
-    "Ledger database",
-    "PostgreSQL, by merchant",
-    "Partition by account; TigerBeetle",
-    "A posting stays in one partition"
-   ],
-   "course": "theory/03 (partitioning)",
-   "parts": "03",
-   "figure": "**Partition key, compared**\n\n| Key | Co-locates | A capture (3 accounts) | A balance read | A hot merchant |\n|---|---|---|---|---|\n| Account | one account's entries | cross-partition, every time | one partition | one hot row |\n| Payment | one payment's entries | one partition | scatter over all | spread, but its balance is a sum of all |\n| **Merchant** | everything of one owner | **one partition** | **one partition** | one partition: sub-accounts (challenge 4) |\n| Time | the same period | one partition, all writers | scatter | every writer on the newest partition |"
-  },
-  {
-   "id": "runtime",
-   "heading": "Runtime: Go for the services, and the honest rivals",
-   "kicker": "Technology · language and runtime",
-   "title": "Go: the services wait for a bank, not for the CPU",
-   "pick": "Go services, one static binary each, context deadlines through every call",
-   "why": "Our share of the two seconds is under a hundred milliseconds and the commit dominates it. Any serious runtime meets that; Go is chosen for small memory, a flat tail and one way to carry a deadline.",
-   "how": "The processor takes a second, the commit a few milliseconds, our own code microseconds. So raw speed is not the lever. What matters is a low and flat tail under bursts, memory per replica, a deadline that cancels the whole call chain, and engineers who can run it at three in the morning.",
-   "detail": "Illustrative orders of magnitude from public benchmarks that disagree with each other, so measure on your own load. Service overhead per request: Go 0.1 to 0.5 ms; Java 21+ with virtual threads (Spring Boot or Quarkus) 0.2 to 1 ms warm; Spring WebFlux about the same throughput as virtual threads with much harder code and stack traces, and a JDBC driver blocks anyway; Python async 1 to 3 ms and about a fifth of the per-core throughput under the interpreter lock; Rust 0.05 to 0.3 ms. Memory per instance: Go 30 to 80 MB, JVM 200 to 500 MB, Quarkus native 50 to 100 MB, Python 60 to 150 MB, Rust 10 to 40 MB. Reported comparisons of Go against Java virtual threads range from parity to Go ahead by tens of percent on throughput and several times less memory. Rust pays where microseconds matter, such as a matching engine that never waits on a database, not in a payments service whose time is a bank call and a commit; the cost is hiring and build speed. For a Java team, Java 21+ with virtual threads is an equal choice, and Java 25 removed the main pinning limit.",
-   "rejected": [
-    [
-     "Java 21+ with virtual threads (Spring Boot, Quarkus)",
-     "An equal choice. Within a small factor of Go on throughput, more memory per instance. The right pick for a Java team."
-    ],
-    [
-     "Spring WebFlux",
-     "Reactive code to get what virtual threads now give with plain blocking code."
-    ],
-    [
-     "Python",
-     "One core per process under the GIL, several times less throughput per core, a fatter tail."
-    ],
-    [
-     "Rust",
-     "Fastest and leanest, and not where our time goes. The cost is hiring and build speed."
-    ]
-   ],
-   "summary": [
-    "Services",
-    "Go",
-    "Java virtual threads; Rust",
-    "Memory, tail and deadlines, not speed"
-   ],
-   "course": "theory/02 (concurrency)",
-   "parts": "02"
-  },
-  {
-   "id": "outbox-log",
-   "heading": "Outbox relay and log: Debezium into Kafka",
-   "kicker": "Technology · outbox and event log",
-   "title": "Debezium reads the log the database already writes",
-   "pick": "Outbox table, Debezium (change data capture), Kafka",
-   "why": "Reading the write-ahead log costs the database nothing extra and keeps commit order.",
-   "how": "The outbox row commits with the payment. Debezium, in Kafka Connect, reads the write-ahead log through a replication slot and publishes rows to Kafka in commit order, at least once. The risk: a stalled reader makes the database keep log.",
-   "detail": "Alternatives, in the order I would reach for them. A polling relay, SELECT with SKIP LOCKED then mark published: simplest, no Kafka Connect, adds 100 to 500 ms and a query a second; right below about 1,000 events a second. Debezium Server or the embedded engine: the same capture without Kafka Connect, sinking to a cloud queue. Our own consumer of logical decoding with pgoutput: no framework, but we own slot handling, restarts and schema changes. Managed capture such as AWS DMS or Datastream: fine for analytics, weaker ordering guarantees. A database-native queue such as pgmq or River: no Kafka at all, one system fewer. LISTEN and NOTIFY: lossy, never the only path. Publishing after or before the commit: not atomic.",
-   "rejected": [
-    [
-     "A polling relay",
-     "Right below about 1,000 events a second; here a hot query and 100 ms or more added. It is the alternate path."
-    ],
-    [
-     "Own consumer of logical decoding",
-     "We would own slots, restarts and schema changes."
-    ],
-    [
-     "Managed capture (DMS, Datastream)",
-     "Built for analytics copies; weaker ordering and replay."
-    ]
-   ],
-   "summary": [
-    "Outbox and log",
-    "Debezium into Kafka",
-    "Polling relay; publish after commit",
-    "Commit order, no extra load"
-   ],
-   "course": "theory/06 (messaging)",
-   "parts": "06"
-  },
-  {
-   "id": "adapter",
-   "heading": "Processor adapter: direct processors, with a gateway as another adapter",
-   "kicker": "Technology · processor adapter",
-   "title": "One interface per processor; a gateway is one more adapter",
-   "pick": "A Go adapter per processor behind one port: a reference on every call",
-   "why": "The processor is where unknowns are born. Our own reference per attempt lets us ask about it, and reverse it.",
-   "how": "The port has authorise, capture, void, refund, inquire and read settlement. Each adapter maps the processor's codes into three classes; only the ambiguous one becomes UNKNOWN.",
-   "detail": "Gateway or direct. A gateway gives one API, tokenisation that keeps card data out of our scope, many payment methods, fraud tools and dispute handling, in days. It costs a blended price, about 2.9 percent plus 30 cents at list for cards, and one more hop. Direct processor or acquirer integration prices interchange plus a margin, about 1.8 to 2.4 percent, but needs card-data compliance at the highest level, underwriting, network certification and months of work. Rough break-even, illustrative: a premium of 0.7 percent against a team and audits of about $80,000 a month is about $10 million of card volume a month. Either way the ledger stays ours: a gateway's balance is not our books, and a timeout to a gateway is still an unknown, found again by the idempotency key it supports.",
-   "rejected": [
-    [
-     "A shared generic client",
-     "The ambiguous class gets lost in the lowest common denominator."
-    ],
-    [
-     "A gateway only, at this volume",
-     "About 0.7 % of volume above interchange: tens of millions a year. Right below $10 million a month."
-    ],
-    [
-     "Retrying every timeout",
-     "If the first call landed, the retry charges twice."
-    ]
-   ],
-   "summary": [
-    "Processor adapter",
-    "Go per processor; gateway too",
-    "One generic client; gateway only",
-    "Own reference; price at our volume"
-   ],
-   "course": "theory/07 (failure)",
-   "parts": "07"
-  },
-  {
-   "id": "reconciliation",
-   "heading": "Reconciliation: expectations, matched by reference",
-   "kicker": "Technology · reconciliation",
-   "title": "Match the settlement file to what the ledger expected",
-   "pick": "A Spark batch over the processor files, expectations in PostgreSQL, a break workflow with owners",
-   "why": "A report of totals cannot say which line is wrong. A match by reference can.",
-   "how": "The ledger produces, per processor and day, what it expects to be settled, by reference and net of fees. The raw file is stored unchanged, then joined by reference. Matches become settled; everything else becomes a break with a type, an owner and an age.",
-   "detail": "About 290 million lines a day at a million lines a second is five minutes of batch. Break types: missing at the processor, missing here, amount differs, duplicate.",
-   "rejected": [
-    [
-     "Matching on amount and time alone",
-     "Two same-amount payments in a minute are indistinguishable; match by reference."
-    ],
-    [
-     "Comparing daily totals",
-     "A matching total can hide two offsetting errors; a differing one does not say which line."
-    ]
-   ],
-   "summary": [
-    "Reconciliation",
-    "Spark batch, breaks queue",
-    "Match by amount and time; totals",
-    "Reference match, owned breaks"
-   ],
-   "course": "theory/08 (batch)",
-   "parts": "08"
   }
- ],
- "challenges": {
-  "1": [
-   "Treating a timeout as a decline",
-   "the bank may have charged; a retry double-charges."
-  ],
-  "2": [
-   "Check, then insert, for the idempotency key",
-   "two concurrent requests both pass the check; a unique constraint decides."
-  ],
-  "3": [
-   "Publishing to the broker after the commit",
-   "a crash between the two loses the event for good."
-  ],
-  "4": [
-   "One balance row updated on every payment",
-   "it serialises the hot merchant on one lock; post journal lines and derive balances."
-  ],
-  "5": [
-   "Matching on amount and time alone",
-   "two same-amount payments in a minute are indistinguishable; match by reference."
-  ],
-  "6": [
-   "Alerting on the error rate",
-   "finance finds the break before the dashboard does; measure unmatched count and age."
-  ]
- }
 }

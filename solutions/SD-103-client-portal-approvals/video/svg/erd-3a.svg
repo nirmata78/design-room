@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 700" width="1700" height="700">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-k="t:ps"><rect x="10" y="24" width="390" height="199" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M10,32 a8,8 0 0 1 8,-8 h374 a8,8 0 0 1 8,8 v38 h-390 z" fill="#4285f4"/>
+<text x="24" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">portal_share</text>
+<g data-k="c:ps.portal_id"><rect x="24" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="44.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="74.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">portal_id</text><text x="386" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:ps.project_id"><rect x="11" y="108" width="388" height="38" fill="#f8f9fa"/><rect x="24" y="115.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="44.9" y="133.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="74.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">project_id</text><text x="386" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:ps.fields"><text x="74.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">fields</text><text x="386" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">json</text></g>
+<text x="24" y="207.1" font-family="Inter, Roboto, sans-serif" font-size="18.9" font-style="italic" fill="#5f6368">what a portal may see</text></g>
+<g data-k="t:po"><rect x="440" y="24" width="380" height="199" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M440,32 a8,8 0 0 1 8,-8 h364 a8,8 0 0 1 8,8 v38 h-380 z" fill="#4285f4"/>
+<text x="454" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">portal</text>
+<g data-k="c:po.portal_id"><rect x="454" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="474.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="504.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">portal_id</text><text x="806" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:po.agency_id"><rect x="441" y="108" width="378" height="38" fill="#f8f9fa"/><text x="504.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">agency_id</text><text x="806" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:po.client_id"><text x="504.8" y="171.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124">client_id</text><text x="806" y="171.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<text x="454" y="207.1" font-family="Inter, Roboto, sans-serif" font-size="18.9" font-style="italic" fill="#5f6368">sharded by agency</text></g>
+<g data-k="t:gm"><rect x="860" y="24" width="400" height="161" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.4"/>
+<path d="M860,32 a8,8 0 0 1 8,-8 h384 a8,8 0 0 1 8,8 v38 h-400 z" fill="#4285f4"/>
+<text x="874" y="55.28" font-family="'Roboto Mono', monospace" font-size="23.1" font-weight="700" fill="#fff">guest_member</text>
+<g data-k="c:gm.portal_id"><rect x="874" y="77.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="894.9" y="95.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="924.8" y="95.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">portal_id</text><text x="1246" y="95.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<g data-k="c:gm.user_id"><rect x="861" y="108" width="398" height="38" fill="#f8f9fa"/><rect x="874" y="115.6" width="41.8" height="22.8" rx="3" fill="#fce8e6" stroke="#ea4335" stroke-width="0.8"/><text x="894.9" y="133.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="18.5" font-weight="700" fill="#C5221F">PK</text><text x="924.8" y="133.8" font-family="'Roboto Mono', monospace" font-size="18.9" fill="#202124" font-weight="700">user_id</text><text x="1246" y="133.8" text-anchor="end" font-family="'Roboto Mono', monospace" font-size="18.5" fill="#5f6368">uuid</text></g>
+<text x="874" y="169.1" font-family="Inter, Roboto, sans-serif" font-size="18.9" font-style="italic" fill="#5f6368">who is in a portal</text></g>
+<g data-k="r:0"><path d="M400.0,89.0 L440.0,89.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="400.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="416.0" y="109.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">N</text>
+<circle cx="440.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="424.0" y="83.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="r:1"><path d="M860.0,89.0 L820.0,89.0" fill="none" stroke="#5f6368" stroke-width="1.8"/>
+<circle cx="860.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="844.0" y="83.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">N</text>
+<circle cx="820.0" cy="89.0" r="4" fill="#5f6368"/>
+<text x="836.0" y="109.7" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="19.8" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="legend"><rect x="30" y="636.2" width="30.3" height="18.9" rx="3" fill="#4285f4"/>
+<text x="69.7" y="652.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">durable table</text>
+<rect x="225.6328" y="636.2" width="30.3" height="18.9" rx="3" fill="#ea4335"/>
+<text x="265.4" y="652.3" font-family="Inter, Roboto, sans-serif" font-size="18.9" fill="#5f6368">the table the design hinges on</text></g>
+</svg>

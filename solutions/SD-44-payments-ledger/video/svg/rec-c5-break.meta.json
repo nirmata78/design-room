@@ -1,0 +1,42 @@
+{
+  "key": "rec-c5-break",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:fin",
+    "e:proc",
+    "e:db",
+    "e:load",
+    "e:exp",
+    "e:match",
+    "e:brk",
+    "e:adj"
+  ],
+  "edge_keys": [
+    "l:load-proc",
+    "l:load-match",
+    "l:exp-db",
+    "l:exp-match",
+    "l:match-brk",
+    "l:fin-brk",
+    "l:brk-adj",
+    "l:adj-db"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-rec",
+  "full": false,
+  "source": "comp-rec",
+  "overflow": [],
+  "renderer": "native"
+}

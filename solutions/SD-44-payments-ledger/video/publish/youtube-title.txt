@@ -1,0 +1,6 @@
+Payment System & Double-Entry Ledger Design: Staff Reference (UNKNOWN, Outbox, Recon)
+
+A/B alternatives:
+Design a Payment System & Double-Entry Ledger: Staff System Design (SD-44)
+The Bank Timed Out — Now What? Payment System & Ledger Architecture
+Why “Retry With Backoff” Fails the Payment System Design Interview

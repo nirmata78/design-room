@@ -1,0 +1,49 @@
+{
+  "key": "board",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 0.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:ana",
+    "e:net",
+    "e:nclr",
+    "e:ledger",
+    "e:auth",
+    "e:store",
+    "e:model",
+    "e:rules",
+    "e:clear",
+    "e:log",
+    "e:jobs",
+    "e:lock"
+  ],
+  "edge_keys": [
+    "l:net-auth",
+    "l:auth-store",
+    "l:auth-model",
+    "l:auth-rules",
+    "l:ana-rules",
+    "l:clear-nclr",
+    "l:clear-store",
+    "l:clear-ledger",
+    "l:store-log",
+    "l:jobs-log",
+    "l:auth-lock"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:board",
+  "full": true,
+  "source": "board",
+  "overflow": [],
+  "renderer": "native"
+}

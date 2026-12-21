@@ -1,0 +1,306 @@
+{
+ "_doc": "Every C4 picture of SD-104, drawn by c4-diagrams from workspace.dsl. Each exported view has a grid; derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Versions: V1 (change log → pipeline → inbox + push, one story per event), V2 fold state (challenge 1), V3 presence (challenge 2).",
+ "views": {
+  "c4-context": {
+   "slot": "stage",
+   "box": [
+    380,
+    170
+   ],
+   "grid": [
+    " .    member  .   ",
+    "mail  sys     apns"
+   ],
+   "steps": [
+    "member",
+    "sys",
+    "apns",
+    "mail"
+   ]
+  },
+  "containers": {
+   "slot": "stage",
+   "box": [
+    300,
+    170
+   ],
+   "grid": [
+    "api   member    iapi   .       ",
+    "db    resolver  inbox  presence",
+    "log   fold      push   apns    "
+   ]
+  },
+  "alt": {
+   "slot": "stage",
+   "box": [
+    360,
+    170
+   ],
+   "grid": [
+    "member  api  apns",
+    "  .     db    .  "
+   ],
+   "alternate": [
+    "api",
+    "db"
+   ]
+  },
+  "comp-pipeline": {
+   "slot": "stage",
+   "box": [
+    280,
+    150
+   ],
+   "grid": [
+    "log    recip    ranker   .   ",
+    "db     guard    folder   fold",
+    "push   auditor  .        inbox"
+   ],
+   "steps": [
+    [
+     "log",
+     "recip"
+    ],
+    [
+     "db"
+    ],
+    [
+     "ranker"
+    ],
+    [
+     "folder",
+     "fold",
+     "inbox"
+    ],
+    [
+     "guard",
+     "push"
+    ],
+    [
+     "auditor"
+    ]
+   ]
+  },
+  "comp-pipeline-c3": {
+   "from": "comp-pipeline",
+   "slot": "stage",
+   "hide": [
+    "auditor",
+    "guard->inbox"
+   ],
+   "steps": [
+    [
+     "log",
+     "recip"
+    ],
+    [
+     "db"
+    ],
+    [
+     "ranker"
+    ],
+    [
+     "folder",
+     "fold",
+     "inbox"
+    ],
+    [
+     "guard",
+     "push"
+    ]
+   ]
+  },
+  "v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "fold",
+    "presence",
+    "resolver->fold",
+    "iapi->presence",
+    "push->presence",
+    "push->inbox"
+   ],
+   "steps": [
+    "member",
+    "api",
+    "db",
+    "log",
+    "resolver",
+    "inbox",
+    "iapi",
+    "push",
+    "apns"
+   ]
+  },
+  "flow-v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "fold",
+    "presence",
+    "resolver->fold",
+    "iapi->presence",
+    "push->presence",
+    "push->inbox"
+   ],
+   "flow": [
+    "member->api",
+    "api->db",
+    "db->log",
+    "resolver->log",
+    "resolver->db",
+    "resolver->inbox",
+    "resolver->push",
+    "push->apns",
+    "member->iapi",
+    "iapi->inbox"
+   ]
+  },
+  "v1-break": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "fold",
+    "presence",
+    "resolver->fold",
+    "iapi->presence",
+    "push->presence",
+    "push->inbox"
+   ],
+   "breaks": [
+    "resolver",
+    "push"
+   ]
+  },
+  "ru-read": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "fold",
+    "presence",
+    "resolver->fold",
+    "iapi->presence",
+    "push->presence",
+    "push->inbox"
+   ],
+   "steps": [
+    [
+     "member",
+     "api",
+     "db",
+     "log",
+     "resolver",
+     "inbox",
+     "iapi",
+     "push",
+     "apns"
+    ]
+   ],
+   "runner_up": [
+    "iapi",
+    "inbox"
+   ]
+  },
+  "v2": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "presence",
+    "iapi->presence",
+    "push->presence",
+    "push->inbox"
+   ],
+   "new": [
+    "fold"
+   ]
+  },
+  "v2-break": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "presence",
+    "iapi->presence",
+    "push->presence",
+    "push->inbox"
+   ],
+   "breaks": [
+    "push",
+    "iapi"
+   ]
+  },
+  "v3": {
+   "from": "containers",
+   "slot": "stage",
+   "new": [
+    "presence"
+   ]
+  },
+  "guard-break": {
+   "from": "comp-pipeline",
+   "slot": "stage",
+   "hide": [
+    "auditor",
+    "guard->inbox"
+   ],
+   "keep": [
+    "folder",
+    "guard",
+    "push"
+   ],
+   "breaks": [
+    "guard"
+   ]
+  },
+  "guard-fix": {
+   "from": "comp-pipeline",
+   "slot": "stage",
+   "hide": [
+    "auditor"
+   ],
+   "keep": [
+    "guard",
+    "db",
+    "push",
+    "inbox"
+   ],
+   "fix": [
+    "guard"
+   ]
+  },
+  "audit-fix": {
+   "from": "comp-pipeline",
+   "slot": "stage",
+   "keep": [
+    "auditor",
+    "push",
+    "recip"
+   ],
+   "fix": [
+    "auditor"
+   ]
+  },
+  "recap": {
+   "from": "containers",
+   "slot": "stage",
+   "badges": {
+    "log": "M1 keyed by recipient",
+    "fold": "M1 one open story",
+    "resolver": "M2 rank · M3 access at send",
+    "push": "M2 presence, still unread?",
+    "inbox": "M2 counter + seq"
+   }
+  },
+  "recap-pipeline": {
+   "from": "comp-pipeline",
+   "slot": "stage",
+   "badges": {
+    "recip": "never the actor",
+    "ranker": "urgent · normal · digest",
+    "folder": "fold per user, task",
+    "guard": "re-check; retract",
+    "auditor": "conservation"
+   }
+  }
+ }
+}

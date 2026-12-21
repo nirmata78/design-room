@@ -1,0 +1,6 @@
+Client Portal & Approvals System Design: Staff-Level Reference Solution (No Leaks, Real Receipts)
+
+A/B alternatives:
+Design a Client Portal: An Internal Comment in the Client's JSON (Staff System Design)
+System Design Interview: External Sharing and Approvals Without Leaks
+Share the Work, Not the Workshop: Client Portal System Design (Staff L6/L7)

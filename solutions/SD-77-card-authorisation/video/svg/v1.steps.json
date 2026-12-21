@@ -1,0 +1,37 @@
+[
+  [
+    "e:net"
+  ],
+  [
+    "e:auth",
+    "l:net-auth"
+  ],
+  [
+    "e:rules",
+    "l:auth-rules"
+  ],
+  [
+    "e:ana",
+    "l:ana-rules"
+  ],
+  [
+    "e:model",
+    "l:auth-model"
+  ],
+  [
+    "e:store",
+    "l:auth-store"
+  ],
+  [
+    "e:clear",
+    "l:clear-store"
+  ],
+  [
+    "e:nclr",
+    "l:clear-nclr"
+  ],
+  [
+    "e:ledger",
+    "l:clear-ledger"
+  ]
+]

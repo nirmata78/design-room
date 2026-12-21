@@ -1,0 +1,206 @@
+{
+ "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-104). Short forms of chapters 1-4; front picture video/svg/recap.svg.",
+ "id": "SD-104",
+ "title": "Work-graph inbox and notifications",
+ "level": "Staff L6/L7",
+ "thesis": "The inbox is the record, written by one writer per user; push is a hint it can take back.",
+ "scale": [
+  [
+   "26 B writes",
+   "a month; 10 M daily members, 10 k/s"
+  ],
+  [
+   "90 days",
+   "of inbox, ~3 devices each"
+  ],
+  [
+   "5 × · 50 k/s",
+   "Monday 9 a.m. in each region"
+  ],
+  [
+   "8 in 90 s",
+   "an edit burst; one rule = 10,000 tasks"
+  ]
+ ],
+ "fr": [
+  [
+   "FR1 Notify",
+   "assignee, collaborators, followers, mentions; never the actor"
+  ],
+  [
+   "FR2 Inbox",
+   "list, read, archive; one unread count everywhere"
+  ],
+  [
+   "FR3 Push",
+   "urgent now; normal if still unread; digest daily"
+  ],
+  [
+   "FR4 Settings",
+   "mutes per project or type; quiet hours, local time"
+  ]
+ ],
+ "out": "push and email vendors and receipts (SD-12), the rules engine, chat, the task editor.",
+ "nfr": [
+  [
+   "3 s · 1 s",
+   "@mention on the phone p99 · inbox shows it"
+  ],
+  [
+   "1 story",
+   "and ≤ 1 push per person per burst"
+  ],
+  [
+   "≤ 2 s",
+   "a read shows on every device, badge included"
+  ],
+  [
+   "0 after",
+   "losing access: held items withdrawn"
+  ]
+ ],
+ "estimates": [
+  [
+   "15 k items/s",
+   "50 k × 10% × 3",
+   "async from the change log"
+  ],
+  [
+   "8 → 1",
+   "60% in bursts of ~8 in 90 s",
+   "fold per (user, task), 90 s"
+  ],
+  [
+   "150 races/s",
+   "15 k × ~1% overlap",
+   "re-key by recipient: one writer"
+  ],
+  [
+   "35 k badge/s",
+   "10 M × 60 a day × 5",
+   "counter + seq per user"
+  ],
+  [
+   "3 s budget",
+   "3,000 − 1,700 = 1,300 spare",
+   "urgent pushes at once"
+  ],
+  [
+   "1.35 M held",
+   "15 k/s × 90 s",
+   "re-check access at send"
+  ],
+  [
+   "4.5 TB",
+   "11 B stories × 400 B",
+   "wide-column by user, TTL"
+  ]
+ ],
+ "api": [
+  [
+   "EVT task.commented",
+   "event_id, actor, mentions, project; no recipients",
+   "FR1"
+  ],
+  [
+   "GET /v1/inbox",
+   "stories, unread, seq, cursor",
+   "FR2"
+  ],
+  [
+   "POST …/{id}:read",
+   "client_seq → unread, seq",
+   "FR2 L2"
+  ],
+  [
+   "WS /v1/inbox/feed",
+   "seq, unread, read, upserted",
+   "FR2 L2"
+  ],
+  [
+   "PUT /v1/devices/{id}",
+   "push token, platform",
+   "FR3"
+  ]
+ ],
+ "view": "recap",
+ "v1": "Change log (CDC → Kafka) → activity pipeline, one story and one push per event → inbox store by user + push dispatcher; the task write untouched.",
+ "challenges": [
+  [
+   "eight edits, eight buzzes",
+   "per event; workers keyed by task race",
+   "<b>re-key by recipient + fold per (user, task)</b>, 90 s; urgent bypass",
+   "V2"
+  ],
+  [
+   "laptop read, phone buzzes",
+   "push blind; device-local badge",
+   "<b>decide at send</b>: presence, still unread; <b>count + seq</b> synced",
+   "V3"
+  ],
+  [
+   "removed, then buzzed",
+   "access checked on arrival only",
+   "<b>re-check at send</b>, fail closed; <b>retract</b> on removal",
+   "V3"
+  ],
+  [
+   "all green, mentions late",
+   "a swallowed push is a 200",
+   "<b>conservation</b>, canary mention, pushes/user/day",
+   "V3"
+  ]
+ ],
+ "back": {
+  "component": "recap-pipeline",
+  "component_title": "activity pipeline",
+  "erd": "erd-physical",
+  "contracts": [
+   [
+    "fold (S1): **one open story per (user, task)**",
+    "SET open:ana:t-41 s-77 NX EX 90\nZADD deadlines:p7 09:01:30 s-77"
+   ],
+   [
+    "send order: **the last word before the lock screen**",
+    "class → settings → viewing? skip\n→ active elsewhere? hold → read? skip\n→ can_see(project)? else retract → send"
+   ],
+   [
+    "live feed (L2): **one count, one sequence**",
+    "{\"op\": \"inbox\", \"seq\": 813, \"unread\": 4,\n \"read\": [\"s-88\"]}"
+   ]
+  ],
+  "ops": {
+   "sli": "<b>conservation</b>: events in = Σ outcomes per minute · <b>canary mention</b> to a lock screen ≤ 3 s · <b>pushes per user per day</b> by event type",
+   "cost": "Cassandra storage (4.5 TB, TTL) and push volume; folding cuts both ~2×",
+   "rollout": "ranking changes behind a flag per event type, compared in shadow on pushes/user/day; kill switch per type",
+   "org": "<b>pipeline + inbox team</b> owns fold, rank, send · <b>product teams</b> own event types; contract: the event-type registry"
+  }
+ },
+ "ask": [
+  "Who hears about a change? (assignee, collaborators, followers, mentions; never the actor)",
+  "How fast, which channel? (mention push 3 s; inbox 1 s; the rest later)",
+  "What must never happen? (twice, own action, after access lost, buzz for read)"
+ ],
+ "traps": [
+  "A row and a push per event, or folding on read",
+  "Each device counting its own badge"
+ ],
+ "crux": {
+  "estimates": [
+   3
+  ],
+  "challenges": [
+   1
+  ]
+ },
+ "flows": {
+  "db-log": "async",
+  "folder-fold": "write",
+  "guard-inbox": "write",
+  "resolver-fold": "write",
+  "iapi-presence": "write",
+  "folder-guard": "async",
+  "recip-ranker": "async",
+  "ranker-folder": "async"
+ }
+}

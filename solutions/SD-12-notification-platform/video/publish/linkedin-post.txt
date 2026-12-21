@@ -12,7 +12,7 @@ What it goes into:
 
 Best on a second pass: pause after each question and answer it first.
 
-▶ [YouTube link: rerun publish_kit.py with --youtube-url]
+▶ https://youtu.be/8EHFGJyczso
 
 If your SMS vendor answers “queued” to every call while one country gets no login codes, what alerts you in two minutes?
 

@@ -1,63 +1,78 @@
 {
- "mp4": "chat-messaging-reference.mp4",
- "teaser_chapter": null,
- "thumbnail": {
-  "kicker": "Staff reference solution",
-  "title": "Mailbox first.<br><em>Socket</em> second.",
-  "sub": "100 M WebSockets, 1 M msg/s, zero loss and zero duplicates.",
-  "id": "design-room · SD-09",
-  "chips": [
-   "100 M sockets",
-   "1 M msg/s",
-   "p99 < 500 ms",
-   "0 loss after ACK"
-  ]
- },
- "youtube": {
-  "title": "Chat & Messaging System Design: Staff Reference Solution (100M WebSockets, Raft, Groups)",
-  "playlist": "System design reference solutions · design-room (create it once, reuse it)",
-  "tags": [
-   "system design",
-   "system design interview",
-   "chat system design",
-   "messaging system design",
-   "whatsapp system design",
-   "discord system design",
-   "websockets",
-   "raft",
-   "scylladb",
-   "kafka",
-   "staff engineer",
-   "distributed systems"
-  ],
-  "description_top": [
-   "Designing chat sounds like a WebSocket question until a 1,000-member group fires 100 million read receipts a second or a gateway dies with 500,000 open sockets. A Staff-bar (L6/L7) reference solution derived step by step: the design starts as a C4 container view and evolves only because an interviewer breaks it, five times, with every mechanism, schema delta, and technology introduced at the moment it is needed. {DURATION} minutes, {SLIDES} numbered slides.",
-   "The thesis: start from the mailbox, not the socket. Append every message durably to its conversation log with a server-assigned sequence number before acknowledging the sender, and let every device catch up by cursor — the WebSocket push only delivers early.",
-   "IN THIS VIDEO\n• Seven estimates as causal chains (number → threshold → naive design breaks → what it forces): 100 M sockets (~200–300 gateways), 1 M msg/s (~21.6 PB / 5 yr), 86% hot-group ordering contention, 100 k inbox writes/s, the 100 M/s group receipt trap, 100 k reconnects/s on a dead gateway, and the 500 ms p99 latency budget\n• Wire contracts derived field by field from journeys (SEND/ACK, MSG/SYNC, RECEIPT, REST history), with unneeded fields cut aloud\n• Data model built from Chen entities to staged ScyllaDB & Redis physical tables, column group by column group\n• V1 → V2 → V3 → V4 on one C4 container view, with component zooms into Message service and Delivery workers\n• Two runner-ups deep-dived before the pick: stateless Snowflake IDs (clock-skew cursor gaps) and Redis INCR (async failover seq reuse)\n• Five challenges: ordering & lost ACK (crux), 1,000-member groups & retroactive Edit/Delete, the million-receipt trap, a 500 k-socket gateway crash, and silent Kafka delivery lag",
-   "HOW TO USE IT\nRun the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first."
-  ],
-  "description_bottom": [
-   "LINKS\nWritten reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-09-chat-messaging/SD-09_Chat_Messaging_Reference_Design.md\nRun this round yourself, with an AI interviewer: https://github.com/nirmata78/design-room\nAll videos: https://github.com/nirmata78/design-room/blob/main/solutions/VIDEOS.md",
-   "ABOUT THIS VIDEO\nThis is a scripted walkthrough, not a recording of a real interview, and the interviewer, candidate and coach are not real people. The voices are synthetic (Kokoro-82M, generated locally). Script, diagrams and the written design were produced with Claude Code. Numbers are back-of-the-envelope estimates for the exercise, labelled as given, illustrative or initial targets, not any company's real figures, and this is not any company's actual design.",
-   "#SystemDesign #SoftwareEngineering #DistributedSystems"
-  ],
-  "title_alternatives": [
-   "Design WhatsApp / Discord Chat at 100M WebSockets: Mailbox First, Socket Second (Staff L6/L7)",
-   "Chat System Design Interview: Ordering, 1,000-Member Groups, Receipts & 500k Reconnect Storms",
-   "Why Chat Breaks Naive WebSockets: Staff-Level Messaging Architecture (SD-09)"
-  ]
- },
- "linkedin": {
-  "post": [
-   "Every chat design starts with a WebSocket. Then a 1,000-member group fires 100 million read receipts a second.",
-   "I've published a {DURATION}-minute Staff-level reference solution for 1:1 and group chat (1 B users, 100 M concurrent sockets, 1 M msg/s), built as one C4 container view that evolves through five interviewer challenges on {SLIDES} numbered slides.",
-   "The idea that unlocks it: start from the mailbox, not the socket. Append every message durably to its shared conversation log with a server-assigned sequence number before returning ACK, and let every device catch up by cursor. Online push, offline sync, and 5-device convergence become one code path.",
-   "What it derives step by step:\n→ Multi-Raft per-conversation sequencing + dedup-before-numbering (deep-diving Snowflake & Redis INCR first)\n→ Shared conversation log + Kafka fan-out + retroactive Edit/Delete\n→ Cumulative cursor receipts + on-demand aggregation above 50 members\n→ Surviving a 500 k-socket gateway crash with 60 s jitter & TLS 1.3 resumption\n→ Synthetic end-to-end probe devices that catch silent Kafka lag",
-   "▶ {YOUTUBE_URL}\n\nBest on a second pass: pause after each question and answer it first.",
-   "It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.",
-   "Where would you push harder if you were the interviewer?",
-   "#SystemDesign #SoftwareEngineering #DistributedSystems"
-  ],
-  "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-09-chat-messaging/SD-09_Chat_Messaging_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room"
- }
+  "mp4": "chat-messaging-reference.mp4",
+  "teaser_chapter": null,
+  "thumbnail": {
+    "kicker": "Staff reference solution",
+    "title": "Mailbox first.<br><em>Socket</em> second.",
+    "sub": "100 M WebSockets, 1 M msg/s, zero loss and zero duplicates.",
+    "id": "design-room · SD-09",
+    "chips": [
+      "100 M sockets",
+      "1 M msg/s",
+      "p99 < 500 ms",
+      "0 loss after ACK"
+    ]
+  },
+  "youtube": {
+    "title": "Chat & Messaging System Design: Staff Reference Solution (100M WebSockets, Raft, Groups)",
+    "playlist": "System design reference solutions · design-room (create it once, reuse it)",
+    "tags": [
+      "system design",
+      "system design interview",
+      "chat system design",
+      "messaging system design",
+      "whatsapp system design",
+      "discord system design",
+      "websockets",
+      "raft",
+      "scylladb",
+      "kafka",
+      "staff engineer",
+      "distributed systems"
+    ],
+    "description_top": [
+      "Designing chat sounds like a WebSocket question until a 1,000-member group fires 100 million read receipts a second or a gateway dies with 500,000 open sockets. A Staff-bar (L6/L7) reference solution derived step by step: the design starts as a C4 container view and evolves only because an interviewer breaks it, five times, with every mechanism, schema delta, and technology introduced at the moment it is needed. {DURATION} minutes, {SLIDES} numbered slides.",
+      "The thesis: start from the mailbox, not the socket. Append every message durably to its conversation log with a server-assigned sequence number before acknowledging the sender, and let every device catch up by cursor — the WebSocket push only delivers early.",
+      "IN THIS VIDEO\n• Seven estimates as causal chains (number → threshold → naive design breaks → what it forces): 100 M sockets (~200–300 gateways), 1 M msg/s (~21.6 PB / 5 yr), 86% hot-group ordering contention, 100 k inbox writes/s, the 100 M/s group receipt trap, 100 k reconnects/s on a dead gateway, and the 500 ms p99 latency budget\n• Wire contracts derived field by field from journeys (SEND/ACK, MSG/SYNC, RECEIPT, REST history), with unneeded fields cut aloud\n• Data model built from Chen entities to staged ScyllaDB & Redis physical tables, column group by column group\n• V1 → V2 → V3 → V4 on one C4 container view, with component zooms into Message service and Delivery workers\n• Two runner-ups deep-dived before the pick: stateless Snowflake IDs (clock-skew cursor gaps) and Redis INCR (async failover seq reuse)\n• Five challenges: ordering & lost ACK (crux), 1,000-member groups & retroactive Edit/Delete, the million-receipt trap, a 500 k-socket gateway crash, and silent Kafka delivery lag",
+      "HOW TO USE IT\nRun the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first."
+    ],
+    "description_bottom": [
+      "LINKS\nWritten reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-09-chat-messaging/SD-09_Chat_Messaging_Reference_Design.md\nRun this round yourself, with an AI interviewer: https://github.com/nirmata78/design-room\nAll videos: https://github.com/nirmata78/design-room/blob/main/solutions/VIDEOS.md",
+      "ABOUT THIS VIDEO\nThis is a scripted walkthrough, not a recording of a real interview, and the interviewer, candidate and coach are not real people. The voices are synthetic (Kokoro-82M, generated locally). Script, diagrams and the written design were produced with Claude Code. Numbers are back-of-the-envelope estimates for the exercise, labelled as given, illustrative or initial targets, not any company's real figures, and this is not any company's actual design.",
+      "#SystemDesign #SoftwareEngineering #DistributedSystems"
+    ],
+    "title_alternatives": [
+      "Design WhatsApp / Discord Chat at 100M WebSockets: Mailbox First, Socket Second (Staff L6/L7)",
+      "Chat System Design Interview: Ordering, 1,000-Member Groups, Receipts & 500k Reconnect Storms",
+      "Why Chat Breaks Naive WebSockets: Staff-Level Messaging Architecture (SD-09)"
+    ],
+    "published": {
+      "url": "https://youtu.be/odSW4OlCb6A?si=s_KE9ygbfxbnzf5z",
+      "video_id": "odSW4OlCb6A",
+      "uploaded_at": "2026-12-10",
+      "content_rev": 1,
+      "spec_version": "3.0",
+      "engine_version": "2.2",
+      "narration_hash": "7fea8cb99487",
+      "visual_hash": "258feff5d412",
+      "copy_hash": "b3c1bd952338",
+      "duration_s": 5533.0,
+      "reupload_needed": false,
+      "previous": []
+    }
+  },
+  "linkedin": {
+    "post": [
+      "Every chat design starts with a WebSocket. Then a 1,000-member group fires 100 million read receipts a second.",
+      "I've published a {DURATION}-minute Staff-level reference solution for 1:1 and group chat (1 B users, 100 M concurrent sockets, 1 M msg/s), built as one C4 container view that evolves through five interviewer challenges on {SLIDES} numbered slides.",
+      "The idea that unlocks it: start from the mailbox, not the socket. Append every message durably to its shared conversation log with a server-assigned sequence number before returning ACK, and let every device catch up by cursor. Online push, offline sync, and 5-device convergence become one code path.",
+      "What it derives step by step:\n→ Multi-Raft per-conversation sequencing + dedup-before-numbering (deep-diving Snowflake & Redis INCR first)\n→ Shared conversation log + Kafka fan-out + retroactive Edit/Delete\n→ Cumulative cursor receipts + on-demand aggregation above 50 members\n→ Surviving a 500 k-socket gateway crash with 60 s jitter & TLS 1.3 resumption\n→ Synthetic end-to-end probe devices that catch silent Kafka lag",
+      "▶ {YOUTUBE_URL}\n\nBest on a second pass: pause after each question and answer it first.",
+      "It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.",
+      "Where would you push harder if you were the interviewer?",
+      "#SystemDesign #SoftwareEngineering #DistributedSystems"
+    ],
+    "first_comment": "Written reference design, stage by stage: https://github.com/nirmata78/design-room/blob/main/solutions/SD-09-chat-messaging/SD-09_Chat_Messaging_Reference_Design.md\n\nRun this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room"
+  },
+  "youtube_url": "https://youtu.be/odSW4OlCb6A?si=s_KE9ygbfxbnzf5z"
 }

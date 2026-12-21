@@ -1,0 +1,25 @@
+[
+  [
+    "e:member"
+  ],
+  [
+    "e:api",
+    "l:member-api"
+  ],
+  [
+    "e:db",
+    "l:api-db"
+  ],
+  [
+    "e:guest"
+  ],
+  [
+    "e:gw",
+    "l:guest-gw",
+    "l:gw-api"
+  ],
+  [
+    "e:files",
+    "l:gw-files"
+  ]
+]

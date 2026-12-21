@@ -1,0 +1,18 @@
+[
+  [
+    "e:feat",
+    "p:new:feat",
+    "l:auth-feat"
+  ],
+  [
+    "e:log",
+    "p:new:log",
+    "l:store-log"
+  ],
+  [
+    "e:jobs",
+    "p:new:jobs",
+    "l:jobs-log",
+    "l:jobs-feat"
+  ]
+]

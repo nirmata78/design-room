@@ -1,0 +1,21 @@
+[
+  [
+    "e:member"
+  ],
+  [
+    "e:sys",
+    "l:member-sys"
+  ],
+  [
+    "e:guest",
+    "l:guest-sys"
+  ],
+  [
+    "e:sso",
+    "l:sys-sso"
+  ],
+  [
+    "e:email",
+    "l:sys-email"
+  ]
+]

@@ -1,0 +1,21 @@
+Your colleague edits a task eight times. Your phone buzzes eight times.
+
+I've published a 51-minute reference solution for an inbox and activity notifications at the Staff bar, run like a real round: one C4 diagram that evolves through four interviewer challenges, on 112 numbered slides.
+
+The idea that unlocks it: the inbox is the record, written by one writer per user, and push is only a hint the inbox can take back.
+
+What it goes into:
+→ Folding a burst into one story per person and task
+→ Re-keying by recipient so the badge never races
+→ Skipping the push when you are already looking at the task
+→ Withdrawing what was waiting when access is revoked
+
+Best on a second pass: pause after each question and answer it first.
+
+▶ [YouTube link: rerun publish_kit.py with --youtube-url]
+
+It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.
+
+How many pushes does your product send for one edit session?
+
+#SystemDesign #SoftwareEngineering #DistributedSystems

@@ -1,0 +1,14 @@
+[
+  [
+    "e:log",
+    "p:new:log",
+    "l:db-log",
+    "l:proj-log"
+  ],
+  [
+    "e:broker",
+    "p:new:broker",
+    "l:broker-proj",
+    "l:guest-broker"
+  ]
+]

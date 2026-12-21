@@ -1,86 +1,66 @@
-# SD-44 · Payment processing and the double-entry ledger: reference-solution video
+# SD-44 · Payment processing & double-entry ledger: reference-solution video
 
-Staff bar (L6/L7), **compact cut** (GUIDELINES §3.4). **Length 1:22:26**, 9 chapters plus 6 challenge sub-chapters and 5.1 / 5.2, **138 numbered slides** in **549 reveal frames**,
-**9,737 spoken words** (candidate 86.2 %, interviewer 2.9 %, key line 6.5 %, coach 4.4 %). Rebuilt 2026-11-22 from the earlier
-retrofit; a few minutes over the 80-minute compact target because of the material added on request (partition key, runtime, gateway
-or processor, Debezium alternatives). Scripted walkthrough with synthetic voices; numbers are illustrative, not any company's figures;
-not legal, accounting or compliance advice. **The technical content has not been reviewed by a person, and the video has not been
-watched end to end.**
+Staff bar (L6/L7) + EM operational layer in challenge 6, **derivation-first format** (Spec 3.0, 2026-12-01). **Length 1:56:51 (116.9 min)**, 6 chapters plus 3 chapter-3 sub-chapters and 6 challenge sub-chapters (**15 chapters**), **164 numbered slides** in **668 reveal frames**, **12,201 spoken words** (candidate 86.1 %, interviewer 3.2 %, key line 4.5 %, coach 6.2 %). Re-cut 2026-12-12 from the earlier 2026-11-22 ten-chapter version (git keeps history). Scripted walkthrough with synthetic voices; numbers are illustrative, not any company's figures; not legal, accounting or compliance advice. **The technical content has not been reviewed by a person, and the video has not been watched end to end.**
 
-Output: `payments-ledger-reference.mp4` with `payments-ledger-reference.srt` and `.vtt` beside it (local only; no subtitle stream).
-Written companion: `../SD-44_Payments_Ledger_Reference_Design.md` (PDF beside it, 41 pages). Publish kit: `publish/`. Plan: `OUTLINE.md`.
+Output: `payments-ledger-reference.mp4` (255 MB, 1920 × 1080, H.264 + AAC, no subtitle stream) with `payments-ledger-reference.srt` and `.vtt` beside it (local only).
+Written companion (generated from `src/*.py`): `../SD-44_Payments_Ledger_Reference_Design.md`.
+Recap sheet: `publish/recap-sheet.png` + `publish/recap-sheet-back.png` (PDF local only).
+Social card: `publish/social-card.gif` (900 × 1125, 2.43 MB).
+Publish kit: `publish/`. Plan: `OUTLINE.md`.
 
 ## Chapters
 
 | Time | Chapter |
 |---|---|
-| 00:00 | 0 Cold open |
-| 02:39 | 1 Requirements and scope |
-| 08:29 | 2 Estimates |
-| 13:03 | 3 Theory |
-| 22:46 | 4 API and entities |
-| 28:04 | 5 High-level design |
-| 36:20 | 5.1 Components and technologies |
-| 46:44 | 5.2 When you don't need all this |
-| 48:26 | 6 Bridge |
-| 49:23 | 7 Challenges |
-| 49:42 | 7.1 Challenge 1: The bank timed out |
-| 54:30 | 7.2 Challenge 2: Three retries at once |
-| 59:18 | 7.3 Challenge 3: A crash between the ledger and the event |
-| 63:43 | 7.4 Challenge 4: The hot merchant, and a million one-time accounts |
-| 69:26 | 7.5 Challenge 5: 999,998 against 1,000,000 |
-| 74:06 | 7.6 Challenge 6: How would you know before finance does? |
-| 78:47 | 8 Recap |
+| 0:00 | 1 · Prompt, clarifying Q&A and C4 context (incl. double-entry primer) |
+| 16:37 | 2 · Back-of-the-envelope — the causal chain |
+| 28:03 | 3 · API contracts and the data model |
+| 28:20 | 3.1 · Journeys to API contracts |
+| 37:16 | 3.2 · Entities, relationships and boundaries |
+| 39:34 | 3.3 · Physical data model and lifecycle |
+| 42:44 | 4 · The design, driven by challenges |
+| 46:46 | 4.1 · Challenge 1: The bank timed out — now what? (crux, R1 & R2) |
+| 1:06:23 | 4.2 · Challenge 2: Three retries at once — and a fourth with a different amount |
+| 1:14:52 | 4.3 · Challenge 3: A crash between the ledger and the event |
+| 1:23:19 | 4.4 · Challenge 4: The hot merchant, and a million one-time accounts |
+| 1:29:49 | 4.5 · Challenge 5: 999,998 against 1,000,000 |
+| 1:39:42 | 4.6 · Challenge 6: How would you know it is broken before finance does? |
+| 1:47:04 | 5 · When you don't need all this |
+| 1:49:42 | 6 · Recap, trade-offs and follow-ups |
 
 ## The six challenges
 
-| # | Challenge | The fix, one level down | Rejected |
-|---|---|---|---|
-| 1 | The bank timed out | attempt row before the call; UNKNOWN by conditional update; inquiry by our reference; breaker, never fail over an unknown | treating a timeout as a decline |
-| 2 | Three retries at once | unique insert of the key with a request hash in the payment's transaction; 409 / stored / 422 | check, then insert |
-| 3 | A crash between the ledger and the event | outbox row in the transaction; Debezium reads the log through a slot, commit order, at least once | publish after the commit |
-| 4 | The hot merchant, and a million one-time accounts (V4) | insert-only entries, projector, payout writer; an account is a row, not a partition | one balance row per payment |
-| 5 | 999,998 against 1,000,000 | expectations by reference, line-by-line match, owned breaks; a spike is an incident (reversing entries) | matching on amount and time |
-| 6 | How would you know before finance does? | approval rate by segment, UNKNOWN age, slot lag, unmatched by age, zero-sum, a probe | alerting on the error rate |
-
-## Answers to the author's review of 2026-11-22
-
-| Question | Where |
-|---|---|
-| Why partition by account? A million one-time accounts? | it is **not** partitioned by account: slide "The partition key" (chapter 5), estimates, challenge 4 second push; booklet "The partition key" and 6.4 |
-| State machine appears piece by piece | chapter 4, 12 steps (`diagrams.py`, `states`) |
-| ERD appears piece by piece | chapter 4, both models build up entity by entity (`order=`) |
-| Why Go; against Python, Java, WebFlux, Quarkus, Rust | 5.1 "Why Go" table and narration; booklet "Runtime" and the `runtime` entry of `stack.json` |
-| Fastest ledger for a small business | booklet "Building a payment ledger for your own business: the ladder"; TigerBeetle in challenge 4 and `payments-db` |
-| Gateway or processor; why gateways | 5.1 table with the break-even; 5.2; booklet "Gateway or processor" |
-| Why Debezium; alternatives | `outbox-log` technology slide (polling relay, own decoding consumer, managed capture); challenge 3 second push; booklet detail |
+| # | Challenge | The fix, one level down | Rejected | Version |
+|---|---|---|---|---|
+| 1 | The bank timed out — now what? *(crux)* | Durable `payment_attempt(attempt_ref)` before wire call + `UNKNOWN` + `202` + async Inquiry job; runner-ups R1 (failover to backup processor) & R2 (Redis lock + sync retry) deep-dived | Treating a processor timeout as a decline | V2 |
+| 2 | Three retries at once — and a fourth with a different amount | Insert-first composite PK `(merchant_id, idem_key)` + SHA-256 `req_hash` → `409` / stored replay / `422`; stuck `IN_PROGRESS` recovery + 7-day TTL | Check-then-insert (`SELECT` then `INSERT`) | zoom |
+| 3 | A crash between the ledger and the event | `outbox_event` committed in the payment txn; Debezium WAL CDC → Kafka in commit order; HMAC-signed webhooks; `max_slot_wal_keep_size` guardrail | Publishing to Kafka right after `COMMIT` | V3 |
+| 4 | The hot merchant, and a million one-time accounts | Append-only `journal_entry` inserts + async Balance projector (`as_of_entry`); `merchant_id` partition key (1 M accounts = ~100 MB rows); sub-accounts / TigerBeetle upgrade | Updating a single `merchant.balance` row per capture | V4 |
+| 5 | 999,998 against 1,000,000 | Raw SFTP archived; Spark outer join by `attempt_ref` (~5 min for 290 M rows); 4 owned break types; immutable reversing entries for 40k double-post curveball | Comparing daily totals or matching on amount + time | V5 |
+| 6 | How would you know it is broken before finance does? | Business-invariant SLIs (`UNKNOWN` p99 age, WAL slot lag, break rate/age, zero-sum = 0), $0.01 synthetic probe, 6 symptom pairs, 3 a.m. runbook, 3 team seams, 2 one-way doors | Alerting only on HTTP 5xx and p99 latency | zoom |
 
 ## Canon check
 
-See `OUTLINE.md`. Covered: keys, double entry, UNKNOWN and inquiry, outbox, reconciliation, hot accounts and the partition key, refunds
-and chargebacks as new transactions, PCI scope, gateway against processor. Dismissed aloud: FX, fraud scoring, payouts, KYC.
+See `OUTLINE.md`. Covered: double-entry immutable journal and minor units, insert-first idempotency keys (`409`/`422`/TTL), auth/capture/void/refund/chargeback state machine, `UNKNOWN` timeout + inquiry + reversal (no 2PC across banks), transactional outbox + Debezium WAL CDC + HMAC webhooks, merchant sharding + 1 M one-time accounts + TigerBeetle upgrade, Spark reconciliation by `attempt_ref` + 40k double-post curveball, gateway vs direct break-even (~$10 M/mo), Go vs Java virtual threads/WebFlux/Python/Rust, EM bar (SLIs, runbook, 3 teams, one-way doors). Dismissed aloud: raw card PAN storage / PCI vault, fraud ML scoring, FX conversion, KYC, payout rails.
 
 ## Rebuild
 
 ```bash
-solutions/SD-44-payments-ledger/video/build-video.sh            # diagrams -> slides + script -> layout gate -> frames -> payments-ledger-reference.mp4
-solutions/SD-44-payments-ledger/video/build-video.sh --frames   # stop after the frames
-solutions/SD-44-payments-ledger/build-sd-booklet.sh SD-44_Payments_Ledger_Reference_Design   # the written reference design (PDF)
+python3 .claude/skills/reference-solution/scripts/ref_solution.py up SD-44
+# or:
+solutions/SD-44-payments-ledger/video/build-video.sh            # diagrams → deck → markdown → video → publish → clean
+solutions/SD-44-payments-ledger/video/build-video.sh --no-video # stop after the Markdown
 ```
 
-Slides and script are generated together from `video/src/*.py`: edit the sources, not `video-slides.html` or the script. Technologies
-are edited in `../stack.json` only (`stack.py sync` regenerates the booklet's and outline's marked regions). The booklet's Markdown
-is now the source (the old `booklet-src/` was removed).
+Slides, script, and `SD-44_Payments_Ledger_Reference_Design.md` are all generated from `video/src/*.py`. C4 views come from `workspace.dsl` + `views.json`; technologies come from `stack.json`.
 
 ## QA done
 
-- Layout gate: **0 failures**, 7 warnings (`dense`: slides 4, 53, 64–69 carry 100–126 words against the cap of 95; every one is a table or
-  a technology slide whose content is the point). No `redraw` warnings.
-- ffprobe: H.264 + AAC, 1920 × 1080, 9 chapters plus 6 challenge sub-chapters and 5.1 / 5.2 plus 6 sub-chapters, no subtitle stream, 82:16.
-- Captions: 1,117 cues; first cue at 0:01 (the card's lead pause), last ends about 3 s before the end (the closing pause); no line over 42
-  characters or more than 2 lines; every VTT cue carries a `<v Name>` voice span.
-- Contact sheets: the last step of all 138 slides read as images before rendering; eight frames sampled across the finished video.
-- Audio intelligibility (faster-whisper, 22 excerpts of 30 s, 6 of them in 5.1 and the challenges): 10 suspect words, all Whisper
-  noise (an, and, timeout and, owned, hot/hard, writer/rider); no technology name (Debezium, Kafka, PostgreSQL, Go, WebFlux) flagged.
-- Sync probe at 75:14 (challenge 6 trace): each row appears with its own sentence. The first render had a defect found by this probe
-  (a helper that auto-prepended a marker moved 15 slides one sentence early); it was removed and every one of those slides re-marked by hand.
+- Diagrams gate: **ok** (29 C4 views, 63 SVGs, 0 unknown aliases, 0 ERD gate issues).
+- Layout gate: **ok** (165 slides, **0 failures**, 15 `dense` warnings on tech/estimate/table slides, 0 `redraw` warnings).
+- Markdown lint: **ok** (21,117 words, all SVG figures present, zero bare property codes).
+- Recap sheet: **ok** (front + back PNGs inspected, `diagram_min_pt: 5.05`, 0 errors, 0 warnings).
+- Social card: **ok** (900 × 1125 GIF, 2.43 MB, `min_px: 12.1`, 0 errors, 0 warnings; write, read, and crux frames inspected).
+- Meta check: **ok** (0 errors, 0 warnings, all 22 `META["say"]` keys used).
+- Video & captions QA: **ok** (H.264 + AAC, 1920 × 1080, 1:56:51 / 116.9 min, 15 chapters, no subtitle stream, `.srt` and `.vtt` beside MP4; thumbnail and sampled MP4 frames inspected).
+- Audio intelligibility (`check_audio.py`, faster-whisper `base.en`, 6 × 40 s excerpts): mean log-prob −0.18 to −0.31; 4 minor Whisper artifacts (`retries`, `invariants`, `wal`, `owned`); zero technology/domain mispronunciations.

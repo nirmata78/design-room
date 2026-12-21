@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 700" width="1600" height="700">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-k="n:ac"><path d="M180.0,126.8 L180.0,77.6" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:h"><path d="M830.0,126.8 L830.0,77.6" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:m"><path d="M1460.0,126.8 L1460.0,77.6" fill="none" stroke="#5f6368" stroke-width="1.5"/></g>
+<g data-k="n:car"><path d="M280.0,170.0 L385.0,170.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:car"><path d="M575.0,170.0 L730.0,170.0" fill="none" stroke="#3c4043" stroke-width="7"/><path d="M575.0,170.0 L730.0,170.0" fill="none" stroke="#ffffff" stroke-width="3"/></g>
+<g data-k="n:cre"><path d="M1360.0,170.0 L1275.0,170.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:cre"><path d="M1085.0,170.0 L930.0,170.0" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:has"><path d="M180.0,213.2 L180.0,287.2" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:has"><path d="M180.0,392.8 L180.0,456.8" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:set"><path d="M830.0,213.2 L830.0,287.2" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:set"><path d="M830.0,392.8 L830.0,456.8" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:ans"><path d="M1460.0,213.2 L1460.0,287.2" fill="none" stroke="#3c4043" stroke-width="2.2"/></g>
+<g data-k="n:ans"><path d="M1460.0,392.8 L1460.0,456.8" fill="none" stroke="#3c4043" stroke-width="7"/><path d="M1460.0,392.8 L1460.0,456.8" fill="none" stroke="#ffffff" stroke-width="3"/></g>
+<g data-k="n:ac"><rect x="80.0" y="126.8" width="200.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="180.0" y="179.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">ACCOUNT</text></g>
+<g data-k="n:car"><path d="M480.0,117.2 L575.0,170.0 L480.0,222.8 L385.0,170.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="480.0" y="177.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">CARRIES</text></g>
+<g data-k="n:h"><rect x="730.0" y="126.8" width="200.0" height="86.4" fill="#fce8e6" stroke="#ea4335" stroke-width="2.4"/>
+<text x="830.0" y="179.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">HOLD</text></g>
+<g data-k="n:cre"><path d="M1180.0,117.2 L1275.0,170.0 L1180.0,222.8 L1085.0,170.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="1180.0" y="177.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">CREATES</text></g>
+<g data-k="n:m"><rect x="1360.0" y="126.8" width="200.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="1460.0" y="179.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">MESSAGE</text></g>
+<g data-k="n:cd"><rect x="80.0" y="456.8" width="200.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="180.0" y="509.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">CARD</text></g>
+<g data-k="n:has"><path d="M180.0,287.2 L275.0,340.0 L180.0,392.8 L85.0,340.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="180.0" y="347.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">HAS</text></g>
+<g data-k="n:cr"><rect x="702.0" y="456.8" width="255.9" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="830.0" y="509.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">CLEARING REC.</text></g>
+<g data-k="n:set"><path d="M830.0,287.2 L925.0,340.0 L830.0,392.8 L735.0,340.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="830.0" y="347.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">SETTLES</text></g>
+<g data-k="n:d"><rect x="1360.0" y="456.8" width="200.0" height="86.4" fill="#e8f0fe" stroke="#4285f4" stroke-width="2.4"/>
+<text x="1460.0" y="509.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="25.2" font-weight="700" fill="#202124">DECISION</text></g>
+<g data-k="n:ans"><path d="M1460.0,287.2 L1555.0,340.0 L1460.0,392.8 L1365.0,340.0 Z" fill="#fef7e0" stroke="#b06000" stroke-width="2.4"/>
+<text x="1460.0" y="347.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="20.6" font-weight="700" fill="#202124">ANSWERS</text></g>
+<g data-k="n:ac"><ellipse cx="180.0" cy="50.0" rx="91.6" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="180.0" y="56.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">account_id</text>
+<line x1="122.4" y1="61.9" x2="237.6" y2="61.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:h"><ellipse cx="830.0" cy="50.0" rx="70.7" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="830.0" y="56.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">hold_id</text>
+<line x1="789.7" y1="61.9" x2="870.3" y2="61.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:m"><ellipse cx="1460.0" cy="50.0" rx="98.6" ry="27.6" fill="#ffffff" stroke="#5f6368" stroke-width="1.8"/>
+<text x="1460.0" y="56.9" text-anchor="middle" font-family="'Roboto Mono', monospace" font-size="19.2" fill="#202124" font-weight="700">network_ref</text>
+<line x1="1396.6" y1="61.9" x2="1523.4" y2="61.9" stroke="#202124" stroke-width="1.6"/></g>
+<g data-k="n:car"><text x="332.5" y="199.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="n:car"><text x="652.5" y="199.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="n:cre"><text x="1317.5" y="159.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="n:cre"><text x="1007.5" y="159.1" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">≤1</text></g>
+<g data-k="n:has"><text x="160.0" y="259.3" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="n:has"><text x="160.0" y="433.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">N</text></g>
+<g data-k="n:set"><text x="810.0" y="259.3" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="n:set"><text x="810.0" y="433.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">0..N</text></g>
+<g data-k="n:ans"><text x="1440.0" y="259.3" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="n:ans"><text x="1440.0" y="433.9" text-anchor="middle" font-family="Inter, Roboto, sans-serif" font-size="24.0" font-weight="700" fill="#ea4335">1</text></g>
+<g data-k="note:0"><rect x="380" y="610" width="1000" height="82.1" rx="6" fill="#fef7e0" stroke="#b06000" stroke-width="1.2"/>
+<text x="394" y="638.5" font-family="Inter, Roboto, sans-serif" font-size="22.8" fill="#202124">One network reference changes money at most ONCE: that cardinality is the</text>
+<text x="394" y="669.3" font-family="Inter, Roboto, sans-serif" font-size="22.8" fill="#202124">protected property</text></g>
+<g data-k="legend"><rect x="1384" y="592" width="36" height="16" fill="#e8f0fe" stroke="#4285f4" stroke-width="1.6"/>
+<text x="1434" y="606.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">entity</text>
+<path d="M1402,622 L1422,632 L1402,642 L1382,632 Z" fill="#fef7e0" stroke="#b06000" stroke-width="1.6"/>
+<text x="1434" y="638.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">relationship</text>
+<ellipse cx="1402" cy="664" rx="20" ry="9" fill="#fff" stroke="#5f6368" stroke-width="1.4"/>
+<line x1="1393" y1="667" x2="1411" y2="667" stroke="#202124" stroke-width="1.4"/>
+<text x="1434" y="670.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">key attribute</text>
+<line x1="1382" y1="696" x2="1422" y2="696" stroke="#3c4043" stroke-width="6"/><line x1="1382" y1="696" x2="1422" y2="696" stroke="#fff" stroke-width="2.4"/>
+<text x="1434" y="702.3" font-family="Inter, Roboto, sans-serif" font-size="18" fill="#202124">total participation</text></g>
+</svg>

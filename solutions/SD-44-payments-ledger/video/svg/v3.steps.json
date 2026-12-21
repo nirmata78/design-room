@@ -1,0 +1,13 @@
+[
+  [
+    "e:log",
+    "p:new:log",
+    "l:db-log"
+  ],
+  [
+    "e:wh",
+    "p:new:wh",
+    "l:wh-merch",
+    "l:wh-log"
+  ]
+]

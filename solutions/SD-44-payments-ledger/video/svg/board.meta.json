@@ -1,0 +1,51 @@
+{
+  "key": "board",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 0.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:merch",
+    "e:proc",
+    "e:proc2",
+    "e:pay",
+    "e:adp",
+    "e:db",
+    "e:inq",
+    "e:log",
+    "e:wh",
+    "e:proj",
+    "e:rec"
+  ],
+  "edge_keys": [
+    "l:merch-pay",
+    "l:wh-merch",
+    "l:pay-db",
+    "l:pay-adp",
+    "l:adp-proc",
+    "l:inq-db",
+    "l:inq-adp",
+    "l:db-log",
+    "l:wh-log",
+    "l:proj-log",
+    "l:proj-db",
+    "l:rec-proc",
+    "l:rec-db",
+    "l:adp-proc2"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:board",
+  "full": true,
+  "source": "board",
+  "overflow": [],
+  "renderer": "native"
+}

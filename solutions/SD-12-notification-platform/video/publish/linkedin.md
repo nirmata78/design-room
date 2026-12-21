@@ -1,8 +1,8 @@
 # LinkedIn kit: Notification & Push Platform System Design: Staff Reference (Governance, Priority Lanes, Fallback)
 
-Post from a computer, after the YouTube video is public. The link is still pending: rerun with --youtube-url.
+Post from a computer, after the YouTube video is public. 
 
-**Post** (1306/3000; hook 100 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
+**Post** (1279/3000; hook 100 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
 
 ```text
 Calling Twilio is 20 lines of code. Stopping 20 teams from buzzing a user at 3 a.m. is the platform.
@@ -19,7 +19,7 @@ What it goes into:
 
 Best on a second pass: pause after each question and answer it first.
 
-▶ [YouTube link: rerun publish_kit.py with --youtube-url]
+▶ https://youtu.be/8EHFGJyczso
 
 If your SMS vendor answers “queued” to every call while one country gets no login codes, what alerts you in two minutes?
 

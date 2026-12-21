@@ -1,0 +1,35 @@
+[
+  [
+    "e:log",
+    "e:recip",
+    "l:recip-log"
+  ],
+  [
+    "e:db",
+    "l:recip-db"
+  ],
+  [
+    "e:ranker",
+    "l:recip-ranker"
+  ],
+  [
+    "e:folder",
+    "e:fold",
+    "e:inbox",
+    "l:ranker-folder",
+    "l:folder-fold",
+    "l:folder-inbox"
+  ],
+  [
+    "e:guard",
+    "e:push",
+    "l:folder-guard",
+    "l:guard-db",
+    "l:guard-push",
+    "l:guard-inbox"
+  ],
+  [
+    "e:auditor",
+    "l:auditor-push"
+  ]
+]

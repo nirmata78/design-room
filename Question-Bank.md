@@ -1,4 +1,4 @@
-# Question Bank — 102 system-design questions
+# Question Bank — 103 system-design questions
 
 The index. Cue sheets live in `questions/<LETTER>-<archetype>.md`, one file per archetype, each
 question anchored as `### SD-nn`.
@@ -13,7 +13,7 @@ question anchored as `### SD-nn`.
 **Candidates: don't read the cue sheets before a round** — they contain the answer. This index is safe.
 
 **Reference solutions** — full stage-by-stage answer keys — exist for the rows marked
-**solution**: SD-02, SD-03, SD-08, SD-09, SD-11, SD-12, SD-15, SD-21, SD-24, SD-25, SD-26, SD-39, SD-44, SD-47, SD-101, SD-102 ([index](solutions/README.md)). Run the round first,
+**solution**: SD-02, SD-03, SD-08, SD-09, SD-11, SD-12, SD-15, SD-21, SD-24, SD-25, SD-26, SD-39, SD-44, SD-47, SD-101, SD-102, SD-103, SD-104 ([index](solutions/README.md)). Run the round first,
 read the solution after. The building blocks they rely on are in [Theory](theory/README.md).
 
 ## How the bank is organised — four ways to slice it
@@ -27,7 +27,7 @@ read the solution after. The building blocks they rely on are in [Theory](theory
 
 **Tiers.** **T1** = full cue sheet: crux, clarification numbers, checklist, phase-by-phase probe
 ladder, curveball, weak/strong/exceptional, traps. **T2** = compact sheet: prompt, numbers,
-checklist, five probes, three bands — enough to run a complete round. **45 T1, 57 T2.**
+checklist, five probes, three bands — enough to run a complete round. **45 T1, 58 T2.**
 
 **Asked by** — where the question shows up: **G** Google · **M** Meta · **A** Amazon · **MS** Microsoft ·
 **N** Netflix · **U** Uber/Lyft/DoorDash-class · **FT** fintech (payment companies, neobanks, issuers,
@@ -65,6 +65,7 @@ minutes (`levels.md` §3).
 | SD-12 | Notification & push platform · [**solution**](solutions/SD-12-notification-platform/SD-12_Notification_Platform_Reference_Design.md) · [**reference video**](solutions/SD-12-notification-platform/video/README.md) | 1 | Build | social | Sr St EM | M A MS | multi-channel fan-out, dedup, preferences, rate control |
 | SD-13 | Presence & online status | 2 | Build | social | Sr | M MS | heartbeat scale, fan-out cost, staleness budget |
 | SD-14 | Social graph store (friends, follows, FoF) | 2 | Build | social | St Pr | M★ G | graph sharding, adjacency caching, bidirectional writes |
+| SD-104 | Work-graph inbox & activity notifications (Asana-style) · [**solution**](solutions/SD-104-work-graph-inbox/SD-104_Work_Graph_Inbox_Reference_Design.md) · [**reference video**](solutions/SD-104-work-graph-inbox/video/README.md) | 2 | Build | saas social | Sr St EM | MS G | fold per (user, task), one writer per user, urgency + presence-aware push, read state synced, retract on access loss |
 
 ## C · Storage, data & consistency → [`questions/C-storage-data-consistency.md`](questions/C-storage-data-consistency.md)
 
@@ -80,6 +81,7 @@ minutes (`levels.md` §3).
 | SD-22 | Change data capture & replication pipeline | 2 | Build | data | St EM | A MS N | log-based CDC, schema evolution, ordering, backfill |
 | SD-23 | Multi-tenant SaaS platform isolation | 2 | Build | saas | St EM SEM | MS★ A G | noisy neighbours, quotas, cells, per-tenant data |
 | SD-102 | Reactive multi-platform object sync engine (Work Graph / local-first state sync) · [**solution**](solutions/SD-102-object-sync-engine/SD-102_Object_Sync_Engine_Reference_Design.md) · [**reference video**](solutions/SD-102-object-sync-engine/video/README.md) | 1 | Build | saas infra | St Pr EM | G MS | local store + optimistic mutation queue, declarative projections, CDC invalidation with cursors, fingerprinted deltas, permission eviction, brokers split from loaders |
+| SD-103 | External client portal with deliverable approvals (agency work management) · [**solution**](solutions/SD-103-client-portal-approvals/SD-103_Client_Portal_Approvals_Reference_Design.md) · [**reference video**](solutions/SD-103-client-portal-approvals/video/README.md) | 2 | Build | saas | Sr St EM | MS G | projection not copy, one choke point for every output channel, approval as a version-bound receipt, revocation by epoch |
 | SD-96 | URL shortener · [**solution**](solutions/SD-96-url-shortener/SD-96_URL_Shortener_Reference_Design.md) · [video](solutions/SD-96-url-shortener/video/README.md) | 1 | Build | general | Sr St EM | G M A MS | code generation, read-heavy redirect, hot keys, 301 vs 302, async analytics, takedowns |
 
 ## D · Infrastructure & control planes → [`questions/D-infrastructure-control-planes.md`](questions/D-infrastructure-control-planes.md)
@@ -124,7 +126,7 @@ See also archetype **I** for AI & LLM systems — SD-42 is the serving prerequis
 
 | ID | Question | T | Kind | Domain | Levels | Asked by | Loads |
 |---|---|:-:|---|---|---|---|---|
-| SD-44 | Payment processing & double-entry ledger · [**solution**](solutions/SD-44-payments-ledger.md) · [**reference**](solutions/SD-44-payments-ledger/) | 1 | Build | fintech | Sr St EM | A★ G MS | idempotency, exactly-once effects, sagas, reconciliation |
+| SD-44 | Payment processing & double-entry ledger · [**solution**](solutions/SD-44-payments-ledger/SD-44_Payments_Ledger_Reference_Design.md) · [**reference video**](solutions/SD-44-payments-ledger/video/README.md) | 1 | Build | fintech | Sr St EM | A★ G MS | idempotency, exactly-once effects, sagas, reconciliation |
 | SD-45 | Payment gateway integration (multi-PSP) | 2 | Build | fintech commerce | Sr St EM | A MS | adapter design, retries against third parties, webhooks |
 | SD-46 | Digital wallet & balance transfers | 2 | Build | fintech | Sr St | A G | atomic balance moves, hot accounts, holds, audit |
 | SD-47 | Ticket / seat booking under contention · [**solution**](solutions/SD-47-ticket-booking/SD-47_Ticket_Booking_Reference_Design.md) · [**reference video**](solutions/SD-47-ticket-booking/video/README.md) | 1 | Build | commerce | Sr St EM | A★ G MS | holds vs locks, oversell, fairness, expiry |
@@ -239,12 +241,12 @@ bar on your home domain).
 | `fintech` | SD-43 SD-44 SD-45 SD-46 SD-50 SD-71 SD-75 SD-76 SD-77 SD-78 SD-79 SD-80 SD-81 SD-82 SD-84 SD-93 SD-95 SD-99 SD-100 | correctness under retry; you are not the only ledger |
 | `crypto` | SD-71 SD-72 SD-73 SD-74 SD-75 SD-76 | irreversible value, key custody, reorgs |
 | `ai` | SD-41 SD-42 SD-43 SD-63 SD-64 SD-65 SD-66 SD-67 SD-68 SD-69 SD-70 SD-82 SD-98 | expensive, non-deterministic components; evaluation without ground truth |
-| `social` | SD-02 SD-08 SD-09 SD-10 SD-11 SD-12 SD-13 SD-14 SD-68 | fan-out, the celebrity problem, abuse at scale |
+| `social` | SD-02 SD-08 SD-09 SD-10 SD-11 SD-12 SD-13 SD-14 SD-68 SD-104 | fan-out, the celebrity problem, abuse at scale |
 | `commerce` | SD-41 SD-45 SD-47 SD-48 SD-49 SD-81 | contention for scarce inventory, sagas |
 | `media` | SD-01 SD-02 SD-10 SD-11 SD-51 SD-52 SD-53 SD-54 | moving bytes cheaply — egress dominates |
 | `search` | SD-36 SD-37 SD-38 SD-67 | precomputation under a latency budget |
 | `mobility` | SD-39 SD-40 SD-49 SD-97 | geo indexing, matching under contention |
-| `saas` | SD-17 SD-18 SD-19 SD-23 SD-27 SD-50 SD-89 SD-99 SD-101 SD-102 | tenancy, isolation, collaboration |
+| `saas` | SD-17 SD-18 SD-19 SD-23 SD-27 SD-50 SD-89 SD-99 SD-101 SD-102 SD-103 SD-104 | tenancy, isolation, collaboration |
 | `infra` | SD-04 SD-05 SD-07 SD-15 SD-16 SD-17 SD-20 SD-24 SD-25 SD-26 SD-27 SD-28 SD-29 SD-30 SD-31 SD-32 SD-33 SD-34 SD-35 SD-53 SD-66 SD-92 SD-94 SD-97 SD-98 SD-99 SD-100 SD-102 | control plane vs data plane, blast radius |
 | `data` | SD-01 SD-03 SD-04 SD-06 SD-07 SD-21 SD-22 SD-54 SD-69 SD-74 SD-93 SD-101 | event time, exactly-once accounting, lineage |
 
@@ -305,7 +307,7 @@ the next question should load that dimension hard:
 
 1. Build the sheet with `Cue-Sheet-Template.md`.
 2. Append it to the right archetype file as `### SD-nn · Title   [T1 · G★ M]`. **IDs are global and
-   monotonic** — take the next free number (currently **SD-103**) even if it lands in an older
+   monotonic** — take the next free number (currently **SD-104**) even if it lands in an older
    archetype; the archetype file's header lists its ranges.
 3. Add a row here with Kind, Domain and Levels.
 4. Open a pull request — see `CONTRIBUTING.md`.

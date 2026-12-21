@@ -1,0 +1,21 @@
+[
+  [
+    "e:merch"
+  ],
+  [
+    "e:pay",
+    "l:merch-pay"
+  ],
+  [
+    "e:db",
+    "l:pay-db"
+  ],
+  [
+    "e:adp",
+    "l:pay-adp"
+  ],
+  [
+    "e:proc",
+    "l:adp-proc"
+  ]
+]

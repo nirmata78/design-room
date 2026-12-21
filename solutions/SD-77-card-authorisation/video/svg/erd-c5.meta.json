@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "C5", "introduces": ["c:ac.state", "c:ms.decided_by", "c:cf.file_id", "c:cf.checksum", "c:cf.received_at"]}

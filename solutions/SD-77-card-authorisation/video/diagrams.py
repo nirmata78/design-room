@@ -1,418 +1,413 @@
-#!/usr/bin/env python3
-"""SD-77 card authorisation and issuer processing: every picture for the video and the written design -> ./svg/*.svg.
-One carried baseline (declared once), numbered flows, challenge overlays, C4, sequences, ERDs, figures.
-Run: python3 diagrams.py"""
-import html, pathlib, sys
-sys.path.insert(0, str(pathlib.Path.home() / ".claude/skills/slide-video-kit/scripts"))
-import basesvg as bs
-import c4svg as c4
-import seqsvg as sq
-import erdsvg as er
+"""SD-77: the pictures that are not C4 views -> ./svg/ (sequences, the data model, the lifecycles, figures).
+Every C4 view (context, containers, V1 -> V3, flows, challenge zooms, runner-ups, recap, alternate) comes from
+../workspace.dsl + ../views.json through c4-diagrams; this file never draws a box of the architecture.
+Run by ref_solution.py diagrams (which renders the C4 views first, into the same folder); never clears svg/."""
+import json, pathlib, sys
+ROOT = pathlib.Path(__file__).resolve().parents[3]                     # the repo
+sys.path.insert(0, str(ROOT / ".claude/skills/reference-solution/kit"))
+import seqsvg as sq                                                     # noqa: E402
+import erdsvg as er                                                     # noqa: E402
+from statesvg import States                                             # noqa: E402
+from figsvg import budget_bar, svgdoc, T, R, L                          # noqa: E402
 
 OUT = pathlib.Path(__file__).resolve().parent / "svg"; OUT.mkdir(exist_ok=True)
-FONT = "Inter, Helvetica, Arial, sans-serif"
-INK, RED, GREEN, BLUE, PURPLE, GREY, AMBER = "#24292f", "#c8341f", "#1f8a4c", "#2f6fb5", "#6b4fc4", "#8c959f", "#d18f1c"
-def esc(s): return html.escape(str(s))
-
-# ───────────────────────────── 1 · the carried baseline ──────────────────────────────────────────────
-# Middle row: the authorisation path (the product). Top: what the decision reads. Bottom: what happens after the answer.
-b = bs.Baseline(1600, 760)
-b.node("net", 20, 300, 200, 130, "client", "Card network", "via the processor")
-b.node("gw", 350, 300, 200, 130, "edge", "Auth gateway", "ISO 8583 ↔ ours")
-b.node("dec", 680, 300, 200, 130, "service", "Decision service", "rules in process")
-b.node("ast", 1010, 300, 200, 130, "data", "Auth store", "balances · holds · messages", since=2, shape="db")
-b.node("led", 1340, 300, 200, 130, "data", "Core ledger", "posted money", shape="db")
-b.node("ana", 20, 60, 200, 110, "client", "Analysts", "fraud operations", since=2)
-b.node("rules", 350, 60, 200, 110, "service", "Rule service", "versioned rules", since=2)
-b.node("model", 680, 60, 200, 110, "service", "Model scorer", "60 ms cut-off", since=2)
-b.node("feat", 1010, 60, 200, 110, "cache", "Feature store", "burst counters", since=3)
-b.node("agg", 1340, 60, 200, 110, "service", "Stream aggregator", "pattern features", since=3)
-b.node("log", 680, 560, 200, 100, "queue", "Event log", "every decision", since=2, shape="queue")
-b.node("cons", 350, 560, 200, 100, "service", "Alerts · cases", "archive · alarms", since=3)
-b.node("match", 1340, 560, 200, 100, "service", "Clearing matcher", "daily files")
-b.node("probe", 20, 560, 200, 100, "ext", "Probes", "test cards", tag="ch8")
-
-REQ = dict(src="r:0.25", dst="l:0.25"); RSP = dict(src="l:0.75", dst="r:0.75", kind="resp")
-b.edge("n-g", "net", "gw", "authorise", **REQ, at=(285, 322))
-b.edge("g-n", "gw", "net", "approve", **RSP, at=(285, 420))
-b.edge("g-d", "gw", "dec", "decide", **REQ, at=(615, 322))
-b.edge("d-g", "dec", "gw", "answer", **RSP, at=(615, 420))
-# V1: the decision reads and writes the core ledger directly
-b.edge("d-l1", "dec", "led", "read balance, insert hold", until=1, **REQ, at=(1110, 322))
-b.edge("l-d1", "led", "dec", "ok", until=1, **RSP, at=(1110, 420))
-b.edge("m-l", "match", "led", "post real amount", src="t:0.5", dst="b:0.5", at=(1440, 495))
-# V2: split the decision from the ledger
-b.edge("d-a", "dec", "ast", "reserve", since=2, **REQ, at=(945, 322))
-b.edge("a-d", "ast", "dec", "ok", since=2, **RSP, at=(945, 420))
-b.edge("d-m", "dec", "model", "score", src="t:0.45", dst="b:0.45", since=2, at=(738, 236))
-b.edge("m-d", "model", "dec", "risk", src="b:0.8", dst="t:0.8", kind="resp", since=2, at=(850, 236))
-b.edge("a-r", "ana", "rules", "rule v15", src="r:0.5", dst="l:0.5", since=2, at=(285, 92))
-b.edge("r-d", "rules", "dec", "push version", src="b:0.5", dst="t:0.1", via=[(450, 262), (700, 262)], since=2, at=(560, 250))
-b.edge("d-lg", "dec", "log", "outbox", src="b:0.5", dst="t:0.5", kind="async", since=2, at=(830, 500))
-b.edge("l-a", "led", "ast", "posted", src="l:0.5", dst="r:0.5", kind="async", since=2, at=(1275, 352))
-b.edge("mt-a", "match", "ast", "post + release", src="l:0.5", dst="b:0.5", via=[(1110, 610)], since=2, at=(1200, 520))
-# V3: features, consumers
-b.edge("d-f", "dec", "feat", "count, read", src="t:0.95", dst="b:0.1", via=[(870, 250), (1030, 250)], since=3, at=(955, 238))
-b.edge("ag-f", "agg", "feat", "patterns", src="l:0.5", dst="r:0.5", kind="async", since=3, at=(1275, 92))
-b.edge("lg-ag", "log", "agg", "stream", src="b:0.5", dst="r:0.5", via=[(780, 705), (1585, 705), (1585, 115)], kind="async", since=3, at=(1180, 694))
-b.edge("lg-c", "log", "cons", "events", src="l:0.5", dst="r:0.5", kind="async", since=3, at=(615, 588))
-b.edge("p-n", "probe", "net", "test auths", src="t:0.5", dst="b:0.5", tag="ch8", at=(170, 500))
-
-def sv(name, h, **view):
-    b.h = h
-    b.save(OUT / name, **view)
-
-ALL = ["ch8"]
-sv("base-v1.svg", 470, upto=1, legend=True)
-sv("base-v2.svg", 760, upto=2, new=2, legend=True)
-sv("base-v3.svg", 760, upto=3, new=3, legend=True)
-sv("base-final.svg", 760, upto=3, show=ALL, legend=True)
-sv("map.svg", 760, upto=3, show=ALL, legend=True, attack=["ast", "model", "feat", "rules", "gw", "match", "cons"], keep=None)
-sv("flow-fr1.svg", 760, upto=3, flow=["n-g", "g-d", "d-f", "d-m", "d-a", "d-lg", "d-g", "g-n"],
-   keep=["net", "gw", "dec", "feat", "model", "ast", "log"])
-sv("flow-fr2.svg", 760, upto=3, flow=["n-g", "g-d", "d-a", "d-lg", "g-n"], keep=["net", "gw", "dec", "ast", "log"])
-sv("flow-fr3.svg", 800, upto=3, flow=["mt-a", "m-l", "l-a"], keep=["match", "ast", "led"],
-   notes=[(40, 728, 1100, "Before step 1: load the day's file; skip record IDs already seen.", "blue")])
-sv("flow-fr4.svg", 760, upto=3, flow=["a-r", "r-d", "d-lg", "lg-c"], keep=["ana", "rules", "dec", "log", "cons"])
-# challenge overlays
-sv("ch1-attack.svg", 540, upto=1, attack=["dec"], keep=["net", "gw", "dec", "led"], hot=["d-l1"],
-   notes=[(40, 470, 1100, "Debit $60 at the till; clearing says $72 three days later.", "red")])
-sv("ch1-fix.svg", 800, upto=3, fix=["ast", "match"], keep=["dec", "ast", "led", "match"], ok=["d-a", "mt-a", "m-l"],
-   notes=[(40, 728, 1100, "Hold $60 → $72; clearing posts $72 and releases it.", "green")])
-sv("ch2-attack.svg", 540, upto=2, attack=["ast"], keep=["gw", "dec", "ast"], hot=["d-a", "a-d"],
-   notes=[(40, 470, 1100, "Two reads of $100 two ms apart; both holds land: −$40.", "red")])
-sv("ch2-fix.svg", 540, upto=2, fix=["ast"], keep=["gw", "dec", "ast"], ok=["d-a", "a-d"],
-   notes=[(40, 470, 1100, "One conditional write in the account's partition: check, hold, message.", "green")])
-sv("ch3-attack.svg", 540, upto=2, attack=["gw", "ast"], keep=["net", "gw", "dec", "ast"], hot=["n-g", "g-d"],
-   notes=[(40, 470, 1100, "A retry places a second hold; a reversal before its original is lost.", "red")])
-sv("ch3-fix.svg", 540, upto=2, fix=["ast"], keep=["net", "gw", "dec", "ast"], ok=["d-a", "a-d"],
-   notes=[(40, 470, 1100, "Keyed by network reference, written with the hold; early reversals wait.", "green")])
-sv("ch4-attack.svg", 540, upto=3, attack=["model"], keep=["net", "gw", "dec", "model"], hot=["d-m", "m-d"],
-   notes=[(40, 470, 1100, "Model p99 1.8 s: wait, and the network stands in for us.", "red")])
-sv("ch4-fix.svg", 540, upto=3, fix=["dec"], keep=["net", "gw", "dec", "model"], ok=["d-g", "g-n"],
-   notes=[(40, 470, 1100, "60 ms cut-off; a fail-policy table decides; an exposure cap.", "green")])
-sv("ch5-attack.svg", 540, upto=3, attack=["agg", "feat"], keep=["dec", "feat", "agg"], hot=["ag-f"],
-   notes=[(40, 470, 1100, "Counters from the stream lag 5–8 s; four swipes in 8 s read 0, 1, 1, 2.", "red")])
-sv("ch5-fix.svg", 540, upto=3, fix=["feat"], keep=["dec", "feat", "agg"], ok=["d-f"],
-   notes=[(40, 470, 1100, "Burst counters read and incremented inline; patterns from the stream.", "green")])
-sv("ch6-attack.svg", 540, upto=2, attack=["rules"], keep=["ana", "rules", "dec"], hot=["r-d"],
-   notes=[(40, 470, 1100, "A hotfix takes 50 minutes; a rule pushed live declines 9 % of good buyers.", "red")])
-sv("ch6-fix.svg", 800, upto=3, fix=["rules", "cons"], keep=["ana", "rules", "dec", "log", "cons"], ok=["a-r", "r-d", "d-lg", "lg-c"],
-   notes=[(40, 728, 1100, "Backtest → shadow → slice → enforce; version on every decision.", "green")])
-sv("ch7-attack.svg", 540, upto=3, attack=["gw", "dec", "ast"], keep=["net", "gw", "dec", "ast"], hot=["n-g"],
-   notes=[(40, 470, 1100, "Down 20 min: 360,000 stand-in approvals; a no-negative check refuses advices.", "red")])
-sv("ch7-fix.svg", 800, upto=3, fix=["ast", "match"], keep=["net", "gw", "dec", "ast", "led", "match"], ok=["n-g", "g-d", "d-a", "mt-a", "m-l"],
-   notes=[(40, 728, 1100, "Record every advice once, even over the balance.", "green")])
-sv("ch8-attack.svg", 800, upto=3, attack=["rules", "dec"], keep=["rules", "dec", "log", "cons"], hot=["r-d"],
-   notes=[(40, 728, 1100, "Rule set v212: grocery approvals 96 % → 71 %; no errors.", "red")])
-sv("ch8-fix.svg", 800, upto=3, show=["ch8"], fix=["cons", "probe"], keep=["probe", "net", "gw", "dec", "log", "cons"], ok=["p-n", "lg-c"],
-   notes=[(40, 728, 1100, "Watch decisions: approval rate by merchant type.", "green")])
-bs.budget_bar(OUT / "budget.svg", [("checks", 23, "data"),
-                                   ("model (cut-off)", 60, "service"), ("hold + reply", 15, "edge")],
-              total=300, unit="ms", title="One authorisation, worst case at the cut-off (initial target p99 300 ms at our gateway)")
-
-# ───────────────────────────── 2 · C4 ────────────────────────────────────────────────────────────────
-d = c4.Diagram(1600, 840)
-d.node("ch", 60, 90, 300, 150, "person", "Cardholder", "Person", "Pays at a till or online; gets alerts.")
-d.node("mer", 60, 540, 300, 150, "ext", "Merchant + acquirer", "External system", "Sends the purchase to the network.")
-d.node("netp", 620, 540, 360, 150, "ext", "Card network + processor", "External system", "Routes the request; stands in if we are late.")
-d.node("sys", 620, 250, 360, 190, "system", "Issuer authorisation", "Software System", "Decides, holds, clears, rules.")
-d.node("fo", 1230, 90, 320, 150, "person", "Fraud operations", "Person", "Write rules; contact customers.")
-d.node("cb", 1230, 540, 320, 150, "ext", "Core banking ledger", "Internal system", "Posted balances; statements.")
-d.edge("ch", "mer", "pays", "card, wallet", src="b:0.5", dst="t:0.5", at=(225, 395))
-d.edge("mer", "netp", "purchase", "acquirer link", src="r:0.5", dst="l:0.5", at=(490, 600))
-d.edge("netp", "sys", "authorise, advise, clearing file", "ISO 8583, files", src="t:0.5", dst="b:0.5", at=(800, 495))
-d.edge("sys", "ch", "alerts", "push, text", src="l:0.3", dst="r:0.6", at=(470, 220))
-d.edge("fo", "sys", "rules, cases", "console", src="l:0.5", dst="r:0.3", at=(1100, 170))
-d.edge("sys", "cb", "postings", "events", src="r:0.7", dst="t:0.5", via=[(1390, 383)], at=(1250, 370))
-d.legend(40, 800, ("person", "system", "ext"))
-d.save(OUT / "c4-context.svg")
-
-d = c4.Diagram(1600, 950)
-d.boundary(330, 50, 1240, 820, "Issuer authorisation", "Software System")
-d.node("np", 30, 330, 270, 160, "ext", "Network + processor", "External", "Requests, advices, files.")
-d.node("cl", 30, 640, 270, 160, "ext", "Core ledger", "Internal", "Posted money.")
-d.node("gwc", 360, 330, 260, 160, "container", "Auth gateway", "Service", "Maps messages; mutual TLS to the processor.", size=21)
-d.node("dc", 660, 330, 260, 160, "container", "Decision service", "Stateless service", "Rules in process; budget; fail table.", size=21)
-d.node("as", 960, 330, 260, 160, "db", "Auth store", "Partitioned by account", "Balances, holds, messages.", size=21)
-d.node("ms", 660, 90, 260, 150, "container", "Model scorer", "Service", "Scores under a cut-off.", size=21)
-d.node("fs", 960, 90, 260, 150, "db", "Feature store", "In-memory", "Burst counters, aggregates.", size=21)
-d.node("rs", 1260, 90, 280, 150, "container", "Rule service", "Service", "Versions, backtest, shadow.", size=21)
-d.node("cm", 360, 640, 260, 160, "container", "Clearing matcher", "Batch service", "Match, post, release, expire.", size=21)
-d.node("el", 660, 640, 260, 160, "queue", "Event log", "Partitioned log", "Every decision, via outbox.", size=21)
-d.node("cs", 960, 640, 260, 160, "container", "Alerts and cases", "Consumers", "Texts, cases, archive.", size=21)
-d.edge("np", "gwc", "ISO 8583", "TLS", src="r", dst="l", at=(330, 310))
-d.edge("gwc", "dc", "decide", "", src="r", dst="l", at=(640, 310))
-d.edge("dc", "as", "reserve", "", src="r", dst="l", at=(940, 310))
-d.edge("dc", "ms", "score", "", src="t", dst="b", at=(745, 285))
-d.edge("dc", "fs", "counters", "", src="t:0.9", dst="b:0.2", at=(930, 270))
-d.edge("rs", "dc", "rule set", "push", src="b:0.3", dst="t:0.97", at=(1290, 285))
-d.edge("dc", "el", "outbox", "async", src="b", dst="t", at=(780, 605))
-d.edge("cm", "as", "release", "", src="t:0.5", dst="b:0.5", via=[(490, 530), (1090, 530)], at=(560, 518))
-d.edge("el", "cs", "events", "async", src="r", dst="l", at=(940, 700))
-d.edge("cm", "cl", "postings", "", src="l", dst="r", at=(330, 700))
-d.legend(40, 915, ("person", "container", "db", "ext"))
-d.save(OUT / "c4-containers.svg")
-
-# the same container view with the technologies (labels from ../stack.json)
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'src')); import stack
-c4.Diagram.OVERRIDE = {k: (v[1], v[2]) for k, v in stack.C4.items()}
-d = c4.Diagram(1600, 950)
-d.boundary(330, 50, 1240, 820, "Issuer authorisation", "Software System")
-d.node("np", 30, 330, 270, 160, "ext", "Network + processor", "External", "Requests, advices, files.")
-d.node("cl", 30, 640, 270, 160, "ext", "Core ledger", "Internal", "Posted money.")
-d.node("gwc", 360, 330, 260, 160, "container", "Auth gateway", "Service", "Maps messages; mutual TLS to the processor.", size=21)
-d.node("dc", 660, 330, 260, 160, "container", "Decision service", "Stateless service", "Rules in process; budget; fail table.", size=21)
-d.node("as", 960, 330, 260, 160, "db", "Auth store", "Partitioned by account", "Balances, holds, messages.", size=21)
-d.node("ms", 660, 90, 260, 150, "container", "Model scorer", "Service", "Scores under a cut-off.", size=21)
-d.node("fs", 960, 90, 260, 150, "db", "Feature store", "In-memory", "Burst counters, aggregates.", size=21)
-d.node("rs", 1260, 90, 280, 150, "container", "Rule service", "Service", "Versions, backtest, shadow.", size=21)
-d.node("cm", 360, 640, 260, 160, "container", "Clearing matcher", "Batch service", "Match, post, release, expire.", size=21)
-d.node("el", 660, 640, 260, 160, "queue", "Event log", "Partitioned log", "Every decision, via outbox.", size=21)
-d.node("cs", 960, 640, 260, 160, "container", "Alerts and cases", "Consumers", "Texts, cases, archive.", size=21)
-d.edge("np", "gwc", "ISO 8583", "TLS", src="r", dst="l", at=(330, 310))
-d.edge("gwc", "dc", "decide", "", src="r", dst="l", at=(640, 310))
-d.edge("dc", "as", "reserve", "", src="r", dst="l", at=(940, 310))
-d.edge("dc", "ms", "score", "", src="t", dst="b", at=(745, 285))
-d.edge("dc", "fs", "counters", "", src="t:0.9", dst="b:0.2", at=(930, 270))
-d.edge("rs", "dc", "rule set", "push", src="b:0.3", dst="t:0.97", at=(1290, 285))
-d.edge("dc", "el", "outbox", "async", src="b", dst="t", at=(780, 605))
-d.edge("cm", "as", "release", "", src="t:0.5", dst="b:0.5", via=[(490, 530), (1090, 530)], at=(560, 518))
-d.edge("el", "cs", "events", "async", src="r", dst="l", at=(940, 700))
-d.edge("cm", "cl", "postings", "", src="l", dst="r", at=(330, 700))
-d.legend(40, 915, ("person", "container", "db", "ext"))
-d.save(OUT / "c4-containers-tech.svg")
-c4.Diagram.OVERRIDE = {}
+INK, RED, GREEN, BLUE, GREY, AMBER = "#202124", "#ea4335", "#34a853", "#4285f4", "#5f6368", "#fbbc05"
+HL = dict(hl=True)
+ASYNC = dict(kind="async")
 
 
-# ───────────────────────────── 3 · sequences ─────────────────────────────────────────────────────────
-def seq(name, parts, steps, **kw):
-    s = sq.Seq(1500, size=22, row=50, **kw)
-    for p in parts: s.part(*p)
+# ── sequences ──
+def seq(name, parts, steps, size=25, row=52, width=1680):
+    q = sq.Seq(width, size=size, row=row)
+    for p in parts: q.part(*p)
     for st in steps:
         k = st[0]
-        if k == "m": s.msg(st[1], st[2], st[3], **(st[4] if len(st) > 4 else {}))
-        elif k == "r": s.ret(st[1], st[2], st[3], **(st[4] if len(st) > 4 else {}))
-        elif k == "n": s.note(st[1], st[2], st[3], *(st[4:5]))
-    s.save(OUT / f"{name}.svg")
+        if k == "m": q.msg(st[1], st[2], st[3], **(st[4] if len(st) > 4 else {}))
+        elif k == "r": q.ret(st[1], st[2], st[3], **(st[4] if len(st) > 4 else {}))
+        elif k == "n": q.note(st[1], st[2], st[3], *(st[4:5]))
+    q.save(OUT / f"{name}.svg")
 
-seq("seq-authorise",
-    [("nw", "Network", "ext"), ("gw", "Auth gateway", "container"), ("dc", "Decision service", "container"), ("fs", "Feature store", "db"),
-     ("ms", "Model scorer", "container"), ("as", "Auth store", "db")],
-    [("m", "nw", "gw", "authorise R-4410 · $60 · restaurant"),
-     ("m", "gw", "dc", "decide"),
-     ("m", "dc", "fs", "count this swipe; read 10 min (1 ms)"),
-     ("m", "dc", "ms", "score, cut-off 60 ms", dict(kind="async")),
-     ("n", "dc", "dc", "rules in process, in parallel (10 ms)", "blue"),
-     ("r", "ms", "dc", "risk 0.04 (38 ms)"),
-     ("m", "dc", "as", "reserve: hold $60 if available, record R-4410"),
-     ("r", "as", "dc", "ok · available $440"),
-     ("n", "dc", "dc", "decision + inputs + versions → outbox", "green"),
-     ("r", "gw", "nw", "approve · 91 ms", dict(hl=True))])
 
-seq("seq-reversal",
-    [("nw", "Network", "ext"), ("dc", "Decision service", "container"), ("as", "Auth store", "db")],
-    [("m", "nw", "dc", "reversal of R-8840 (original not seen yet)"),
-     ("m", "dc", "as", "message R-8840: none → store tombstone 'reversed'"),
-     ("r", "dc", "nw", "ack"),
-     ("m", "nw", "dc", "authorise R-8840 · $45 (60 ms later)"),
-     ("m", "dc", "as", "reserve R-8840?"),
-     ("r", "as", "dc", "already reversed: no hold"),
-     ("r", "dc", "nw", "approve, as the network expects; nothing held", dict(hl=True)),
-     ("m", "nw", "dc", "retry of R-8840"),
-     ("r", "dc", "nw", "the stored answer, again", dict(hl=False))])
+NET = ("net", "Card network", "ext")
+AUTH = ("au", "Auth service", "container")
+STORE = ("db", "Auth store", "db")
+
+# chapter 3.1: one journey per functional requirement
+seq("j-auth",
+    [("ch", "Cardholder at a till", "person"), NET, AUTH, STORE],
+    [("m", "ch", "net", "20:14 taps the card: $60 at a restaurant"),
+     ("n", "net", "net", "knows: token, amount, merchant, its reference R-5521", "blue"),
+     ("m", "net", "au", "authorise R-5521: $60, restaurant, chip"),
+     ("m", "au", "db", "available for the account? hold $60", HL),
+     ("r", "au", "net", "approved, code 4F21, 90 ms", HL),
+     ("n", "au", "au", "no money moved: a promise of $60", "green")])
+
+seq("j-reverse",
+    [NET, AUTH, STORE],
+    [("n", "net", "net", "the merchant voided R-6610: knows the original reference", "blue"),
+     ("m", "net", "au", "reversal R-6611 of R-6610, $25"),
+     ("m", "au", "db", "release the hold of R-6610"),
+     ("r", "au", "net", "acknowledged", HL),
+     ("n", "net", "net", "we were down at 02:00: the network approved R-7001", "amber"),
+     ("m", "net", "au", "advice R-7001: approved by stand-in, $40"),
+     ("m", "au", "db", "record a hold of $40, whatever the balance", HL),
+     ("r", "au", "net", "acknowledged")])
+
+seq("j-clear",
+    [("nc", "Network clearing", "ext"), ("cl", "Clearing & posting", "container"), STORE,
+     ("lg", "Core ledger", "ext")],
+    [("m", "cl", "nc", "Thu 04:00 fetch the day's file"),
+     ("r", "nc", "cl", "10 M records; one is C-88: R-5521, $72", HL),
+     ("m", "cl", "db", "find the hold of R-5521 ($60)"),
+     ("m", "cl", "db", "post $72, release the $60 hold"),
+     ("m", "cl", "lg", "post $72, posting ID = C-88", HL),
+     ("n", "cl", "cl", "the file is the money: the hold was the promise", "green")])
+
+seq("j-rules",
+    [("an", "Fraud analyst", "person"), ("rs", "Rule service", "container"), AUTH],
+    [("n", "an", "an", "knows: the change, and which version it edits", "blue"),
+     ("m", "an", "rs", "rule set from v14: decline $1 tests then $400"),
+     ("r", "rs", "an", "stored as v15, not live", HL),
+     ("m", "an", "rs", "promote v15"),
+     ("m", "rs", "au", "snapshot v15 to every instance", ASYNC),
+     ("n", "au", "au", "every decision records: rule set v15", "green")])
+
+# challenge 1: the case
+seq("seq-c1-race",
+    [("p1", "Pump at 12:00", "ext"), ("p2", "Online shop", "ext"), ("a", "Auth instance A", "container"),
+     ("b", "Auth instance B", "container"), STORE],
+    [("m", "p1", "a", "12:00:00.000 R-1 fuel $80 (available $100)"),
+     ("m", "p2", "b", "12:00:00.002 R-2 online $60"),
+     ("m", "a", "db", "read available: $100"),
+     ("m", "b", "db", "read available: $100", HL),
+     ("m", "a", "db", "insert hold $80"),
+     ("m", "b", "db", "insert hold $60", HL),
+     ("n", "db", "db", "available −$40: we approved both", "red"),
+     ("m", "p1", "a", "R-1 answer lost: the network retries R-1"),
+     ("m", "a", "db", "a new message: hold $80 again", HL),
+     ("n", "db", "db", "and a reversal that arrived first was dropped", "red")], width=1700)
+
+# runner-up R1: a lock per account in Redis
+seq("seq-ru1-how",
+    [("a", "Auth instance A", "container"), ("lk", "Account locks", "db"), STORE],
+    [("m", "a", "lk", "SET lock:A-19 NX PX 200"),
+     ("r", "lk", "a", "OK: A owns A-19 for 200 ms", HL),
+     ("m", "a", "db", "read available: $100"),
+     ("m", "a", "db", "insert hold R-1 $80"),
+     ("m", "a", "lk", "DEL lock:A-19"),
+     ("n", "a", "a", "B waits for the lock, then reads $20: declines", "green")])
+
+seq("seq-ru1-breaks",
+    [("a", "Auth instance A", "container"), ("lk", "Account locks", "db"), ("b", "Auth instance B", "container"), STORE],
+    [("m", "a", "lk", "lock A-19, lease 200 ms"),
+     ("m", "a", "db", "read available: $100"),
+     ("n", "a", "a", "a 250 ms pause: GC, a slow model call", "amber"),
+     ("n", "lk", "lk", "lease expires at 200 ms", "amber"),
+     ("m", "b", "lk", "lock A-19: granted", HL),
+     ("m", "b", "db", "read $100, hold $60"),
+     ("m", "a", "db", "wakes, holds $80 on a stale read", HL),
+     ("n", "db", "db", "two writers: −$40 again", "red"),
+     ("n", "a", "a", "estimate 4: a 300 ms budget leaves no safe lease", "red")])
+
+# runner-up R2: one writer per account behind a partitioned log
+seq("seq-ru2-how",
+    [("a", "Auth instance", "container"), ("lg", "Request log", "queue"), ("w", "Writer of partition 7", "container"),
+     STORE],
+    [("m", "a", "lg", "append R-1 for account A-19", ASYNC),
+     ("m", "lg", "w", "A-19's requests arrive in order"),
+     ("m", "w", "db", "R-1: available $100, hold $80"),
+     ("m", "lg", "w", "R-2: available $20, decline"),
+     ("r", "w", "a", "answer R-1 via a reply topic", HL),
+     ("n", "w", "w", "one writer per account: no race, no lock", "green")])
+
+seq("seq-ru2-breaks",
+    [NET, ("a", "Auth instance", "container"), ("lg", "Request log", "queue"), ("w", "Writers", "container")],
+    [("m", "net", "a", "19:30 R-900, deadline 2 s"),
+     ("m", "a", "lg", "append, then wait for the reply", ASYNC),
+     ("n", "w", "w", "a writer restarts: the group rebalances", "amber"),
+     ("n", "lg", "lg", "partitions paused 20 s", "amber"),
+     ("r", "net", "net", "2 s: no answer, the network stands in", HL),
+     ("n", "net", "net", "20 s × 1,500/s = 30,000 stand-in decisions", "red"),
+     ("n", "a", "a", "estimate 6: every late answer is one we did not make", "red")])
+
+# challenge 1 mechanism at protocol level
+seq("seq-reserve",
+    [NET, AUTH, ("db", "Auth store (partition of A-19)", "db")],
+    [("m", "net", "au", "authorise R-1, $80"),
+     ("m", "au", "db", "BEGIN; INSERT message R-1 ON CONFLICT DO NOTHING"),
+     ("r", "db", "au", "1 row: R-1 is new", HL),
+     ("m", "au", "db", "UPDATE account SET holds = holds + 80 WHERE posted − holds ≥ 80"),
+     ("m", "au", "db", "INSERT hold; store the answer on R-1; COMMIT"),
+     ("r", "au", "net", "approved"),
+     ("m", "net", "au", "retry R-1"),
+     ("r", "db", "au", "0 rows: R-1 seen, stored answer: approved", HL),
+     ("n", "au", "au", "R-2 for $60: the UPDATE matches 0 rows: decline", "green")], width=1700)
+
+seq("seq-early-rev",
+    [NET, AUTH, STORE],
+    [("m", "net", "au", "19:02:10.120 reversal of R-8840"),
+     ("m", "au", "db", "INSERT message R-8840 as reversed-before-seen"),
+     ("r", "au", "net", "acknowledged", HL),
+     ("m", "net", "au", "19:02:10.180 authorise R-8840, $35"),
+     ("m", "au", "db", "INSERT message R-8840: conflict"),
+     ("r", "db", "au", "tombstone: already reversed", HL),
+     ("r", "au", "net", "answered as the network expects; no hold"),
+     ("n", "au", "au", "order of arrival no longer matters", "green")])
+
+# challenge 2: the case, then the mechanism
+seq("seq-c2-tip",
+    [NET, AUTH, ("db", "Account A-19", "db"), ("nc", "Network clearing", "ext")],
+    [("m", "net", "au", "Mon 20:14 R-5521 restaurant $60"),
+     ("m", "au", "db", "debit $60: balance $500 → $440", HL),
+     ("n", "db", "db", "Mon 20:16 the tip: $12 more", "amber"),
+     ("m", "nc", "db", "Thu 06:00 clearing C-88: $72", HL),
+     ("n", "db", "db", "a second debit: $368, or $12 missing", "red"),
+     ("n", "net", "net", "a hotel pre-auths $300, checks out at $180", "amber"),
+     ("n", "net", "net", "a fuel pump asks $1, clears $64", "amber")])
 
 seq("seq-clearing",
-    [("nf", "Network file", "ext"), ("cm", "Clearing matcher", "container"), ("as", "Auth store", "db"), ("cl", "Core ledger", "db")],
-    [("m", "nf", "cm", "file F-1121: 10 M records (record IDs, refs)"),
-     ("n", "cm", "cm", "skip record IDs already seen", "blue"),
-     ("m", "cm", "as", "find hold for R-4410"),
-     ("r", "as", "cm", "hold $72 (after the tip)"),
-     ("m", "cm", "as", "one write: posted −$72, release hold"),
-     ("r", "as", "cm", "available unchanged ($428)"),
-     ("m", "cm", "cl", "post $72 · record C-9001"),
-     ("n", "cm", "cm", "no ref? match card + merchant + amount ±20 % + 7 days", "amber"),
-     ("n", "cm", "cm", "unmatched clearing still posts → review queue", "amber")])
+    [("cl", "Clearing & posting", "container"), ("db", "Account A-19", "db"), ("lg", "Core ledger", "ext")],
+    [("n", "db", "db", "Mon: posted $500, holds $60 → available $440", "blue"),
+     ("n", "db", "db", "Mon 20:16 incremental R-5530: hold → $72; available $428", "blue"),
+     ("m", "cl", "db", "Thu: C-88 $72 for R-5521: exact match"),
+     ("m", "cl", "db", "one txn: posted −72, holds −72, hold = cleared", HL),
+     ("n", "db", "db", "posted $428, holds $0: available still $428", "green"),
+     ("m", "cl", "lg", "post $72, posting ID C-88"),
+     ("n", "cl", "cl", "no reference? card, merchant, ±20 %, 7 days", "amber"),
+     ("n", "cl", "cl", "nothing matches: post anyway, queue for review", "amber")])
 
-seq("seq-ch2-reserve",
-    [("a", "Auth for $80", "container"), ("as", "Account A-12 partition", "db"), ("b", "Auth for $60", "container")],
-    [("m", "a", "as", "reserve 80 if holds + 80 ≤ posted, version 41"),
-     ("m", "b", "as", "reserve 60 if holds + 60 ≤ posted, version 41"),
-     ("r", "as", "a", "ok: hold placed, version 42", dict(hl=True)),
-     ("r", "as", "b", "conflict: version is 42"),
-     ("m", "b", "as", "re-read: available $20; 60 > 20"),
-     ("n", "b", "b", "decline: insufficient funds", "red")])
+# challenge 3: the case
+seq("seq-c3-slow",
+    [NET, AUTH, ("ms", "Model scorer", "container")],
+    [("n", "ms", "ms", "20:00 a model release doubles feature fetches", "amber"),
+     ("m", "net", "au", "20:01 R-3001, deadline 2 s"),
+     ("m", "au", "ms", "score R-3001, and wait"),
+     ("r", "ms", "au", "p99 1.8 s", HL),
+     ("n", "net", "net", "30 % of answers miss 2 s: stand-in on old limits", "red"),
+     ("n", "au", "au", "or 'fail open': 90,000 unscored a minute", "red"),
+     ("n", "au", "au", "estimate 5: about $13 k a minute of exposure", "red")])
 
-seq("seq-ch4-cutoff",
-    [("dc", "Decision service", "container"), ("ms", "Model scorer", "container"), ("fp", "Fail-policy table", "db")],
-    [("m", "dc", "ms", "score (cut-off 60 ms)", dict(kind="async")),
-     ("n", "dc", "dc", "rules done at 18 ms", "blue"),
-     ("n", "dc", "dc", "60 ms: no score → proceed without it", "amber"),
-     ("m", "dc", "fp", "row: model late · $60 · restaurant"),
-     ("r", "fp", "dc", "rules only; cap $50k/h; used $7.2k"),
-     ("n", "dc", "dc", "approve, flagged degraded; counted against the cap", "green"),
-     ("r", "ms", "dc", "score at 1.8 s: logged, ignored")])
+# challenge 4: the case
+seq("seq-c4-burst",
+    [NET, AUTH, ("sp", "Stream counter", "queue"), ("fs", "Counter store", "db")],
+    [("m", "net", "au", "03:12:01 T-55 online $240"),
+     ("m", "au", "fs", "swipes in 10 min? 0"),
+     ("m", "au", "sp", "event", ASYNC),
+     ("m", "net", "au", "03:12:04 $240: reads 1"),
+     ("m", "net", "au", "03:12:06 $240: reads 1", HL),
+     ("m", "net", "au", "03:12:09 $240: reads 2", HL),
+     ("n", "sp", "sp", "the stream lags 5-8 s behind", "amber"),
+     ("m", "sp", "fs", "03:12:15 count = 4", ASYNC),
+     ("n", "au", "au", "'more than 3 in 10 min' never fired: $960", "red")], width=1700)
 
-seq("seq-ch6-rollout",
-    [("an", "Analyst", "person"), ("rs", "Rule service", "container"), ("dc", "Decision services", "container"), ("al", "Alarms", "container")],
-    [("m", "an", "rs", "rule v15: $1 test then > $300 electronics"),
-     ("n", "rs", "rs", "backtest 90 days: catches 71 % of the ring; declines 0.2 % of good", "blue"),
-     ("m", "rs", "dc", "push rule set 213, v15 in shadow"),
-     ("n", "dc", "dc", "would-decline logged with version 213", "blue"),
-     ("m", "an", "rs", "promote: enforce on 5 %"),
-     ("m", "dc", "al", "decline rate by merchant type, per minute"),
-     ("m", "an", "rs", "enforce 100 %, expiry in 14 days"),
-     ("n", "rs", "rs", "rollback = re-point to 212, seconds", "green")])
+# challenge 5: the case
+seq("seq-c5-standin",
+    [NET, AUTH, ("db", "Account A-19", "db"), ("nc", "Network clearing", "ext")],
+    [("n", "au", "au", "02:00-02:20 we are down", "red"),
+     ("n", "net", "net", "stand-in: up to $150 each, $400 a day", "amber"),
+     ("m", "net", "au", "02:21 advice R-7001 $60, then R-7002 $80"),
+     ("m", "au", "db", "available $35: 'never below zero'?", HL),
+     ("r", "db", "au", "refused: advices dropped"),
+     ("m", "nc", "db", "Thu: clearing $60 and $80, no holds", HL),
+     ("n", "db", "db", "posted −$105; the books disagree with the network", "red")])
 
-seq("seq-ch7-advices",
-    [("nw", "Network", "ext"), ("dc", "Decision service", "container"), ("as", "Auth store", "db"), ("cl", "Core ledger", "db")],
-    [("n", "nw", "nw", "02:00–02:20 stand-in: 360,000 approvals", "amber"),
-     ("m", "nw", "dc", "advice R-5102 · $80 · approved by stand-in"),
-     ("m", "dc", "as", "record R-5102 as a hold, even past available"),
-     ("r", "as", "dc", "A-19 available −$105 → state over-limit"),
-     ("r", "dc", "nw", "ack"),
-     ("m", "dc", "cl", "event: over-limit A-19", dict(kind="async")),
-     ("n", "dc", "dc", "new auths on A-19 decline until it is paid back", "green")])
+# challenge 6: the case
+seq("seq-c6-typo",
+    [("an", "Analyst", "person"), ("rs", "Rule service", "container"), AUTH, ("dash", "Dashboards", "container")],
+    [("m", "an", "rs", "19:40 enforce v212 (typo widens a merchant list)"),
+     ("m", "rs", "au", "v212 everywhere", ASYNC),
+     ("n", "au", "au", "19:41 grocery approvals 96 % → 71 %", "amber"),
+     ("m", "au", "dash", "errors 0, p99 92 ms, CPU 40 %", HL),
+     ("n", "dash", "dash", "every panel green", "amber"),
+     ("n", "an", "an", "19:55 complaints online; 20:10 support pages", "red")])
 
-# ───────────────────────────── 4 · data models ───────────────────────────────────────────────────────
-c = er.Chen(1600, 900, size=26)
-c.entity("a", 200, 140, "ACCOUNT"); c.entity("cd", 200, 620, "CARD"); c.entity("h", 760, 140, "HOLD")
-c.entity("m", 760, 620, "MESSAGE"); c.entity("cr", 1300, 140, "CLEARING RECORD"); c.entity("dn", 1300, 620, "DECISION", weak=True)
-c.rel("hs", 480, 140, "RESERVES"); c.rel("ow", 200, 380, "HAS"); c.rel("cr2", 760, 380, "CREATES"); c.rel("mt", 1030, 140, "SETTLES")
-c.rel("rec", 1030, 620, "RECORDED AS", identifying=True)
-c.attr("aid", 120, 50, "account_id", of="a", key=True); c.attr("pb", 320, 50, "posted", of="a"); c.attr("st", 60, 230, "state", of="a")
-c.attr("tok", 70, 720, "token", of="cd", key=True); c.attr("cs", 330, 720, "status", of="cd")
-c.attr("hid", 700, 50, "hold_id", of="h", key=True); c.attr("amt", 900, 50, "amount", of="h"); c.attr("exp", 900, 230, "expires_at", of="h")
-c.attr("ref", 640, 720, "network_ref", of="m", key=True); c.attr("ty", 880, 720, "type", of="m")
-c.attr("rid", 1240, 50, "record_id", of="cr", key=True); c.attr("ca", 1460, 230, "amount", of="cr")
-c.attr("rv", 1420, 760, "rule version", of="dn"); c.attr("ft", 1200, 720, "features", of="dn")
-c.link("a", "hs", "1"); c.link("hs", "h", "N")
-c.link("a", "ow", "1", src="b", dst="t"); c.link("ow", "cd", "N", src="b", dst="t")
-c.link("m", "cr2", "N", src="t", dst="b"); c.link("cr2", "h", "1", src="t", dst="b")
-c.link("h", "mt", "1"); c.link("mt", "cr", "N")
-c.link("m", "rec", "1"); c.link("rec", "dn", "1", total=True)
-c.legend(40, 800)
-c.note(330, 800, 1240, "One hold, many messages (auth, incremental, reversal); usually one clearing record, sometimes several or none.")
-c.save(OUT / "erd-chen.svg")
 
-e = er.ERD(1600, 860, size=22)
-e.entity("acct", 30, 40, 470, "account", [("account_id", "bigint", "PK"), ("posted_balance", "cents", ""), ("holds_total", "cents", ""),
-         ("version", "int", ""), ("state", "text", "")], kind="focus", caption="auth store; partitioned by account_id")
-e.entity("hold", 560, 40, 480, "hold", [("account_id", "bigint", "PK"), ("hold_id", "bigint", "PK"), ("network_ref", "text", "UQ"),
-         ("amount", "cents", ""), ("mcc", "char(4)", ""), ("expires_at", "ts", ""), ("state", "text", "")], kind="focus", caption="same partition as its account")
-e.entity("msg", 1100, 40, 470, "message", [("network_ref", "text", "PK"), ("account_id", "bigint", ""), ("type", "text", ""),
-         ("result", "text", ""), ("at", "ts", "")], kind="focus", caption="idempotency; kept past the retry window")
-e.entity("card", 30, 470, 470, "card", [("token", "text", "PK"), ("account_id", "bigint", "IX"), ("status", "text", ""), ("limits", "json", "")],
-         caption="tokens only: the processor holds card numbers")
-e.entity("clr", 560, 470, 480, "clearing_record", [("record_id", "text", "PK"), ("file_id", "text", "IX"), ("network_ref", "text", "IX"),
-         ("amount", "cents", ""), ("hold_id", "bigint", "")], caption="the financial truth")
-e.entity("rs", 1100, 470, 470, "ruleset", [("version", "int", "PK"), ("parent", "int", ""), ("rules", "json", ""), ("mode", "text", ""),
-         ("owner", "text", "")], kind="ext", caption="read by every decision service")
-e.rel("hold", "acct", "N", "1", src="l:0.3", dst="r:0.3", label="", at=(530, 90))
-e.note(30, 760, 1540, "The reserve writes account, hold and message in one transaction, in one partition.")
-e.save(OUT / "erd-physical.svg")
+# ── chapter 3.2: the conceptual model (Chen) ──
+c = er.Chen(1600, 700, size=24)
+c.entity("ac", 180, 170, "ACCOUNT")
+c.rel("car", 480, 170, "CARRIES")
+c.entity("h", 830, 170, "HOLD", kind="focus")
+c.rel("cre", 1180, 170, "CREATES")
+c.entity("m", 1460, 170, "MESSAGE")
+c.entity("cd", 180, 500, "CARD")
+c.rel("has", 180, 340, "HAS")
+c.entity("cr", 830, 500, "CLEARING REC.")
+c.rel("set", 830, 340, "SETTLES")
+c.entity("d", 1460, 500, "DECISION")
+c.rel("ans", 1460, 340, "ANSWERS")
+c.attr("aid", 180, 50, "account_id", of="ac", key=True)
+c.attr("hid", 830, 50, "hold_id", of="h", key=True)
+c.attr("ref", 1460, 50, "network_ref", of="m", key=True)
+c.link("ac", "car", "1"); c.link("car", "h", "N", total=True)
+c.link("m", "cre", "1"); c.link("cre", "h", "≤1")
+c.link("ac", "has", "1"); c.link("has", "cd", "N")
+c.link("h", "set", "1"); c.link("set", "cr", "0..N")
+c.link("m", "ans", "1"); c.link("ans", "d", "1", total=True)
+c.note(380, 610, 1000, "One network reference changes money at most ONCE: that cardinality is the protected property")
+c.legend(1380, 600, size=18, rows=["rect", "dia", "key", "dbl"])
+c.save(OUT / "erd-concept.svg", order=["h", ("ac", "car"), ("m", "cre"), ("cd", "has"), ("cr", "set"), ("d", "ans")])
 
-# ───────────────────────────── 5 · figures ───────────────────────────────────────────────────────────
-def svgdoc(w, h, body): return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">'
-                               f'<rect width="{w}" height="{h}" fill="#ffffff"/>{body}</svg>')
-def T(x, y, s, size=24, fill=INK, w=500, anchor="start"):
-    return f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-family="{FONT}" font-size="{size}" font-weight="{w}" fill="{fill}">{esc(s)}</text>'
-def R(x, y, w, h, fill, stroke, dash=False, rx=8, sw=2.2):
-    return (f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" fill="{fill}" stroke="{stroke}" '
-            f'stroke-width="{sw}"{" stroke-dasharray=\"10 6\"" if dash else ""}/>')
-def L(x1, y1, x2, y2, col=INK, sw=2.4, dash=False):
-    return f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{col}" stroke-width="{sw}"{" stroke-dasharray=\"8 6\"" if dash else ""}/>'
-FILL = {BLUE: "#dbeafe", AMBER: "#fdf3e1", GREEN: "#d3f3e6", RED: "#fdecea", PURPLE: "#e6dcfb", GREY: "#eceff2"}
 
-def tension():
-    p = [T(40, 44, "Decision quality against the deadline: every signal costs milliseconds", 28, INK, 800)]
-    x0, x1, y0, y1 = 120, 1500, 420, 90
-    p += [L(x0, y0, x1, y0, GREY, 2.5), L(x0, y0, x0, y1, GREY, 2.5), T(x1, y0 + 40, "time to answer →", 22, "#57606a", 600, "end"),
-          T(x0 - 14, y1 + 10, "quality", 22, "#57606a", 600, "end")]
-    pts = [(0, 330), (10, 250), (60, 165), (120, 140), (300, 128), (2000, 120)]
-    X = lambda ms: x0 + (ms ** 0.5) / (2000 ** 0.5) * (x1 - x0) * 0.82
-    path = " ".join(f"{'M' if i == 0 else 'L'}{X(ms):.1f},{y:.1f}" for i, (ms, y) in enumerate(pts))
-    p.append(f'<path d="{path}" fill="none" stroke="{BLUE}" stroke-width="4"/>')
-    for ms, lab in ((10, "rules"), (60, "+ model"), (120, "+ aggregates")):
-        y = dict(pts)[ms]
-        p += [f'<circle cx="{X(ms):.1f}" cy="{y}" r="8" fill="{BLUE}"/>', T(X(ms) + 16, y + 34, lab, 21, BLUE, 700)]
-    for ms, lab, col in ((300, "our target 300 ms", GREEN), (2000, "network deadline ≈ 2 s", RED)):
-        p += [L(X(ms), y1 - 10, X(ms), y0, col, 3, True), T(X(ms), y0 + 70, lab, 22, col, 800, "middle")]
-    p += [R(X(2000) + 20, 160, 150, 120, FILL[RED], RED, rx=10), T(X(2000) + 95, 210, "stand-in:", 21, RED, 800, "middle"),
-          T(X(2000) + 95, 245, "they decide", 21, RED, 700, "middle")]
-    p += [T(40, 545, "Past the target the gain is small; past the deadline the network decides with far less information.", 23, "#173d24", 700)]
-    (OUT / "tension.svg").write_text(svgdoc(1600, 580, "".join(p)))
-tension()
+# ── chapter 3.3 and the challenges: ONE physical model, built column group by column group ──
+STAGES = ("3a", "3b", "C1", "C2", "C3", "C4", "C5", "C6")
+e = er.ERD(1720, 880, size=23, stages=STAGES)
+e.entity("ac", 10, 16, 375, "account", [
+    ("account_id", "bigint", "PK"), ("posted_balance", "cents", ""), ("holds_total", "cents", ""),
+    ("state", "enum", "", "C5")], kind="focus")
+e.entity("hd", 455, 16, 375, "hold", [
+    ("account_id", "bigint", "PK"), ("hold_id", "bigint", "PK"), ("amount", "cents", ""), ("state", "enum", ""),
+    ("network_ref", "text", "UQ", "3b"), ("auth_code", "text", "", "3b"), ("mcc", "smallint", "", "3b"),
+    ("expires_at", "timestamp", "", "C2"), ("cleared_amount", "cents", "", "C2")], kind="focus")
+e.entity("ms", 900, 16, 365, "message", [
+    ("network_ref", "text", "PK"), ("account_id", "bigint", ""), ("type", "enum", ""), ("answer", "text", ""),
+    ("decided_by", "enum", "", "C5")], since="C1")
+e.entity("cd", 1345, 16, 365, "card", [
+    ("token", "text", "PK"), ("account_id", "bigint", "FK"), ("status", "enum", ""), ("limits", "json", "")], since="3b")
+y2 = e.below("ac", "hd", "ms", "cd", gap=60)
+e.entity("dc", 10, y2, 310, "decision", [
+    ("decision_id", "bigint", "PK"), ("network_ref", "text", ""), ("result", "enum", ""), ("ruleset_ver", "int", ""),
+    ("degraded", "cell", "", "C3"), ("features", "json", "", "C4")], since="3b")
+e.entity("rs", 352, y2, 310, "ruleset", [
+    ("version", "int", "PK"), ("parent", "int", ""), ("rules", "text", ""),
+    ("mode", "enum", "", "C6"), ("slice", "pct", "", "C6"), ("expires_at", "time", "", "C6")], since="3b")
+e.entity("cr", 694, y2, 310, "clearing_record", [
+    ("record_id", "text", "PK"), ("file_id", "text", ""), ("network_ref", "text", ""), ("hold_id", "bigint", ""),
+    ("amount", "cents", "")], since="C2")
+e.entity("cf", 1036, y2, 310, "clearing_file", [
+    ("file_id", "text", "PK"), ("checksum", "text", "UQ"), ("received_at", "time", "")], since="C5")
+e.entity("fs", 1378, y2, 330, "counters", [
+    ("card:{t}:{m}", "15m", "", "C4"), ("exp:{c}:{h}", "$", "", "C3")], kind="redis", since="C3")
+e.rel("ac", "hd", "1", "N", src="r:@account_id", dst="l:@account_id", via="elbow")
+e.rel("rs", "dc", "1", "N", src="l:@version", dst="r:@ruleset_ver", via="elbow")
+e.rel("hd", "cr", "1", "N", src="b:0.8", dst="t:0.5")
+e.legend()
+e.save(OUT / "erd-3a.svg", upto="3a",
+       order=["ac", ("ac.account_id", "ac.posted_balance", "ac.holds_total"), "hd",
+              ("hd.account_id", "hd.hold_id"), ("hd.amount", "hd.state")])
+e.save(OUT / "erd-3b.svg", upto="3b", reveal="new",
+       order=["cd", ("hd.network_ref", "hd.auth_code", "hd.mcc"), "dc", "rs"])
+e.save(OUT / "erd-c1.svg", upto="C1", reveal="new", order=["ms"])
+e.save(OUT / "erd-c2.svg", upto="C2", reveal="new", order=[("hd.expires_at", "hd.cleared_amount"), "cr"])
+e.save(OUT / "erd-c3.svg", upto="C3", reveal="new", order=["dc.degraded", "fs"])
+e.save(OUT / "erd-c4.svg", upto="C4", reveal="new", order=["fs.card:{t}:{m}", "dc.features"])
+e.save(OUT / "erd-c5.svg", upto="C5", reveal="new", order=["ac.state", "ms.decided_by", "cf"])
+e.save(OUT / "erd-c6.svg", upto="C6", reveal="new", order=[("rs.mode", "rs.slice", "rs.expires_at")])
+e.save(OUT / "erd-physical.svg", reveal="none")                 # the recap: the whole model, once
 
-def path_of_swipe():
-    p = [T(40, 44, "The path of a swipe: who is in the chain, and who decides when we are late", 28, INK, 800)]
-    hops = [("Till", "card, wallet", BLUE), ("Acquirer", "merchant's bank", GREY), ("Card network", "routes, times out ≈ 2 s", GREY),
-            ("Processor", "card vault, link", GREY), ("Us: issuer", "decide in 300 ms", PURPLE)]
-    for i, (n, s, col) in enumerate(hops):
-        x = 40 + i * 312
-        p += [R(x, 110, 270, 120, FILL[col], col, rx=12), T(x + 135, 160, n, 25, INK, 800, "middle"), T(x + 135, 198, s, 20, INK, 600, "middle")]
-        if i: p.append(L(x - 40, 170, x - 4, 170, INK, 3))
-    p += [R(664, 290, 560, 90, FILL[RED], RED, rx=10), T(944, 330, "We are late or down: the network stands in", 22, RED, 800, "middle"),
-          T(944, 362, "within our pre-set limits, then sends us an advice", 20, "#5a1308", 600, "middle")]
-    p += [R(40, 430, 1520, 90, FILL[GREEN], GREEN, rx=10), T(800, 470, "Days later, by file: clearing with the real amount, then settlement between banks", 23, "#173d24", 800, "middle"),
-          T(800, 502, "The money does not move at the till. It moves on the clearing file.", 20, "#173d24", 600, "middle")]
-    (OUT / "swipe-path.svg").write_text(svgdoc(1600, 550, "".join(p)))
-path_of_swipe()
 
-def holds():
-    p = [T(40, 44, "One restaurant bill: a hold, not a debit", 28, INK, 800)]
-    ev = [("Mon 20:14", "authorise $60", "hold 60", "500", "440"), ("Mon 20:16", "incremental + $12 (tip)", "hold 72", "500", "428"),
-          ("Thu 06:00", "clearing $72, matched by reference", "post 72; release hold", "428", "428")]
-    p += [T(60, 110, "when", 21, "#57606a", 700), T(260, 110, "message", 21, "#57606a", 700), T(760, 110, "effect", 21, "#57606a", 700),
-          T(1170, 110, "posted", 21, "#57606a", 700), T(1370, 110, "available", 21, "#57606a", 700)]
-    for i, (t, m, ef, pb, av) in enumerate(ev):
-        y = 140 + i * 100
-        col = GREEN if i == 2 else BLUE
-        p += [R(40, y, 1520, 80, FILL[col], col, rx=10), T(60, y + 50, t, 23, INK, 800), T(260, y + 50, m, 23, INK, 600),
-              T(760, y + 50, ef, 23, col, 800), T(1170, y + 50, "$" + pb, 23, INK, 700), T(1370, y + 50, "$" + av, 23, INK, 800)]
-    p += [T(40, 480, "available = posted − active holds.   If Thursday never comes: the hold expires (7 days; 30 for hotels and car hire).", 22, "#173d24", 700)]
-    (OUT / "holds.svg").write_text(svgdoc(1600, 510, "".join(p)))
-holds()
+# ── lifecycles: chapter 3 has only what the FRs need; challenge 2 adds expiry and the real amount ──
+m = States(1720, 560, box=(300, 136), size=29)
+m.state("ap", 120, 60, "Approved", "hold placed")
+m.start("ap")
+m.state("cl", 700, 60, "Cleared", "posted by file", kind="final")
+m.go("ap", "cl", "clearing record")
+m.state("rv", 700, 360, "Reversed", "hold released", kind="final")
+m.go("ap", "rv", "reversal")
+m.save(OUT / "state-hold-v1.svg")
 
-def features():
-    p = [T(40, 44, "Two kinds of features: exact now, or richer and seconds late", 28, INK, 800)]
-    p += [R(40, 90, 740, 360, FILL[GREEN], GREEN, rx=14), T(410, 135, "Inline, on the request path", 25, "#173d24", 800, "middle")]
-    for i, s in enumerate(["swipes on this card, last 10 min", "card-not-present amount, last hour", "declines on this card, last hour",
-                           "read and increment: one round trip, ~1 ms"]):
-        p.append(T(70, 190 + i * 55, ("• " if i < 3 else "→ ") + s, 22, INK, 600 if i < 3 else 800))
-    p += [R(820, 90, 740, 360, FILL[PURPLE], PURPLE, rx=14), T(1190, 135, "From the stream, seconds late", 25, "#2a1d66", 800, "middle")]
-    for i, s in enumerate(["distinct merchants for this card, today", "merchant's decline rate, last hour", "device seen on other cards, 30 days",
-                           "computed off the path; read in the same call"]):
-        p.append(T(850, 190 + i * 55, ("• " if i < 3 else "→ ") + s, 22, INK, 600 if i < 3 else 800))
-    p += [T(40, 500, "A burst of fraud is seconds apart; a stream lags by seconds. Log every value with the decision: train on what the model saw.", 22, "#173d24", 700)]
-    (OUT / "features.svg").write_text(svgdoc(1600, 530, "".join(p)))
-features()
+m = States(1720, 600, box=(300, 136), size=29)
+m.state("ap", 120, 60, "Approved", "incrementals raise it")
+m.start("ap")
+m.state("cl", 700, 60, "Cleared", "real amount posted", kind="final")
+m.go("ap", "cl", "clearing, ±")
+m.state("rv", 700, 400, "Reversed", "hold released", kind="final")
+m.go("ap", "rv", "reversal")
+m.state("ex", 1280, 400, "Expired", "7-30 days by MCC", kind="warn")
+m.go("ap", "ex", "lifetime over")
+m.state("lt", 1280, 60, "Posted late", "file after expiry", kind="warn")
+m.go("ex", "lt", "late clearing")
+m.save(OUT / "state-hold.svg")
 
-def rule_life():
-    p = [T(40, 44, "A rule's lifecycle: fast, measured, and undoable", 28, INK, 800)]
-    st = [("Write", "an expression, an owner, an expiry", BLUE), ("Backtest", "90 days of the archive, with labels", BLUE),
-          ("Shadow", "live, logged, not enforced", AMBER), ("Slice", "5 %, decline-rate alarm", AMBER), ("Enforce", "everywhere, kill switch", GREEN)]
-    for i, (n, s, col) in enumerate(st):
-        x = 40 + i * 312
-        p += [R(x, 100, 280, 150, FILL[col], col, rx=12), T(x + 140, 160, n, 26, INK, 800, "middle"), T(x + 140, 200, s.split(",")[0], 19, INK, 600, "middle"),
-              T(x + 140, 228, s.split(",")[1].strip() if "," in s else "", 19, INK, 600, "middle")]
-        if i: p.append(L(x - 32, 175, x - 4, 175, INK, 3))
-    p += [R(40, 300, 1520, 80, "#f6f8fa", GREY, rx=10), T(800, 350, "Every decision records the rule-set version. Rollback = re-point to the previous version: seconds, no deploy.", 22, INK, 700, "middle")]
-    p += [R(40, 410, 1520, 80, FILL[RED], RED, rx=10), T(800, 460, "Shadow shows how many it would decline, not which were fraud: labels arrive in 30–90 days.", 22, "#5a1308", 800, "middle")]
-    (OUT / "rule-life.svg").write_text(svgdoc(1600, 520, "".join(p)))
-rule_life()
+m = States(1720, 560, box=(300, 136), size=29)
+m.state("op", 120, 60, "Open", "decides normally")
+m.start("op")
+m.state("ol", 700, 60, "Over limit", "declines new auths", kind="warn")
+m.go("op", "ol", "advice or late clearing")
+m.go("ol", "op", "deposit covers it", bend=130)
+m.state("co", 1280, 60, "Collections", "after 30 days", kind="warn")
+m.go("ol", "co", "unpaid")
+m.save(OUT / "state-account.svg")
 
-def escrow():
-    p = [T(40, 44, "A shared business account: sub-limits carved per card", 28, INK, 800)]
-    p += [R(40, 100, 420, 150, FILL[GREEN], GREEN, rx=14), T(250, 160, "Account B-7", 26, INK, 800, "middle"), T(250, 200, "posted $200,000", 22, "#173d24", 700, "middle")]
-    for i, (n, s) in enumerate((("card 1 slice", "$400 left"), ("card 2 slice", "$150 left"), ("card 2,000 slice", "$0: refill"))):
-        y = 80 + i * 110
-        col = RED if i == 2 else BLUE
-        p += [L(462, 175, 740, y + 45, GREY, 2.5), R(740, y, 360, 90, FILL[col], col, rx=10), T(920, y + 40, n, 23, INK, 800, "middle"), T(920, y + 72, s, 20, col, 700, "middle")]
-    p += [R(1160, 120, 400, 210, "#f6f8fa", GREY, rx=12), T(1360, 170, "Most auths touch only", 21, INK, 700, "middle"), T(1360, 200, "the card's slice", 21, INK, 700, "middle"),
-          T(1360, 250, "refills move budget", 21, INK, 600, "middle"), T(1360, 280, "from the account, async", 21, INK, 600, "middle")]
-    p += [T(40, 410, "2,000 cards × 1 auth per 10 min ≈ 3.3/s on one key: fine for one partition. Slices matter at hundreds a second.", 22, "#173d24", 700)]
-    (OUT / "escrow.svg").write_text(svgdoc(1600, 440, "".join(p)))
-escrow()
 
+# ── figures ──
+def figure(name, w, h, units, extra=""):
+    """units: [(key, svg)]: one <g data-k> per reveal unit, revealed in order (steps.json), then the always-on extra."""
+    body = extra + "".join(f'<g data-k="{k}">{x}</g>' for k, x in units)
+    (OUT / f"{name}.svg").write_text(svgdoc(w, h, body))
+    (OUT / f"{name}.steps.json").write_text(json.dumps([[k] for k, _ in units]))
+
+
+ARROW = (f'<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">'
+         f'<path d="M0,1 L10,5 L0,9 z" fill="{GREY}"/></marker></defs>')
+
+
+def box(x, y, w, h, title, lines, col, fill):
+    p = [R(x, y, w, h, fill, col, rx=14), T(x + w / 2, y + 48, title, 27, col, 800, "middle")]
+    p += [T(x + w / 2, y + 92 + 34 * i, s, 22, INK, 500, "middle") for i, s in enumerate(lines)]
+    return "".join(p)
+
+
+def arrow(x1, y1, x2, y2, label="", dy=-14, col=GREY):
+    return (f'<path d="M{x1},{y1} L{x2},{y2}" stroke="{col}" stroke-width="3" fill="none" marker-end="url(#ar)"/>' +
+            (T((x1 + x2) / 2, (y1 + y2) / 2 + dy, label, 21, col, 700, "middle") if label else ""))
+
+
+def parties():
+    """Primer 1: who sits between the till and us."""
+    W = 300
+    xs = [20, 420, 820, 1220]
+    names = [("Merchant", ["the till or the shop", "asks to be paid"], GREY, "#f8f9fa"),
+             ("Acquirer", ["the merchant's bank", "forwards the request"], GREY, "#f8f9fa"),
+             ("Card network", ["routes by card number", "sets the deadline"], GREY, "#f8f9fa"),
+             ("Issuer: us", ["the cardholder's bank", "says yes or no"], BLUE, "#e8f0fe")]
+    units = []
+    for i, (n, lines, col, fill) in enumerate(names):
+        u = box(xs[i], 70, W + 40, 190, n, lines, col, fill)
+        if i: u = arrow(xs[i - 1] + W + 40, 165, xs[i] - 6, 165, "request") + u
+        units.append((f"p{i}", u))
+    units.append(("back", arrow(1220, 300, 400, 300, "approved + code, inside ~2 s", 34, BLUE) +
+                  T(800, 400, "pass 1, at the till: a decision and a hold, no money moves", 26, BLUE, 800, "middle")))
+    units.append(("files", T(800, 470, "pass 2, days later: the network's clearing file moves the money", 26, GREEN, 800, "middle") +
+                  T(800, 530, "and if we are late, the network answers for us: stand-in, then an advice", 24, RED, 700, "middle")))
+    figure("parties", 1600, 570, units, extra=ARROW)
+
+
+def timeline():
+    """Primer 2: one purchase from the till to settlement."""
+    pts = [("auth", 140, "Mon 20:14", "authorise $60", "hold $60", BLUE),
+           ("inc", 500, "Mon 20:16", "incremental +$12", "hold $72", BLUE),
+           ("clr", 860, "Thu 06:00", "clearing record $72", "post $72, release hold", GREEN),
+           ("stl", 1220, "Thu", "settlement", "network moves the funds", GREY)]
+    units = [("axis", L(80, 250, 1540, 250, GREY, 4))]
+    for k, x, when, what, eff, col in pts:
+        units.append((k, f'<circle cx="{x}" cy="250" r="16" fill="{col}"/>' + T(x, 200, when, 24, col, 800, "middle") +
+                      T(x, 310, what, 24, INK, 700, "middle") + T(x, 350, eff, 22, GREY, 500, "middle")))
+    units.append(("never", R(80, 410, 1460, 110, "#fef7e0", AMBER, rx=12) +
+                  T(110, 460, "Never cleared?", 26, AMBER, 800) +
+                  T(110, 500, "the hold expires after its merchant category's lifetime: 7 days, 30 for hotels", 22, INK, 500)))
+    figure("timeline", 1600, 540, units)
+
+
+def hook():
+    p = [T(40, 50, "One $60 dinner, three moments", 30, INK, 800)]
+    stages = [("Mon 20:14 at the till", "90 ms", ["approved inside the", "network's ~2 s: a hold,", "no money moves"], BLUE, "#e8f0fe"),
+              ("Thu 06:00 the file", "$72", ["the tip arrived: a", "different amount, posted", "three days later"], GREEN, "#e6f4ea"),
+              ("If we had been down", "stand-in", ["the network answers", "for us, then tells us:", "we must record it"], RED, "#fce8e6")]
+    for i, (name, n, note, col, fill) in enumerate(stages):
+        x = 60 + i * 510
+        p += [R(x, 100, 470, 290, fill, col, rx=14), T(x + 24, 152, name, 28, col, 800), T(x + 24, 222, n, 46, INK, 800)]
+        p += [T(x + 24, 280 + 32 * j, s, 23, INK, 500) for j, s in enumerate(note)]
+        if i < 2: p.append(arrow(x + 476, 240, x + 504, 240))
+    p += [L(60, 440, 1540, 440, BLUE, 4),
+          T(60, 482, "approving is the easy part: the promise, the real amount and what others decided are the system", 24, BLUE, 800)]
+    (OUT / "hook.svg").write_text(svgdoc(1600, 510, ARROW + "".join(p)))
+
+
+parties()
+timeline()
+hook()
+budget_bar(OUT / "budget.svg", [("parse", 5, "edge"), ("state + counters", 13, "data"), ("rules", 10, "service"),
+                                ("model cut-off", 60, "service"), ("reserve", 10, "data"), ("reply", 5, "edge")],
+           total=300, unit="ms", spare="spare: jitter, pauses, a failover",
+           title="An answer in 300 ms p99: what each step may spend")
 print(sorted(p.name for p in OUT.glob("*.svg")))

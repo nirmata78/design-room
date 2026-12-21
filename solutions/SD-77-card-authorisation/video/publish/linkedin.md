@@ -1,20 +1,20 @@
-# LinkedIn kit: Card Authorization System Design: Staff-Level Reference Solution (Holds, Stand-in, Fraud Rules)
+# LinkedIn kit: Card Authorization System Design: Staff Reference (Holds, Idempotency, Stand-in, Fraud Budget)
 
 Post from a computer, after the YouTube video is public. The link is still pending: rerun with --youtube-url.
 
-**Post** (1187/3000; hook 80 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
+**Post** (1324/3000; hook 80 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
 
 ```text
-"Check the balance and say yes" is wrong three times over in card authorisation.
+“Check the balance and say yes” is wrong three times over in card authorisation.
 
-I've published a 90-minute reference solution for the card authorisation question, at the Staff bar: theory, a three-version design, eight challenges, and the build cost, on 560 numbered slides.
+I've published a 95-minute Staff-level reference solution for card authorisation and issuer processing (SD-77), run like a real round: one C4 container diagram evolving through six interviewer challenges across 172 slides.
 
 The idea that unlocks it: an approval is a promise made inside someone else's deadline. It places a hold, not a debit, and the real money moves days later in a file, often for a different amount.
 
 What it goes into:
-→ Why two swipes two milliseconds apart need one conditional write per account
-→ A reversal that arrives before its authorisation
-→ A fraud model at 1.8 seconds: a cut-off and a fail-policy table that risk and finance sign
+→ Two swipes two milliseconds apart, a retry and an early reversal: one conditional write per network reference, and why a lock and a per-account log both lose
+→ The tip: holds, clearing, and matching by reference before amount
+→ A fraud model at 1.8 seconds: a cut-off and a fail table that risk and finance sign
 → Twenty minutes of stand-in: record what the network decided, even when it overdraws
 
 Best on a second pass: pause after each question and answer it first.
@@ -23,7 +23,7 @@ Best on a second pass: pause after each question and answer it first.
 
 It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.
 
-Who should own the fail-open policy for fraud: engineering, risk or finance?
+Who should own the fail policy for fraud when the model is late: engineering, risk or finance?
 
 #SystemDesign #Fintech #Payments
 ```
@@ -36,5 +36,4 @@ Written reference design, stage by stage: https://github.com/nirmata78/design-ro
 Run this round yourself, with an AI interviewer that won't help you: https://github.com/nirmata78/design-room
 ```
 
-**Media: attach the reference design.** In the post composer, More (+) → Add a document → `../../SD-77_Card_Authorisation_Reference_Design.pdf` (46 pages, 3.3 MB; limit 300 pages, 100 MB).
-Document title, shown on the viewer: **Card authorisation: a Staff-level reference design**. A post carries one attachment, so the video stays a link in the text, and the document is what shows in the feed.
+**Media.** The full video is too long to upload natively (about 15 minutes at most, from a computer), so it goes by link, and its preview shows the thumbnail.
