@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "C5", "introduces": ["c:at.settled_at", "c:rb.break_id", "c:rb.attempt_ref", "c:rb.break_type", "c:rb.ledger_amt", "c:rb.bank_amt", "c:rb.owner", "c:rb.status"]}

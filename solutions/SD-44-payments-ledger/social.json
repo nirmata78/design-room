@@ -1,0 +1,137 @@
+{
+  "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+  "grid": [
+    ". wh log proj fin",
+    "merch pay db rec .",
+    ". . inq adp proc"
+  ],
+  "thesis": "No exactly-once across a bank: one effect per intent, explicit UNKNOWN inquiry, and daily reconciliation.",
+  "kpis": [
+    [
+      "9 B/mo",
+      "payments, 50 currencies"
+    ],
+    [
+      "10,000/s",
+      "peak (5 k/s hot merchant)"
+    ],
+    [
+      "≤ 2 s",
+      "p99 answer or UNKNOWN"
+    ],
+    [
+      "580 TB",
+      "7-year immutable ledger"
+    ],
+    [
+      "290 M/d",
+      "settlement lines matched"
+    ]
+  ],
+  "api": [
+    [
+      "POST",
+      "/v1/payments",
+      "Idempotency-Key → 201 · 202 · 409/422"
+    ],
+    [
+      "POST",
+      "/v1/payments/{id}/refunds",
+      "new balanced entry · refund cap"
+    ],
+    [
+      "GET",
+      "/v1/accounts/{id}/entries",
+      "7-year audit · balance + watermark"
+    ]
+  ],
+  "math": [
+    [
+      "10 unknowns/s",
+      "10 k/s × 0.1 % timeout",
+      "attempt first + UNKNOWN + inquiry"
+    ],
+    [
+      "5,000/s hot",
+      "vs ~670/s row lock",
+      "append-only + async projector"
+    ],
+    [
+      "40 k rows/s",
+      "10 k/s × 4 vs ~1.2 k/s",
+      "64 shards by merchant_id"
+    ]
+  ],
+  "data": [
+    [
+      "journal + attempts",
+      "PostgreSQL",
+      "64 merchant shards · zero-sum",
+      true
+    ],
+    [
+      "outbox → events",
+      "Debezium + Kafka",
+      "WAL CDC · signed webhooks",
+      false
+    ],
+    [
+      "settlement breaks",
+      "Spark + SQL",
+      "daily attempt_ref join · breaks",
+      false
+    ]
+  ],
+  "tradeoffs": [
+    [
+      "UNKNOWN + inquiry",
+      "fail over timeout to backup",
+      "5 double charges/s on silent capture"
+    ],
+    [
+      "Append-only + projector",
+      "UPDATE balance on capture",
+      "caps hot merchant at ~670/s"
+    ]
+  ],
+  "guardrail": [
+    "Silent-failure SLIs",
+    "UNKNOWN age (> 15 m), WAL lag, zero-sum (= 0), $0.01 probe"
+  ],
+  "paths": {
+    "write": {
+      "label": "Pay: checkout → attempt → bank → outbox",
+      "legs": [
+        "merch->pay",
+        "pay->db",
+        "pay->adp",
+        "adp->proc",
+        "db->log",
+        "log->wh",
+        "wh->merch"
+      ]
+    },
+    "read": {
+      "label": "Reconcile: bank file → Spark → breaks",
+      "legs": [
+        "proc->rec",
+        "db->rec",
+        "rec->fin"
+      ]
+    }
+  },
+  "crux": {
+    "label": "Crux: durable attempt + UNKNOWN + async inquiry",
+    "elements": [
+      "pay",
+      "adp",
+      "inq"
+    ],
+    "edges": [
+      "pay-adp",
+      "inq-db",
+      "inq-adp"
+    ],
+    "math": 1
+  }
+}

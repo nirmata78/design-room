@@ -1,8 +1,8 @@
 # LinkedIn kit: Chat & Messaging System Design: Staff Reference Solution (100M WebSockets, Raft, Groups)
 
-Post from a computer, after the YouTube video is public. The link is still pending: rerun with --youtube-url.
+Post from a computer, after the YouTube video is public. 
 
-**Post** (1458/3000; hook 110 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
+**Post** (1451/3000; hook 110 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
 
 ```text
 Every chat design starts with a WebSocket. Then a 1,000-member group fires 100 million read receipts a second.
@@ -18,7 +18,7 @@ What it derives step by step:
 → Surviving a 500 k-socket gateway crash with 60 s jitter & TLS 1.3 resumption
 → Synthetic end-to-end probe devices that catch silent Kafka lag
 
-▶ [YouTube link: rerun publish_kit.py with --youtube-url]
+▶ https://youtu.be/odSW4OlCb6A?si=s_KE9ygbfxbnzf5z
 
 Best on a second pass: pause after each question and answer it first.
 

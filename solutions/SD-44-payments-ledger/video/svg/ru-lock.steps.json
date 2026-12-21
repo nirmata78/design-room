@@ -1,0 +1,23 @@
+[
+  [
+    "e:merch",
+    "e:pay",
+    "e:db",
+    "e:adp",
+    "e:proc",
+    "l:merch-pay",
+    "l:pay-db",
+    "l:pay-adp",
+    "l:adp-proc"
+  ],
+  [
+    "e:lock",
+    "l:pay-lock"
+  ],
+  [
+    "p:alternate:pay"
+  ],
+  [
+    "p:alternate:lock"
+  ]
+]

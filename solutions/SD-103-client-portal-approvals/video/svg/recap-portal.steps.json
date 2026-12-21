@@ -1,0 +1,20 @@
+[
+  [
+    "p:badge:auth"
+  ],
+  [
+    "p:badge:sess"
+  ],
+  [
+    "p:badge:routes"
+  ],
+  [
+    "p:badge:appr"
+  ],
+  [
+    "p:badge:sign"
+  ],
+  [
+    "p:badge:audit"
+  ]
+]

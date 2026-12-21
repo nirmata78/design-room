@@ -1,0 +1,208 @@
+{
+ "_doc": "The two-sided recap sheet (kit/sheet.py, ref_solution.py sheet SD-103). Short forms of chapters 1-4; front picture video/svg/recap.svg.",
+ "id": "SD-103",
+ "title": "Client portal and approvals",
+ "level": "Staff L6/L7",
+ "thesis": "The client sees a projection, never a copy; an approval is a receipt for one exact version, never a flag on a task.",
+ "scale": [
+  [
+   "600 M changes",
+   "a month by agencies; 30% on shared tasks"
+  ],
+  [
+   "3 M approvals",
+   "a month, kept 7 years: 250 M receipts"
+  ],
+  [
+   "5 × · 100 k",
+   "Monday 9 a.m.: changes · open client sessions"
+  ],
+  [
+   "3,000 clients",
+   "in the largest agency; 60 k shared tasks"
+  ]
+ ],
+ "fr": [
+  [
+   "FR1 Share",
+   "projects, tasks and chosen fields to one client's portal"
+  ],
+  [
+   "FR2 Follow live",
+   "overview, tasks and timeline as they change"
+  ],
+  [
+   "FR3 Comment",
+   "agency comments internal unless marked for the client"
+  ],
+  [
+   "FR4 Approve · FR5 Files",
+   "decide on a version; upload and download"
+  ]
+ ],
+ "out": "the agency's own app and sync, billing and seats, rich-text co-editing, reporting, the agency's permission model.",
+ "nfr": [
+  [
+   "0",
+   "internal data or signal on any client channel"
+  ],
+  [
+   "5 s · 1 s",
+   "a shared change to the client · page p95"
+  ],
+  [
+   "≤ 5 s",
+   "removal effective, open pages included"
+  ],
+  [
+   "7 years",
+   "approvals immutable; data in the agency's region"
+  ]
+ ],
+ "estimates": [
+  [
+   "1.7 M comments",
+   "60 k × 40 × 70% internal",
+   "projection, deny by default"
+  ],
+  [
+   "350/s · 60 k",
+   "shared changes × 5; one field unshared",
+   "project on read, never a copy"
+  ],
+  [
+   "5,000 a day",
+   "7.5 M versions × 2% mid-review",
+   "compare-and-set on the hash"
+  ],
+  [
+   "1,000 guest-h",
+   "2,000 removals a day × 30 min",
+   "guest epoch, pushed, checked"
+  ],
+  [
+   "2.5 · 7.5 Gbit/s",
+   "160 TB ÷ 2.6 M s × 5",
+   "pre-signed URLs; quarantine"
+  ],
+  [
+   "245 frames/s",
+   "350/s × 70% internal-only",
+   "project, then hash"
+  ],
+  [
+   "5 s budget",
+   "5,000 − 550 − 300 − 350 = 3,800 spare",
+   "push; 2 s coalescing"
+  ]
+ ],
+ "api": [
+  [
+   "PUT …/shares/{project}",
+   "allow-list of fields; agency token only",
+   "FR1"
+  ],
+  [
+   "GET /v1/portal/{p}/tasks",
+   "guest session; shared fields by name; cursor",
+   "FR2"
+  ],
+  [
+   "POST …/comments",
+   "visibility at write, internal by default",
+   "FR3"
+  ],
+  [
+   "POST …/decisions",
+   "version_hash + idempotency key → 201 or 409",
+   "FR4 S2"
+  ],
+  [
+   "POST /v1/files",
+   "size, sha256 → 5-min signed URL",
+   "FR5"
+  ]
+ ],
+ "view": "recap",
+ "v1": "A separate portal API for guests calls the agency's work graph API with a guest check; MySQL by agency; files through the portal API; polling.",
+ "challenges": [
+  [
+   "internal comment in the JSON",
+   "the page filters, the bytes don't",
+   "<b>guest principal + one projector, deny by default</b>; email through it too",
+   "V2"
+  ],
+  [
+   "approved the old version",
+   "a flag lands on v3",
+   "<b>compare-and-set on the version hash</b>; insert-only ledger; 409 superseded",
+   "V2"
+  ],
+  [
+   "the contact left on Friday",
+   "a valid token is enough",
+   "<b>guest epoch</b> checked per request, pushed; links single use, stepped up",
+   "V2"
+  ],
+  [
+   "160 TB of files",
+   "bytes through the API; unscanned",
+   "<b>pre-signed URLs</b>, quarantine, scanner release",
+   "V3"
+  ],
+  [
+   "Monday 9 a.m. timestamps",
+   "polling; updated_at leaks",
+   "<b>project, then hash</b>; CDC → projector → broker",
+   "V4"
+  ],
+  [
+   "how would you know?",
+   "a leak is a 200 OK",
+   "<b>canary tokens on every channel</b>; contract tests; ledger chains",
+   "V4"
+  ]
+ ],
+ "back": {
+  "component": "recap-portal",
+  "component_title": "portal API",
+  "erd": "erd-physical",
+  "contracts": [
+   [
+    "share (FR1): an allow-list, never a deny-list",
+    "PUT /v1/portals/p-acme/shares/acme\n{\"fields\": [\"title\", \"status\", \"due\"]}"
+   ],
+   [
+    "decide (FR4): **the hash on screen, or 409**",
+    "POST /v1/deliverables/d-9/decisions\n{\"decision\": \"approved\", \"version_hash\": \"9f3c…\"}\n409 {\"error\": \"superseded\"}"
+   ],
+   [
+    "revoked (S3): **epoch mismatch clears the page**",
+    "401 {\"error\": \"revoked\", \"clear\": true}"
+   ]
+  ],
+  "ops": {
+   "sli": "<b>canary tokens</b> seen on any client channel = 0 (page on silence too) · <b>revocation canary</b> ≤ 5 s · <b>ledger chain</b> verified nightly",
+   "cost": "projector CPU per affected portal; file egress",
+   "rollout": "allow-list changes versioned; a client channel ships only once the canary reads it",
+   "org": "two seams: <b>core work graph</b> (canonical model) · <b>portal team</b> (projector, portal API, broker); contract: the share policy and the canary registry"
+  }
+ },
+ "ask": [
+  "What may a client never see? (internal comments, fields, people, search, AI)",
+  "What is an approval? (evidence: who, which version, when; 7 years)",
+  "What does removal mean? (≤ 5 s, open pages included)"
+ ],
+ "traps": [
+  "Guests in the internal project with tabs hidden: the JSON leaks",
+  "Approval as a flag, or “approve latest”"
+ ],
+ "crux": {
+  "estimates": [
+   1
+  ],
+  "challenges": [
+   1
+  ]
+ }
+}

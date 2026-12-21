@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3a", "introduces": ["c:ac.account_id", "c:ac.posted_balance", "c:ac.holds_total", "c:hd.account_id", "c:hd.hold_id", "c:hd.amount", "c:hd.state"]}

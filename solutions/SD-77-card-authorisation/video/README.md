@@ -1,104 +1,91 @@
-# SD-77 · Card authorisation and issuer processing: reference-solution video
+# SD-77 · Card authorisation & issuer processing — reference-solution video
 
-Staff bar (L6/L7), manager layer marked AUX. **Length 75:24**, 18 chapters, **156 numbered slides**, **9,223 spoken
-words** (candidate 86.2 %, interviewer 4.9 %, key line 4.8 %, coach 4.2 %). Scripted walkthrough with synthetic voices;
-figures are illustrative, not any issuer's, processor's or network's numbers; not legal, compliance or scheme-rule
-advice. **The technical content has not been reviewed by a person, and the video has not been watched end to end.**
-It replaces problem 3 of the 2026-11-20 fintech series (retired). Written companion:
-`../SD-77_Card_Authorisation_Reference_Design.md` (and PDF, 41 pages).
+Six-chapter, C4-first, challenge-driven, **derivation-first** format (spec 3.0): estimates as causal chains, the API derived
+journey by journey and field by field, a staged physical model, and the crux's two closest runner-ups deep-dived before the
+pick. The design starts as one C4 container view (V1) and evolves to V3 through six interviewer challenges; every C4 picture
+comes from `../workspace.dsl` + `../views.json`, every technology choice from `../stack.json`, and the written design is
+generated from the same sources as the video. Re-cut 2026-12-10 from the older ten-chapter format.
+
+**Length:** 1:34:34 (rendered 2026-12-10) · 172 logical slides, 712 frames · ≈ 11,000 spoken words (candidate 86 %),
+inside 60–120.
+**Files (local, gitignored):** `card-authorisation-reference.mp4`, `.srt` (upload to YouTube), `.vtt`.
+**Written design:** [`../SD-77_Card_Authorisation_Reference_Design.md`](../SD-77_Card_Authorisation_Reference_Design.md) (generated).
+**Background:** [`theory/17-card-authorisation-lifecycle.md`](../../../theory/17-card-authorisation-lifecycle.md).
+**Publish data:** `publish/meta.json`. **Recap sheet:** `../sheet.json` → `ref_solution.py sheet SD-77`.
 
 ## Chapters
 
-| Time | Chapter |
-|---|---|
-| 00:00 | 0 Cold open |
-| 02:32 | 1 Requirements and scope |
-| 07:43 | 2 Estimates |
-| 12:46 | 3 Theory |
-| 21:35 | 4 API and entities |
-| 26:03 | 5 High-level design |
-| 35:53 | 5.1 Components and technologies |
-| 47:06 | 6 Bridge |
-| 47:49 | 7 Challenges |
-| 48:07 | 7.1 Challenge 1: The tip |
-| 53:03 | 7.2 Challenge 2: Two swipes, one balance |
-| 57:38 | 7.3 Challenge 3: The same message twice, and in the wrong order |
-| 1:02:02 | 7.4 Challenge 4: The model is slow tonight |
-| 1:07:00 | 7.5 Challenge 5: A burst, seconds apart |
-| 1:11:07 | 7.6 Challenge 6: A new attack at 2 a.m. |
-| 1:15:38 | 7.7 Challenge 7: We were down for twenty minutes |
-| 1:20:46 | 7.8 Challenge 8: Declines doubled in ten minutes |
-| 1:24:51 | 8 Build cost |
-| 1:27:29 | 9 Recap |
+| Chapter | Slides | Words |
+|---|---:|---:|
+| 1 Prompt, questions and context (with the card-lifecycle primer) | 22 | 1,582 |
+| 2 Estimates | 10 | 1,127 |
+| 3 API and data model (3.1 journeys → API, 3.2 entities and names, 3.3 physical) | 23 | 1,433 |
+| 4 Design, driven by challenges (V1 → V3) | 104 | 6,029 |
+| 5 When you don't need all this | 4 | 231 |
+| 6 Recap | 9 | 634 |
 
-## The eight challenges
+### Chapter times
 
-| # | Challenge | The fix |
-|---|---|---|
-| 1 | The tip | A hold, not a debit; clearing moves the amount from hold to posted in one write; expiry by merchant type, after the day's file |
-| 2 | Two swipes, one balance | One conditional write per account partition; sub-limits per card for large shared accounts |
-| 3 | Twice, and out of order | Idempotency on the network reference, written with the hold; tombstones for early reversals |
-| 4 | The model is slow tonight | A 60 ms cut-off; a fail-policy table with hourly exposure caps, owned by risk and finance |
-| 5 | A burst, seconds apart | Inline burst counters (one round trip); pattern features from the stream; features logged |
-| 6 | A new attack at 2 a.m. | Rules as versioned data: backtest, shadow, slice, enforce; expiry; shadow cannot measure false positives |
-| 7 | Down for twenty minutes | Record every stand-in advice once, even past zero; over-limit as a state; idempotent clearing files |
-| 8 | Declines doubled | Decision SLIs (approval rate by merchant type), symptom pairs, a runbook that starts with changes |
+- 0:00 1 Prompt, questions and context
+- 13:22 2 Estimates
+- 22:17 3 API and data model
+- 22:38 3.1 Journeys → API
+- 30:31 3.2 Entities and names
+- 32:58 3.3 The physical model
+- 34:38 4 Design, driven by challenges
+- 37:57 4.1 Challenge 1: Two swipes, a retry and a reversal first
+- 52:23 4.2 Challenge 2: The tip
+- 1:00:38 4.3 Challenge 3: The model at 1.8 seconds
+- 1:07:08 4.4 Challenge 4: Four swipes in nine seconds
+- 1:14:46 4.5 Challenge 5: Down for twenty minutes
+- 1:20:44 4.6 Challenge 6: Declines doubled
+- 1:26:40 5 When you don't need all this
+- 1:28:32 6 Recap
+
+## Challenges
+
+1. Two swipes, a retry and a reversal first (the crux): runner-ups R1 (a Redis lock per account, broken by a pause that
+   outlives the lease inside the 300 ms budget) and R2 (one writer per account behind a Kafka partition, broken by a
+   rebalance that hands 30,000 answers to stand-in), then one conditional transaction per network reference in the account's
+   partition, with tombstones for early reversals; push: the primary fails over between commit and answer.
+2. The tip: holds with a lifetime, exact then bounded fuzzy matching, the cleared amount posted as the hold ends, expiry by
+   merchant category; push: a clearing record with no hold.
+3. The model at 1.8 seconds: a budget per step, a 60 ms cut-off, a fail table by amount × merchant risk under a signed
+   exposure cap; push: the cap runs out.
+4. Four swipes in nine seconds: V2 adds the feature store, the decision log (outbox) and stream jobs; burst counters counted
+   inline in one round trip; push: the counter store comes back empty.
+5. Down for twenty minutes: advices are facts, recorded without the balance check; over limit is an account state; files load
+   once by checksum; expiry waits for the day's file; push: a file six hours late with 3 % duplicates.
+6. Declines doubled: V3 puts decision SLIs in the stream jobs and staged rule versions in the rule service; push: what shadow
+   mode cannot measure.
 
 ## Rebuild
 
 ```bash
-solutions/SD-77-card-authorisation/video/build-video.sh            # diagrams -> slides + script -> frames -> card-authorisation-reference.mp4
-solutions/SD-77-card-authorisation/video/build-video.sh --frames   # stop after the frames
-cat solutions/SD-77-card-authorisation/booklet-src/*.md > solutions/SD-77-card-authorisation/SD-77_Card_Authorisation_Reference_Design.md
-solutions/SD-77-card-authorisation/build-sd-booklet.sh SD-77_Card_Authorisation_Reference_Design   # the written reference design (PDF)
-python3 ~/.claude/skills/slide-video-kit/scripts/publish_kit.py solutions/SD-77-card-authorisation/video/publish/meta.json
+python3 .claude/skills/reference-solution/scripts/ref_solution.py author SD-77     # gates, a few seconds, no TTS
+python3 .claude/skills/reference-solution/scripts/ref_solution.py up SD-77         # queue the render and publish kit
 ```
 
-Slides and script are generated together from `src/*.py` (the SD-94 DSL): edit the sources, not `video-slides.html` or
-the script. The booklet is assembled from `booklet-src/`. The MP4 stays in this folder; never copy it to a cloud folder.
+## QA done (2026-12-10, authoring)
 
-## QA done
-
-- ffprobe: H.264 1920×1080 + AAC + chapter data, no subtitle stream, 18 chapters, 75:24.
-- All 156 frames read on contact sheets; fixed: five slides whose tall baseline view shrank (strips moved to chips), the
-  budget bar's colliding labels, cropped notes on the overlay views, the container view's routing.
-- Whisper on 24 × 30 s excerpts: near-homophones only (write/right, and/in). Targeted windows: "issuer",
-  "authorisation", "chargebacks", "I-S-O eighty-five eighty-three", "merchant category code" all heard correctly. "auth"
-  is never spoken; it is respelled "authorisation" in `theory/video/say.py` (added for this video; also fixes SD-44's
-  "auth pending" on its next rebuild). "chargeback" is respelled "charge-back" (was heard as "charger back").
-- Sync probe at 73:56: audio "Eight fixes, each with its property" over slide 154 with the same caption.
-- Eight frames sampled across the length, read as images.
-- Not watched end to end.
+- c4-diagrams: 27 C4 views and the kit figures (61 SVGs); every label ≥ 18 px at 1080p; master, context, component and
+  runner-up PNGs looked at.
+- Layout gate: 173 slides, 0 failures, 0 redraw warnings; 12 density warnings (graded table, estimate summary, technology
+  cards, fix strips) kept.
+- Slides screenshotted and looked at; fixed a colliding self-loop in the hold lifecycle, crowded budget-bar labels, a wrapped
+  lifecycle title and overflowing technology cards and mechanism slides.
+- Markdown generated and linted; recap sheet front and back rendered and read; social card rendered, three phases looked at.
+- Render: H.264 + AAC at 1920×1080, 15 chapters, `.srt` and `.vtt`; five frames and the thumbnail looked at; audio check on six
+  60-second excerpts (Whisper confidence −0.17 to −0.29, six suspect words: “auth” heard as “authorization” twice, “backtest”
+  as “back this”, the rest Whisper normalisation; none re-voiced).
+- Not uploaded.
 
 ## Canon check
 
-| Canonical point | Source | Covered at, or dismissed because |
-|---|---|---|
-| Authorisation vs clearing and settlement; holds | cue sheet; issuer documentation | M1; challenge 1; flow FR3 |
-| Available balance = balance − holds | cue sheet | M1; challenge 1 trace |
-| Network deadline and stand-in, advices | cue sheet | Ch. 1 Q2; the central tension; challenge 7 |
-| Idempotency on network identifiers; out-of-order reversals | cue sheet | M2; challenge 3 |
-| Per-cardholder serialisation | cue sheet | M3; challenge 2 |
-| Fraud scoring inside a budget; fail open or closed per risk class | cue sheet; retired fintech problem 3 | M4; challenge 4 |
-| Velocity: inline bursts, stream aggregates | cue sheet; retired problem 3 | M5; challenge 5 |
-| Rules as versioned data; backtest → shadow → slice → enforce | cue sheet; retired problem 3 | M6; challenge 6 |
-| Shadow cannot measure false positives | cue sheet | challenge 6 second push |
-| Clearing matching with fuzzy fallback; unmatched both ways | cue sheet | challenge 1 second fix; FR3 |
-| Curveball: clearing file late and duplicated | cue sheet | challenge 7 second push |
-| A hold never cleared after 30 days | cue sheet probe | challenge 1 (lifetimes by merchant type) |
-| Runbook "declines doubled"; who owns the fail policy | cue sheet EM bar | challenge 8; challenge 4 second fix; ch. 8 |
-| Card data scope | general canon | Ch. 1 Q6: tokens only; dismissed aloud as a cut |
-| 3-D Secure | cue sheet input list | dismissed: its result arrives as an input field |
-| What changed recently | — | network risk scores arrive with the request as a feature (booklet Stage 7); tokenised cards; sandboxed rule languages such as CEL (booklet appendix F) |
-
-## Retrofit, 2026-11-22
-
-Brought to the current standard by `RETROFIT.md`: the Google theme (`video.css`, `google-theme.css`), progressive reveal (every table row,
-card, trace event and figure step appears as it is spoken), sidecar captions (`.srt` and `.vtt` beside the MP4, nothing burned in), the
-technology chapter **5.1** generated from `../stack.json` (container view with technologies, one slide per technology with its rejected
-alternatives, the stack on one slide, the drill interlude) and a **Rejected** line on every challenge's fix slide.
-
-**101 of the 168 slides were written before reveal markers existed; their markers were placed automatically** (`dsl.META["automark"]`:
-the narration is cut at sentences and dealt to the reveal units by word overlap). Watch those slides and move a marker by hand where one
-lands badly. Not done in this pass: the C4 context moved to the end of chapter 1, a mechanism map in the theory chapter, extra sequences per
-requirement, component views. The previous sources are kept in `.v1-retrofit-2026-11-22/` until the author has watched this version.
+See `OUTLINE.md` § Canon check: authorisation vs clearing and settlement, holds and available = posted − holds, the network
+deadline and stand-in, idempotency on network references and out-of-order reversals, per-account serialisation, fraud scoring
+inside a budget with a fail policy per risk class, velocity features inline and from the stream, rules as versioned data with
+backtest → shadow → slice → enforce, shadow mode's blind spot, clearing match with a fuzzy fallback, a late and duplicated
+clearing file, hold expiry, and a runbook for "declines doubled". Card data scope and 3-D Secure are dismissed aloud. The card
+lifecycle claims follow the public ISO 8583 standard and the card networks' public issuer documentation; they were written
+from model knowledge and not re-checked against live pages in this run. No issuer, processor or network is named.

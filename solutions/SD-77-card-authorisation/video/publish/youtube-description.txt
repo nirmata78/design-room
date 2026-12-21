@@ -1,36 +1,34 @@
-Card authorisation looks like the easiest question in a fintech loop: a request arrives, you check the balance, you say yes. It is asked at every level because that answer is wrong in three places at once. This is a full reference solution at the Staff bar (L6/L7): theory, a three-version design, eight challenges that break it, and the build cost. 90 minutes, 560 numbered slides, with an interviewer, a candidate and a coach.
+Card authorisation looks like the easiest question in a fintech loop: a request arrives, you check the balance, you say yes. Candidates fail it when they debit the balance at the till, read the balance and then write, treat a network retry as a new purchase, wait on a slow fraud model, or refuse the decisions the network made while they were down. A Staff-bar (L6/L7) reference solution run like a real round: one C4 container view evolving V1 → V3 through six interviewer challenges. 95 minutes, 172 numbered slides.
 
-The thesis: card authorisation is a promise made inside someone else's deadline. A hold, not a debit. Every network message once, in any order. A written answer for when a step is late. And a ledger that absorbs the decisions the network made for us.
+The thesis: card authorisation is a promise made inside someone else's deadline. Answer in milliseconds with a hold, not a debit; make every network message take effect once, in any order; spend the deadline on the signals that matter, with a written answer for when one is late; and let the ledger absorb the decisions we did not make.
 
 IN THIS VIDEO
-• Estimates as arithmetic: 1,200 requests in flight, 12,000 state reads a second, a 7 GB hold book in memory, what a slow fraud model costs per minute, a 300 ms budget with one step allowed to be slow
-• Theory: safety and liveness, seven mechanisms, an options matrix for where the decision and the money live, with a pick
-• Eight challenges: the tip, two swipes on one balance, the same message twice and out of order, the model slow tonight, a burst seconds apart, a new attack at 2 a.m., twenty minutes of stand-in with a late clearing file, and declines doubling while dashboards stay green
-• The build cost and team seams (marked AUX, the manager layer)
+• A three-slide primer on the card lifecycle: authorisation, holds, clearing, settlement and stand-in
+• Seven estimates, each ending in a decision: 12,000 state reads a second, a 7 GB hold book, 22,000 duplicate races a day, a 300 ms budget, $13k a minute of unscored exposure, 360,000 stand-in decisions, 10 M clearing records (illustrative)
+• The API and data model derived from one journey per requirement, field by field and column by column
+• Six challenges: two swipes, a retry and an early reversal; the tip; the model at 1.8 s; four swipes in nine seconds; twenty minutes down; declines doubled behind green dashboards
+• Two runner-ups for the crux, deep-dived before the pick: a Redis lock per account, and one writer per account behind a Kafka partition
+• When to let the processor decide instead, and the crossover number
 
 HOW TO USE IT
-Run the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first. Slides badged AUX are the manager layer: skip them in a Staff round.
+Run the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first.
 
 CHAPTERS
-0:00 0 Cold open
-2:32 1 Requirements and scope
-7:43 2 Estimates
-12:46 3 Theory
-21:35 4 API and entities
-26:03 5 High-level design
-35:53 5.1 Components and technologies
-47:06 6 Bridge
-47:49 7 Challenges
-48:07 7.1 Challenge 1: The tip
-53:03 7.2 Challenge 2: Two swipes, one balance
-57:38 7.3 Challenge 3: The same message twice, and in the wrong order
-1:02:02 7.4 Challenge 4: The model is slow tonight
-1:07:00 7.5 Challenge 5: A burst, seconds apart
-1:11:07 7.6 Challenge 6: A new attack at 2 a.m.
-1:15:38 7.7 Challenge 7: We were down for twenty minutes
-1:20:46 7.8 Challenge 8: Declines doubled in ten minutes
-1:24:51 8 Build cost
-1:27:29 9 Recap
+0:00 1 Prompt, questions and context
+13:22 2 Estimates
+22:17 3 API and data model
+22:38 3.1 Journeys → API
+30:31 3.2 Entities and names
+32:58 3.3 The physical model
+34:38 4 Design, driven by challenges
+37:57 4.1 Challenge 1: Two swipes, a retry and a reversal first
+52:23 4.2 Challenge 2: The tip
+1:00:38 4.3 Challenge 3: The model at 1.8 seconds
+1:07:08 4.4 Challenge 4: Four swipes in nine seconds
+1:14:46 4.5 Challenge 5: Down for twenty minutes
+1:20:44 4.6 Challenge 6: Declines doubled
+1:26:40 5 When you don't need all this
+1:28:32 6 Recap
 
 LINKS
 Written reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-77-card-authorisation/SD-77_Card_Authorisation_Reference_Design.md

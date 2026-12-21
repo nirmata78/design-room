@@ -1,0 +1,44 @@
+{
+  "key": "pay-c3-break",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:merch",
+    "e:edge",
+    "e:idem",
+    "e:fsm",
+    "e:pcli",
+    "e:cb",
+    "e:jpost",
+    "e:adp",
+    "e:db"
+  ],
+  "edge_keys": [
+    "l:merch-edge",
+    "l:edge-idem",
+    "l:idem-db",
+    "l:idem-fsm",
+    "l:fsm-pcli",
+    "l:pcli-cb",
+    "l:cb-adp",
+    "l:fsm-jpost",
+    "l:jpost-db"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-pay",
+  "full": false,
+  "source": "comp-pay",
+  "overflow": [],
+  "renderer": "native"
+}

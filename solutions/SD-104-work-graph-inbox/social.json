@@ -1,0 +1,132 @@
+{
+ "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+ "thesis": "One story per person and task, one writer per user; push is a hint the inbox can take back.",
+ "kpis": [
+  [
+   "10 M",
+   "daily members"
+  ],
+  [
+   "15 k/s",
+   "inbox items, peak"
+  ],
+  [
+   "8 → 1",
+   "edits → story"
+  ],
+  [
+   "3 s",
+   "@mention, p99"
+  ],
+  [
+   "≤ 2 s",
+   "read everywhere"
+  ]
+ ],
+ "api": [
+  [
+   "GET",
+   "/v1/inbox",
+   "stories, unread, seq"
+  ],
+  [
+   "POST",
+   "…/{id}:read",
+   "→ unread, seq"
+  ],
+  [
+   "WS",
+   "/v1/inbox/feed",
+   "count + seq, live"
+  ]
+ ],
+ "math": [
+  [
+   "15 k items/s",
+   "50 k × 10% × 3",
+   "async from the change log"
+  ],
+  [
+   "150 races/s",
+   "15 k × ~1% overlap",
+   "re-key by recipient"
+  ],
+  [
+   "35 k badge/s",
+   "10 M × 60 a day × 5",
+   "counter + seq per user"
+  ]
+ ],
+ "data": [
+  [
+   "story",
+   "Cassandra by user",
+   "one per (user, task) burst",
+   true
+  ],
+  [
+   "open:{user}:{task}",
+   "Redis",
+   "window, 90 s",
+   false
+  ],
+  [
+   "inbox_state",
+   "Cassandra",
+   "unread + seq",
+   false
+  ]
+ ],
+ "tradeoffs": [
+  [
+   "Fold on write",
+   "fold on read",
+   "100 M rows/s for badges"
+  ],
+  [
+   "One writer per user",
+   "workers keyed by task",
+   "150 races/s"
+  ]
+ ],
+ "guardrail": [
+  "Silent-failure SLI",
+  "every event ends in one counted outcome; canary mention ≤ 3 s"
+ ],
+ "paths": {
+  "write": {
+   "label": "Edit → log → fold → inbox",
+   "legs": [
+    "member->api",
+    "api->db",
+    "db->log",
+    "log->resolver",
+    "resolver->fold",
+    "resolver->inbox"
+   ]
+  },
+  "read": {
+   "label": "Send decision, then the inbox",
+   "legs": [
+    "resolver->push",
+    "push->presence",
+    "push->apns",
+    "member->iapi",
+    "iapi->inbox"
+   ]
+  }
+ },
+ "crux": {
+  "label": "Crux: one writer per user folds the story",
+  "elements": [
+   "resolver",
+   "fold",
+   "log"
+  ],
+  "edges": [
+   "resolver-fold",
+   "resolver-log"
+  ],
+  "math": 2
+ }
+}

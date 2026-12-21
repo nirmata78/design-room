@@ -1,0 +1,29 @@
+[
+  [
+    "e:member",
+    "e:api",
+    "e:db",
+    "e:log",
+    "e:resolver",
+    "e:inbox",
+    "e:iapi",
+    "e:push",
+    "e:apns",
+    "l:member-api",
+    "l:member-iapi",
+    "l:api-db",
+    "l:db-log",
+    "l:resolver-log",
+    "l:resolver-db",
+    "l:resolver-inbox",
+    "l:resolver-push",
+    "l:iapi-inbox",
+    "l:push-apns"
+  ],
+  [
+    "p:alternate:inbox"
+  ],
+  [
+    "p:alternate:iapi"
+  ]
+]

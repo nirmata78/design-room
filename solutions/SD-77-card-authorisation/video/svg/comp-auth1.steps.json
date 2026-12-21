@@ -1,0 +1,25 @@
+[
+  [
+    "e:net",
+    "e:map",
+    "l:net-map"
+  ],
+  [
+    "e:reng",
+    "e:rules",
+    "e:mcli",
+    "e:model",
+    "l:map-reng",
+    "l:reng-rules",
+    "l:reng-mcli",
+    "l:mcli-model"
+  ],
+  [
+    "e:pol",
+    "e:res",
+    "e:store",
+    "l:mcli-pol",
+    "l:pol-res",
+    "l:res-store"
+  ]
+]

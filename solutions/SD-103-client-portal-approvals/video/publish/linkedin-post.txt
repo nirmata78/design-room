@@ -1,0 +1,21 @@
+Your client portal hides the internal comments. The JSON behind the page doesn't.
+
+I've published a 96-minute reference solution for an external client portal with approvals at the Staff bar, run like a real round: one C4 diagram that evolves through six interviewer challenges, on 170 numbered slides.
+
+The idea that unlocks it: the client sees a projection, never a copy, and an approval is a receipt for one exact version, never a flag on a task.
+
+What it goes into:
+→ One deny-by-default projector for pages, live feed, email and exports
+→ Approving v2 while v3 uploads: compare-and-set on a content hash
+→ Removing a contact in seconds, not when a token expires
+→ Timestamps that leak without a single field
+
+Best on a second pass: pause after each question and answer it first.
+
+▶ [YouTube link: rerun publish_kit.py with --youtube-url]
+
+It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.
+
+What does your system record when a client approves a file that changed while they were looking?
+
+#SystemDesign #SoftwareEngineering #DistributedSystems

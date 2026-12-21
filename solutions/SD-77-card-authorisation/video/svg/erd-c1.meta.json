@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "C1", "introduces": ["c:ms.network_ref", "c:ms.account_id", "c:ms.type", "c:ms.answer"]}

@@ -1,135 +1,261 @@
-from dsl import *
-import dsl
-P = "[+]"
+"""Chapter 3 · API contracts and the data model, derived step by step (SD-44)."""
+from dsl import S, chapter, subchapter, stage, dia, plain, table, cards, api_build, pid, ps
 
-def th(): dsl.SL[-1]["cls"] = (dsl.SL[-1]["cls"] + " theory").strip()
+chapter(
+    3, "API contracts and the data model", 2,
+    "Deriving every endpoint from a user journey, and every table column by column",
+    ["N: Chapter three: we derive every API field from one journey per requirement, then go from conceptual entities to names and boundaries, then build the physical schema one column group at a time."])
 
-chapter(3, "Theory", 2, "What makes this problem hard, in words that outlive any product name", [
- "C: A short theory chapter before any design, so the design can lean on it. What a payment system is and is not, the properties, the central tension, five mechanisms, an options matrix, and the failure catalogue."]); th()
+# ── 3.1 Journeys -> API ──
+subchapter("3.1", "Journeys to API contracts",
+           ["N: Section three-point-one: one journey per core functional requirement, deriving every field on the wire."])
 
-key("Theory · 1 of 6 · what it is", "One customer intent becomes <em>one movement</em> of money, recorded as <em>balanced, immutable</em> entries, and kept in <em>agreement</em> with the parties that actually move it.", [
- "V: A payment system turns a customer's intent to pay into exactly one movement of money, records every movement as balanced, immutable entries, and keeps its books in agreement with the outside parties that actually move the money.", "[pause: 1.0]"], cls="theory")
+stage("Chapter 3.1 · FR1 Pay", "Journey 1: customer checkout from merchant to processor", "j-pay",
+      ["C: Start with FR1, Pay. Walk what each actor knows at each step.",
+       "[+]",
+       "C: At checkout, the merchant app knows the order, fifty dollars in US minor units, the card token from the edge vault, and a fresh client-generated idempotency key K-9.",
+       "[+]",
+       "C: It sends POST slash v1 slash payments synchronously over HTTPS, because the customer is waiting inside our two-second checkout budget.",
+       "[+]",
+       "C: Payment service persists payment P-4401 in CREATED state inside the merchant's shard.",
+       "[+]",
+       "C: It calls the card processor to authorise and capture fifty dollars, passing our own attempt reference A-101.",
+       "[+]",
+       "C: The processor returns captured with its reference PR-771.",
+       "[+]",
+       "C: In one ACID transaction on the merchant's shard, we transition P-4401 to CAPTURED and insert three zero-sum journal entries.",
+       "[+]",
+       "C: And return 201 Created with payment ID P-4401 and status CAPTURED."],
+      cap="FR1 journey: synchronous checkout with minor units, card token, and balanced journal commit")
 
-S(plain("Theory · 1 of 6 · what it is not", "Four things it is confused with", cards(
-  ("", "The payment system is not the ledger", "One orchestrates an intent across outside parties. The other is the book of record. They fail differently."),
-  ("", "A ledger is not a balance table", "A balance is a sum over entries. A number updated in place cannot explain itself."),
-  ("amb", "Idempotency is not message de-duplication", "It is one effect per intent, with the original answer returned to every retry."),
-  ("red", "Exactly-once delivery is not exactly-once effect", "Across a network we can have the second, never the first."))), [
- "C: Four confusions.", P,
- "C: The payment system is not the ledger. One orchestrates an intent across outside parties, the other is the book of record, and they fail differently.", P,
- "C: A ledger is not a balance table. A balance is a sum, and a number updated in place cannot explain itself.", P,
- "C: Idempotency is not de-duplicating messages. It is one effect per intent, with the original answer returned to every retry.", P,
- "C: And the precision statement for this video: exactly-once delivery is impossible across a network. What we can build is at-least-once delivery with an effect that happens once."], cls="theory")
+api_build(
+    "Chapter 3.1 · FR1 Pay contract", "POST /v1/payments — derived field by field",
+    "POST /v1/payments",
+    [("POST /v1/payments HTTP/1.1", ("FR1",)),
+     ("Idempotency-Key: K-9", ("S1",)),
+     ('{"merchant_id": 42,', ("FR1",)),
+     (' "amount_minor": 5000, "currency": "USD",', ("S2",)),
+     (' "payment_token": "tok_8a1f",', ("FR1",)),
+     (' "capture_mode": "AUTO"}', ("FR1",)),
+     ("201 Created", ("L1",)),
+     ('{"payment_id": "P-4401",', ("FR1",)),
+     (' "status": "CAPTURED",', ("L1",)),
+     (' "created_at": "2026-12-12T14:00:01Z"}', ("audit",))],
+    say=["C: Now derive the contract of POST slash v1 slash payments line by line. Every field needs a requirement or property — otherwise we cut it.",
+         "[+]",
+         "C: POST slash v1 slash payments, synchronous HTTPS because checkout expects an answer within two seconds.",
+         "[+]",
+         f"C: Idempotency-Key header K-9 — required by {ps('S1')} so client retries map to one intent.",
+         "[+]",
+         "C: merchant_id — required by FR1 and also our shard routing key.",
+         "[+]",
+         f"C: amount_minor as integer five thousand plus explicit ISO currency USD — required by {ps('S2')} so floating-point rounding never enters the books.",
+         "[+]",
+         "C: payment_token — the opaque vault token so raw card numbers never touch our core.",
+         "[+]",
+         "C: capture_mode — AUTO for immediate capture or MANUAL for two-step authorise then capture.",
+         "[+]",
+         f"C: Response: 201 Created inside the two-second deadline of {ps('L1')}.",
+         "[+]",
+         "C: payment_id P-4401 — the durable handle for refunds, queries, and webhooks.",
+         "[+]",
+         "C: status CAPTURED — tells the merchant it is safe to fulfil the order.",
+         "[+]",
+         "C: created_at — server timestamp for seven-year audit."])
 
-S(plain("Theory · 2 of 6 · the two properties", "Safety and liveness, separately",
-  '<div class="prop safe"><div class="lbl">Safety · must never happen</div><p><b>S1</b> One intent moves money twice.<br><b>S2</b> A journal transaction that does not balance.<br><b>S3</b> History rewritten: a correction is a new transaction.</p></div>'
-  '<div class="prop live"><div class="lbl">Liveness · must eventually happen</div><p><b>L1</b> Every payment leaves “unknown” for a final state.<br><b>L2</b> Every difference with the outside world becomes an owned break within a day.<br><b>L3</b> Every state change reaches the merchant.</p></div>'), [
- P, "V: Safety: one intent never moves money twice, every journal transaction balances, and history is never rewritten.", P,
- "V: Liveness: every payment leaves unknown for a final state, every difference with the outside world becomes an owned break within a day, and every change reaches the merchant.",
- "C: Every fix from here on says which of the six it serves. Liveness is where most designs are silent: they never say how an unknown ends."], cls="theory")
+stage("Chapter 3.1 · FR2 Adjust", "Journey 2: partial refund without mutating history", "j-adjust",
+      ["C: Second journey: FR2, Adjust — a twenty-dollar partial refund on that fifty-dollar capture.",
+       "[+]",
+       "C: The merchant knows the original payment P-4401, the partial refund of two thousand cents, and a new idempotency key K-12.",
+       "[+]",
+       "C: It calls POST slash v1 slash payments slash P-4401 slash refunds.",
+       "[+]",
+       "C: Inside the merchant's shard, we verify captured five thousand minus already refunded zero is at least two thousand — enforcing the refund cap synchronously.",
+       "[+]",
+       "C: We issue the twenty-dollar refund against processor reference PR-771.",
+       "[+]",
+       "C: The processor confirms refunded.",
+       "[+]",
+       "C: We append a brand-new balanced journal transaction reversing twenty dollars — never editing the original capture.",
+       "[+]",
+       "C: And return 201 Created with refund ID R-91 and remaining refundable amount three thousand cents."],
+      cap="FR2 journey: partial refund verified against remaining captured balance and appended as a new balanced txn")
 
-S(plain("Theory · 3 of 6 · the central tension", "Speed of the answer against certainty about the truth", table(["When", "What we know", "Mechanism that lives there"], [
-  ["<b>2 seconds</b>", "approved, declined, or nothing", "idempotency key · the unknown state · pending"],
-  ["<b>minutes</b>", "the processor's answer to our question", "the inquiry, by our own reference"],
-  ["<b>next day</b>", "the processor's books", "reconciliation against the settlement file"],
-  ["<b>months</b>", "a dispute", "a new transaction, dated now"]], "bt")), [
- "C: The central tension: an answer in two seconds, and a truth that arrives over months. Back to the timeline as a table.", P,
- "C: At two seconds we know approved, declined, or nothing. The tools are the idempotency key and the unknown state.", P,
- "C: In minutes, the inquiry by our own reference.", P,
- "C: The next day, reconciliation.", P,
- "C: Months later, a new transaction dated now. No mechanism replaces another. A design with idempotency and no reconciliation has a hole at one point on this line."], cls="theory")
+api_build(
+    "Chapter 3.1 · FR2 Adjust contract", "POST /v1/payments/{id}/refunds — field by field",
+    "POST /v1/payments/{id}/refunds",
+    [("POST /v1/payments/P-4401/refunds", ("FR2",)),
+     ("Idempotency-Key: K-12", ("S1",)),
+     ('{"amount_minor": 2000,', ("S2",)),
+     (' "reason": "ITEM_RETURNED"}', ("audit",)),
+     ("201 Created", ("FR2",)),
+     ('{"refund_id": "R-91",', ("FR2",)),
+     (' "txn_id": "T-9002",', ("ledger",)),
+     (' "remaining_minor": 3000}', ("S2",))],
+    say=["C: Derive the refund contract the same way.",
+         "[+]",
+         "C: POST under the original payment ID — a refund is a child action, never a PATCH on the capture.",
+         "[+]",
+         f"C: Its own Idempotency-Key K-12 — a retried refund must never refund twice, protecting {ps('S1')}.",
+         "[+]",
+         f"C: amount_minor two thousand — integer cents for {ps('S2')}, supporting both partial and full refunds.",
+         "[+]",
+         "C: reason code — required by audit and dispute evidence.",
+         "[+]",
+         "C: Response: 201 Created.",
+         "[+]",
+         "C: refund_id R-91 for tracking.",
+         "[+]",
+         "C: txn_id T-9002 — pointing straight to the new offsetting journal transaction in the ledger.",
+         "[+]",
+         "C: And remaining_minor three thousand — proving how much of the original fifty dollars can still be refunded."])
 
-def mech(n, name, protects, how, rules, costs, say, live=False):
-    S(plain(f"Theory · 4 of 6 · mechanism {n} of 5", name,
-        f'<div class="prop {"live" if live else "safe"}"><div class="lbl">Property it protects</div><p>{protects}</p></div>'
-        f'<div class="prop"><div class="lbl">How it works</div><p>{how}</p></div>'
-        f'<div class="prop safe"><div class="lbl">Failure it rules out</div><p>{rules}</p></div>'
-        f'<div class="prop" style="border-left-color:#fbbc05"><div class="lbl" style="color:#b06000">What it costs</div><p>{costs}</p></div>'), say, cls="theory")
+stage("Chapter 3.1 · FR3 Notify", "Journey 3: asynchronous merchant webhook off the 2 s path", "j-notify",
+      ["C: Third journey: FR3, Notify. Why is this asynchronous instead of a synchronous call during checkout? Estimate four answered that: our hot path has ninety milliseconds; waiting on a merchant's server would blow past two seconds.",
+       "[+]",
+       "C: When Payment service commits the capture, it inserts outbox row E-501 in the same database transaction.",
+       "[+]",
+       "C: Change data capture tails the write-ahead log and publishes E-501 into Kafka in commit order.",
+       "[+]",
+       "C: Webhook sender consumes E-501 independently.",
+       "[+]",
+       "C: It posts the signed webhook carrying event ID E-501 to the merchant's endpoint.",
+       "[+]",
+       "C: The merchant verifies the signature, deduplicates on E-501, and replies 200 OK.",
+       "[+]",
+       "C: Checkout never waited a single millisecond on merchant availability."],
+      cap="FR3 journey: outbox-backed async webhook delivery keeping checkout inside 2 s")
 
-mech(1, "M1 · An idempotency key, inserted first", "S1: one intent, one effect.", "The client sends a key. We insert it, unique per client, with a hash of the request, in the transaction that creates the payment. The final response is stored on the row.",
-     "A retry or a concurrent duplicate becoming a second payment; a changed retry silently accepted.", "A table with a retention window; an “in progress” answer clients must handle.", [
- P, "C: Mechanism one, the idempotency key, inserted first. It protects S-one.", P,
- "C: The client sends a key. We insert it, unique per client, with a hash of the request, in the transaction that creates the payment. The final response is stored on the row.", P,
- "C: It rules out a retry or a concurrent duplicate becoming a second payment, and a changed retry silently accepted.", P,
- "C: It costs a table with a retention window, and an in-progress answer clients must handle."])
-mech(2, "M2 · A state machine with “unknown”, and an inquiry", "S1 and L1.", "Named states, legal edges only. A timeout or an ambiguous answer moves the payment to UNKNOWN, with its own exits. The attempt is committed, with our reference, before the call goes out. An inquiry by that reference ends the unknown.",
-     "A timeout treated as a failure, which double-charges on retry; or as a success, which loses money.", "More states to test. Clients see “pending”. A job per processor, rate-limited.", [
- P, "C: Mechanism two, a state machine with an unknown state, and an inquiry. It protects S-one and L-one.", P,
- "C: Named states and legal edges only. A timeout moves the payment to unknown, which has its own exits. The attempt is committed, with our own reference, before the call goes out, and an inquiry by that reference ends the unknown.", P,
- "C: It rules out treating a timeout as a failure, which double-charges on retry, or as a success, which loses money.", P,
- "C: It costs more states to test, pending answers, and an inquiry job per processor."], live=True)
-mech(3, "M3 · An immutable double-entry journal", "S2, S3, and the audit.", "Every movement is a transaction of entries whose debits equal its credits, per currency, checked at commit. Entries are inserted, never updated. A balance is a projection. The partition key is the owner.",
-     "Unexplainable balances, lost cents, and a hot lock on a balance row.", "Storage that only grows. Reads need projections.", [
- P, "C: Mechanism three, the immutable double-entry journal. It protects S-two, S-three and the audit.", P,
- "C: Every movement is a transaction whose debits equal its credits, per currency, checked at commit. Entries are inserted, never updated, and a balance is a projection over them. The partition key is the owner, the merchant.", P,
- "C: It rules out balances nobody can explain, lost cents, and a hot lock on a balance row.", P,
- "C: It costs storage that only grows, and projections for reads."])
-mech(4, "M4 · A transactional outbox, read from the log", "L3.", "The event is a row written in the same transaction as the state change. Change capture reads the database's write-ahead log and publishes committed rows in order, at least once.",
-     "A state committed with no event, or an event for a state that rolled back.", "A capture pipeline to run. Delivery is at least once, so consumers de-duplicate by event ID.", [
- P, "C: Mechanism four, the transactional outbox. It protects L-three.", P,
- "C: The event is a row in the same transaction as the state change. Change capture reads the database's write-ahead log and publishes committed rows in order, at least once.", P,
- "C: It rules out a committed state with no event, and an event for a change that rolled back.", P,
- "C: It costs a pipeline to run, and consumers that de-duplicate by event I-D."], live=True)
-mech(5, "M5 · Reconciliation with expectations and owned breaks", "L2, and S2 against the outside world.", "The ledger produces what it expects each processor to settle. The raw file is matched line by line, by reference. Every unmatched line is a break with a type, an owner and an age.",
-     "Silent divergence from the counterparty's books.", "A pipeline, a finance-operations workflow, and people.", [
- P, "C: Mechanism five, reconciliation. It protects L-two, and correctness against the outside world.", P,
- "C: The ledger produces what it expects each processor to settle. The raw file is matched line by line, by reference, and every unmatched line becomes a break with a type, an owner and an age.", P,
- "C: It rules out silent divergence from the counterparty's books.", P,
- "C: It costs a pipeline, a workflow, and people."], live=True)
+stage("Chapter 3.1 · FR4 Reconcile", "Journey 4: nightly settlement file vs ledger expectations", "j-recon",
+      ["C: Fourth journey: FR4, Reconcile — why a nightly batch instead of real-time webhooks? Because processors settle net cash in daily batch files, and webhooks are never a financial source of truth.",
+       "[+]",
+       "C: At two in the morning, Reconciliation fetches each processor's settlement file over SFTP.",
+       "[+]",
+       "C: Two hundred ninety million lines — fifty-eight gigabytes — are stored raw and immutable.",
+       "[+]",
+       "C: Reconciliation exports our expected settled captures from the ledger, keyed by attempt reference.",
+       "[+]",
+       "C: Spark outer-joins both sides on attempt reference in roughly five minutes.",
+       "[+]",
+       "C: Matches stamp settled_at; every gap becomes a typed break row in the break queue.",
+       "[+]",
+       "C: Finance ops triages breaks by type and owner and posts audited reversing entries when needed."],
+      cap="FR4 journey: daily SFTP file joined by attempt_ref against ledger expectations")
 
-S(plain("Theory · 4 of 6 · mechanisms at work", "Where each mechanism will live", table(["Mechanism", "Container", "In one clause"], [
-  ["<b>M1</b> idempotency key", "Payments API, ledger database", "a unique insert decides which request counts"],
-  ["<b>M2</b> state machine, inquiry", "Payment service, inquiry job", "legal edges; UNKNOWN has two exits"],
-  ["<b>M3</b> journal", "Ledger database, balance projector", "insert-only entries, partitioned by merchant"],
-  ["<b>M4</b> outbox, change capture", "Ledger database, outbox relay", "the event commits with the state"],
-  ["<b>M5</b> reconciliation", "Reconciliation, finance ops", "expectations matched by reference"]], "bt xs mx")), [
- "C: Where each mechanism will live. The system itself is drawn once, in chapter five; here only the labels.", P,
- "C: M-one, the key, in the A-P-I and the ledger database: a unique insert decides which request counts.", P,
- "C: M-two in the payment service and the inquiry job.", P,
- "C: M-three in the ledger database and the balance projector.", P,
- "C: M-four in the database and the outbox relay.", P,
- "C: M-five in reconciliation and finance operations. These labels come back as badges on the container view."], cls="theory")
+# Fields cut aloud
+S(plain(
+    "Chapter 3.1 · field audit", "Four fields we deliberately cut — aloud",
+    cards(
+        ("red", "Cut: float <code>amount: 50.00</code>", "Binary floating point drifts (0.1 + 0.2 &ne; 0.3). Integer minor units + ISO currency only."),
+        ("red", "Cut: raw card <code>pan</code> / <code>cvv</code>", "Pulls the whole payment core into PCI-DSS cardholder scope. Edge vault tokens only."),
+        ("red", "Cut: <code>PATCH /accounts/{id}/balance</code>", "Mutable balances destroy auditability and zero-sum conservation. Balances are derived."),
+        ("red", "Cut: <code>settled: true</code> on checkout", "Settlement happens T+1 to T+3 in bank files, never inside the 2 s checkout call."),
+        cols=2)),
+  ["C: Before closing the API section, four fields I cut out loud so the interviewer hears why they are absent.",
+   "[+]",
+   "C: No floating-point amounts. Zero point one plus zero point two is not zero point three in binary. Minor integer units plus currency only.",
+   "[+]",
+   "C: No raw card numbers or security codes on our payment API. The edge vault tokenises them before requests reach us.",
+   "[+]",
+   "C: No mutable balance PATCH endpoint. Balances are derived from balanced journal postings, never edited.",
+   "[+]",
+   "C: And no settled flag on the checkout response — settlement happens days later in the bank's file."])
 
-S(dia("Theory · 4 of 6 · a mechanism at protocol level", "One capture, as one transaction", "seq-th-post"), [
- P, "C: The hardest mechanism, operating. The payment service opens a transaction.", P,
- "C: The state moves from auth pending to captured, in a conditional update that names the state it expects.", P,
- "C: One row changed: the edge was legal.", P,
- "C: Then the journal transaction and its three entries: debit one thousand and fifty, credit one thousand and twenty, credit thirty.", P,
- "C: And the outbox row.", P,
- "C: A deferred check at commit: debits one thousand and fifty equal credits one thousand and fifty.", P,
- "C: Commit.", P,
- "C: Had the entries been unbalanced, the whole transaction would be rejected. There is never a moment where the state says captured and the books do not."], cls="dia theory")
+# Closing table of all interfaces
+S(plain(
+    "Chapter 3.1 · all interfaces", "The complete API surface (FR1 to FR5)",
+    table(["Interface", "Style", "Key inputs → outputs", "Serves"], [
+        ["<code>POST /v1/payments</code>", "Sync HTTPS", "<code>Idempotency-Key</code>, minor amount, token → <code>payment_id</code>, status", "FR1"],
+        ["<code>POST /v1/payments/{id}/refunds</code>", "Sync HTTPS", "<code>Idempotency-Key</code>, minor amount, reason → <code>refund_id</code>, <code>txn_id</code>", "FR2"],
+        ["<code>POST &lt;merchant_webhook&gt;</code>", "Async webhook", "<code>event_id</code>, <code>payment_id</code>, HMAC signature → 200 OK", "FR3"],
+        ["SFTP file + <code>POST /v1/adjustments</code>", "Batch + HTTPS", "raw lines by <code>attempt_ref</code> → breaks, reversing <code>txn_id</code>", "FR4"],
+        ["<code>GET /v1/accounts/{id}/entries</code>", "Sync HTTPS", "<code>account_id</code>, cursor → entries, balance, <code>as_of_entry_id</code>", "FR5"],
+    ], "bt sm")),
+  ["C: All five interfaces on one slide.",
+   "[+]", "C: POST payments for FR1 checkout — later extended with 202 UNKNOWN in challenge one and 409/422 in challenge two.",
+   "[+]", "C: POST refunds for FR2 adjustments.",
+   "[+]", "C: Outbound signed webhooks for FR3 notifications.",
+   "[+]", "C: Daily SFTP batch plus an audited adjustments endpoint for FR4 reconciliation.",
+   "[+]", "C: And paginated GET entries for FR5 audit explanations."])
 
-S(plain("Theory · 5 of 6 · the options", "Six ways to build it, and what rules each out", table(["Approach", "One effect", "Explainable", "Fails when"], [
-  ("rej", ["A · A balance column, retries assumed safe", "no", "no", "the first timeout and retry; the hot row"]),
-  ("rej", ["B · Two-phase commit with the processor", "would be", "would be", "always: it will not hold a prepare"]),
-  ("rej", ["C · A saga with compensations, no ledger rules", "partly", "no", "a compensation that times out"]),
-  ("pick", ["D · State machine, key, journal, outbox, inquiry, reconciliation", "yes", "yes", "no inquiry by our reference: the file, a day late"]),
-  ("rej", ["E · An event-sourced ledger, balances in streams", "with keys", "yes", "a refund needs a current balance now"]),
-  ("rej", ["F · Buy: the processor's or a gateway's records", "yes", "theirs", "a second processor; our own books"])], "bt xs mx")), [
- "C: Six approaches, each with the failure that rules it out.", P,
- "C: A, a balance column with retries assumed safe: it fails at the first timeout and retry, a double charge.", P,
- "C: B, a distributed transaction with the processor: it fails always, because the processor is not a participant and will not hold a prepared state.", P,
- "C: C, a saga without ledger rules: a compensation can itself time out, and nothing says what the books should be.", P,
- "C: D is the pick. It fails only when a processor gives no way to ask about our reference, and then the settlement file is the arbiter, a day late.", P,
- "C: E, an event-sourced ledger: how I'd build projections inside D, but alone it fails where a refund needs a current balance right now.", P,
- "C: F, buy. That is the honest first version for a small company with one processor. It fails at the second processor, or when we must keep our own books."], cls="theory")
+# ── 3.2 Entities and names ──
+subchapter("3.2", "Entities, relationships and boundaries",
+           ["N: Section three-point-two: which conceptual entities exist, how they relate, and why each boundary earns its name."])
 
-S(plain("Theory · 5 of 6 · the pick", "D, and what it gives up", cards(
-  ("grn", "What D buys", "Never guessing. A retry is harmless, an unknown has an exit, every balance is a sum, and the outside world is checked daily."),
-  ("red", "What D gives up", "More states to test. A reconciliation team. “Pending” answers that every merchant integration must handle."), cols=2)), [
- P, "C: What D buys is never guessing: a retry is harmless, an unknown has an exit, every balance is a sum of facts, and the outside world is checked daily.", P,
- "C: What it gives up: more states to test, a reconciliation function with people in it, and pending answers that every merchant integration has to handle. I'd say that cost aloud, because it lands on other teams."], cls="theory")
+stage("Chapter 3.2 · conceptual model", "Six entities and the two cardinalities that protect money", "erd-concept",
+      ["C: Draw the conceptual Chen model first — identity and cardinality only, before any physical columns.",
+       "[+]",
+       "C: At the centre of intake sits PAYMENT, identified by payment ID — one logical checkout intent.",
+       "[+]",
+       "C: Every MERCHANT owns one or more ACCOUNTS — clearing, merchant payable, fee revenue.",
+       "[+]",
+       "C: One PAYMENT makes one or more ATTEMPTS against external processors, each identified by its own attempt reference.",
+       "[+]",
+       "C: An attempt that succeeds posts zero or one JOURNAL TRANSACTION.",
+       "[+]",
+       "C: Every JOURNAL TRANSACTION has two or more immutable JOURNAL ENTRIES, and each entry touches one ACCOUNT.",
+       "[+]",
+       "C: Notice the two protected cardinalities at the bottom: one payment intent results in at most one captured attempt, and every journal transaction's entries sum strictly to zero."],
+      cap="Conceptual Chen model: MERCHANT, ACCOUNT, PAYMENT, ATTEMPT, JOURNAL TXN, JOURNAL ENTRY")
 
-S(plain("Theory · 6 of 6 · the failure catalogue", "What will go wrong, which becomes the challenge list", table(["Failure", "Challenge"], [
-  ["A timeout, an ambiguous result, a processor down", "<b>1</b> · the crux, part one"],
-  ["Concurrent retries; a retry with a changed amount", "<b>2</b>"],
-  ["A crash between the commit and the event", "<b>3</b>"],
-  ["The hot merchant; a million one-time accounts", "<b>4</b>"],
-  ["Our books and the processor's disagree; a bad release", "<b>5</b> · the crux, part two"],
-  ["Nobody notices", "<b>6</b> · observability"]], "bt sm")), [
- "C: Last, the failure catalogue, which becomes the challenge list.", P,
- "C: A timeout, the crux.", P, "C: Concurrent retries.", P, "C: A crash between commit and event.", P,
- "C: The hot merchant, and the opposite problem, a million one-time accounts.", P,
- "C: Books that disagree with the processor's, the second half of the crux, and a bug that posted wrong entries.", P,
- "C: And nobody noticing. Refunds and late chargebacks are covered on the A-P-I and flow slides and in the written design; floating-point money by integer minor units."], cls="theory")
+S(plain(
+    "Chapter 3.2 · naming and boundaries", "Why these three boundaries are separate entities",
+    cards(
+        ("blu", "Payment vs Attempt",
+         "<b>Payment</b> is the business intent (one per checkout, keyed by client key). <b>Attempt</b> is one external network call "
+         "(1..N per payment, each with our <code>attempt_ref</code> for inquiry and settlement matching)."),
+        ("grn", "Journal Entry vs Account Balance",
+         "<b>Journal entries</b> are append-only, immutable, hot-path writes. <b>Account balance</b> is a derived, read-optimised projection "
+         "updated asynchronously so captures never lock a balance row."),
+        ("amb", "Account vs Merchant (the shard key)",
+         "An <b>account</b> is a cheap row (~100 B), not a shard. Partitioning by <b><code>merchant_id</code></b> keeps every 3-account capture "
+         "inside one shard and lets a merchant create 1 M one-time escrow accounts (~100 MB) without touching sharding."),
+        cols=3)),
+  ["C: Three naming boundaries are worth pausing on because getting them wrong breaks the whole system.",
+   "[+]",
+   "C: First, Payment versus Attempt. A payment is the merchant's intent. An attempt is one external wire call. Splitting them lets a declined card be retried cleanly while giving every single processor call a permanent attempt reference for timeout inquiry and bank reconciliation.",
+   "[+]",
+   "C: Second, Journal Entry versus Account Balance. Entries are the append-only source of truth on the write path. Balance is a derived read cache, separated so hot captures never fight over a row lock.",
+   "[+]",
+   "C: Third, Account versus Merchant. An account is just a row, not a partition. Partitioning by merchant ID keeps all three accounts touched by a capture inside one shard — and means a million one-time accounts are just a hundred megabytes of rows."])
+
+# ── 3.3 Physical model, column group by column group ──
+subchapter("3.3", "Physical data model and lifecycle",
+           ["N: Section three-point-three: the physical schema, built column group by column group — only what chapters one through three justify. Every later column waits for its challenge."])
+
+stage("Chapter 3.3 · physical model (step 1 of 2)", "Core identity and amounts: payment and account", "erd-3a",
+      ["C: Build the physical PostgreSQL schema step by step, partitioned by merchant ID.",
+       "[+]",
+       "C: Start with the payment table — red header because the design hinges on it.",
+       "[+]",
+       "C: Primary key is payment_id and merchant_id together so every lookup routes straight to one of the sixty-four merchant shards.",
+       "[+]",
+       "C: Next group: amount_minor as integer cents, three-letter currency code, and state enum. No floats, no version column yet — concurrency columns arrive when challenge one demands them.",
+       "[+]",
+       "C: Beside it, the account table: account_id, merchant_id, account type — asset, liability, revenue — and currency. Notice there is no mutable balance column on account."],
+      cap="Physical ERD stage 3a: payment and account tables partitioned by merchant_id")
+
+stage("Chapter 3.3 · physical model (step 2 of 2)", "Double-entry journal: balanced postings enforced at commit", "erd-3b",
+      ["C: Now add the double-entry journal tables justified by FR1, FR2, and FR5.",
+       "[+]",
+       "C: journal_txn groups one atomic money movement: txn_id, merchant_id, payment_id, kind — capture, refund, chargeback, or reversal — and created_at.",
+       "[+]",
+       "C: journal_entry holds the immutable legs: entry_id, txn_id, account_id, and signed_minor. A PostgreSQL deferred constraint trigger verifies SUM of signed_minor equals zero at COMMIT, enforcing " + ps("S2") + " inside the database itself. No attempt, idempotency, or outbox tables yet — each arrives in the challenge that forces it."],
+      cap="Physical ERD stage 3b: journal_txn and journal_entry enforcing zero-sum at commit")
+
+# Lifecycle state machine (FRs only; UNKNOWN and DISPUTED arrive in C1/C5)
+stage("Chapter 3.3 · payment lifecycle (V1)", "Explicit states for FR1 and FR2 — illegal edges rejected", "state-payment-v1",
+      ["C: Finally, the explicit payment state machine for the happy path and adjustments. Every transition is enforced by a conditional UPDATE; illegal edges fail loudly.",
+       "[+]",
+       "C: Every payment starts in Created once the intent is persisted.",
+       "[+2]",
+       "C: On authorisation approval, it moves to Authorized — funds held on the card.",
+       "[+2]",
+       "C: Capture moves Authorized to Captured and appends the balanced journal transaction.",
+       "[+2]",
+       "C: One or more partial or full refunds move Captured toward Refunded by appending offsetting journal transactions while remaining refundable stays non-negative.",
+       "[+2]",
+       "C: A terminal bank decline moves Created straight to Declined.",
+       "[+2]",
+       "C: And a void before capture moves Authorized to Voided, releasing the hold with no money moved. Notice UNKNOWN and Disputed are not here yet — they enter when challenges one and five break this happy-path machine."],
+      cap="V1 payment state machine: Created, Authorized, Captured, Refunded, Declined, Voided")

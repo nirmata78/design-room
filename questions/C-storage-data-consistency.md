@@ -1,6 +1,6 @@
 # Archetype C · Storage, data & consistency
 
-**SD-15 – SD-23, plus SD-96 and SD-102.** Slice with `grep -n '^### SD-15' questions/C-storage-data-consistency.md`, then
+**SD-15 – SD-23, plus SD-96, SD-102 and SD-103.** Slice with `grep -n '^### SD-15' questions/C-storage-data-consistency.md`, then
 Read with `offset`. Do not read this file whole.
 
 **What this archetype tests as a family:** whether they are **honest about consistency**. Every question
@@ -713,3 +713,65 @@ analytics, 302 with a reason. *Exceptional* — keyed shuffle against enumeratio
 costs, takedown propagation designed, analytics loss stated as a product choice, synthetic end-to-end SLOs.
 
 **Reference solution:** `solutions/SD-96-url-shortener/` (reference design and video).
+
+---
+
+### SD-103 · External client portal with deliverable approvals (agency work management)   [T2 · MS G]
+
+**Read aloud:** *"Our work-management product is used by agencies to run client work. Design a client portal: the agency
+shares some of a project with its client, the client follows progress live, comments and uploads files, and formally
+approves or requests changes on deliverables — without ever seeing the agency's internal work."*
+
+**Frequency:** work-management and collaboration SaaS (Asana-, Monday-, ClickUp-, Jira Service-class) for EM and Staff
+loops on "client" or "external collaboration" teams; also any B2B product with a customer-facing view of internal objects
+(support desks, construction, legal matters). Often a 35-minute round with check-ins.
+
+**The crux.** **The client sees a projection of the agency's objects, never a copy and never the object itself, and an
+approval is an immutable receipt bound to the exact version approved.** Both halves fail quietly: a field left out of one
+allow-list, a comment snippet in an email or an `updated_at` that moves on an internal edit leaks; an approval stored as a
+flag on a task silently "approves" whatever the deliverable becomes next.
+
+**If they ask:**
+| Question | Answer |
+|---|---|
+| How many? | 50 k agencies, 400 k client portals, 2 M client guests; the largest agency has 3,000 clients and 60 k shared tasks |
+| Read- or write-heavy? | Agency writes ~600 M changes a month, about 30% on shared tasks; clients mostly read |
+| Freshness? | A shared change visible to the client within 5 s; the agency's own app stays real-time |
+| Approvals? | ~3 M a month; must be exportable as evidence for 7 years; a deliverable has ~2.5 versions on average |
+| Files? | ~20 M uploads a month, 8 MB average |
+| Region? | Each agency chooses a data-residency region; the portal lives there |
+| Out of scope | Billing and seats, the agency's internal app itself, rich-text co-editing |
+
+**A good design contains:**
+- One canonical object; a **server-side projection** (deny by default: an allow-list of fields per object type, comment
+  visibility chosen at write time) at **one choke point** that every portal read, socket frame, email and search hit passes.
+- A separate **principal type** for client guests, so no internal endpoint accepts their token at all.
+- **Approval as an append-only ledger row** binding actor, decision, time and the **content hash of the deliverable
+  version**, written by compare-and-set against the current version; superseded, never edited.
+- **Project, then diff**: the live feed hashes the projected object, so internal-only edits emit nothing to clients.
+- **Revocation as an epoch** pushed to sessions, not a token TTL.
+- Files through **pre-signed URLs** in the agency's region, with a quarantine until scanned.
+- **The senior insight:** leakage is a property of every output channel (API, socket, email, search, export, AI), so it is
+  enforced once in the projection and tested with canaries, not re-checked per endpoint.
+
+**Probe ladder:**
+- *Requirements:* "What exactly may a client never see?" (internal comments, custom fields, other clients, people).
+- *Estimation:* "How many internal comments sit one API call away from a client in the largest agency?"
+- *Design:* walk a client opening a shared task; then "what is the approval contract?"
+- *Deep dive:* the leak paths (crux) · approve-while-a-new-version-uploads (race) · a removed contact · Monday 9 a.m.
+- *EM bar:* how would you know you leaked before a customer does · how does this split between the core and the portal team.
+
+**Curveball:** "The agency's AI assistant now drafts the weekly client update from the project." (It reads through the
+client's projection, never the agency's view, and a human approves the draft.)
+
+**Weak / Strong / Exceptional:**
+- *Weak* — guests added to the internal project with the UI hiding tabs; or a separate portal database synced by copy;
+  approval as a boolean on the task.
+- *Strong* — server-side projection, separate guest principal, append-only approvals with the version hash.
+- *Exceptional* — names every output channel, projects before hashing, makes approval a compare-and-set that fails closed
+  offline, revokes by epoch, and proves "no leak" with canaries and contract tests.
+
+**Traps:** filtering in the client; per-endpoint permission checks added one by one; caching portal pages by task ID;
+treating email notifications as outside the boundary.
+
+**Reference solution:** `solutions/SD-103-client-portal-approvals/` (in progress).

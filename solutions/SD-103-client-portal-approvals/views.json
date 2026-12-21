@@ -1,0 +1,449 @@
+{
+ "_doc": "Every C4 picture of SD-103, drawn by c4-diagrams from workspace.dsl. Each exported view has a grid; derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Versions: V1 (portal API calls the work graph API), V2 projector (challenge 1), V3 direct files and scanner (challenge 4), V4 change log and broker (challenge 5).",
+ "views": {
+  "c4-context": {
+   "slot": "stage",
+   "box": [
+    380,
+    170
+   ],
+   "grid": [
+    " .     member  .    ",
+    "guest  sys     email",
+    " .     sso     .    "
+   ],
+   "steps": [
+    "member",
+    "sys",
+    "guest",
+    "sso",
+    "email"
+   ]
+  },
+  "containers": {
+   "slot": "stage",
+   "box": [
+    300,
+    170
+   ],
+   "grid": [
+    "member  .     guest   .      ",
+    "api     gw    broker  files  ",
+    "db      proj  log     scanner"
+   ]
+  },
+  "alt": {
+   "slot": "stage",
+   "box": [
+    360,
+    170
+   ],
+   "grid": [
+    "member  api  email",
+    "  .     db    .   "
+   ],
+   "alternate": [
+    "email"
+   ]
+  },
+  "comp-portal": {
+   "slot": "stage",
+   "box": [
+    280,
+    150
+   ],
+   "grid": [
+    "guest  auth    sess   .    ",
+    "  .    routes  appr   db   ",
+    "audit  proj    sign   files"
+   ],
+   "steps": [
+    [
+     "guest",
+     "auth"
+    ],
+    [
+     "sess",
+     "db"
+    ],
+    [
+     "routes",
+     "proj"
+    ],
+    [
+     "appr"
+    ],
+    [
+     "sign",
+     "files"
+    ],
+    [
+     "audit"
+    ]
+   ]
+  },
+  "comp-portal-v2": {
+   "from": "comp-portal",
+   "slot": "stage",
+   "hide": [
+    "audit",
+    "sign",
+    "files"
+   ],
+   "steps": [
+    [
+     "guest",
+     "auth"
+    ],
+    [
+     "sess",
+     "db"
+    ],
+    [
+     "routes",
+     "proj"
+    ],
+    [
+     "appr"
+    ]
+   ]
+  },
+  "v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "proj",
+    "broker",
+    "log",
+    "scanner",
+    "gw->db",
+    "guest->files"
+   ],
+   "steps": [
+    "member",
+    "api",
+    "db",
+    "guest",
+    "gw",
+    "files"
+   ]
+  },
+  "flow-v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "proj",
+    "broker",
+    "log",
+    "scanner",
+    "gw->db",
+    "guest->files"
+   ],
+   "flow": [
+    "member->api",
+    "api->db",
+    "guest->gw",
+    "gw->api",
+    "gw->files"
+   ]
+  },
+  "v1-break": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "proj",
+    "broker",
+    "log",
+    "scanner",
+    "gw->db",
+    "guest->files"
+   ],
+   "breaks": [
+    "gw",
+    "api"
+   ]
+  },
+  "ru-copy": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "proj",
+    "broker",
+    "log",
+    "scanner",
+    "gw->db",
+    "guest->files"
+   ],
+   "steps": [
+    [
+     "member",
+     "api",
+     "db",
+     "guest",
+     "gw",
+     "files"
+    ]
+   ],
+   "runner_up": [
+    "gw",
+    "db"
+   ]
+  },
+  "ru-guest": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "proj",
+    "broker",
+    "log",
+    "scanner",
+    "gw->db",
+    "guest->files"
+   ],
+   "steps": [
+    [
+     "member",
+     "api",
+     "db",
+     "guest",
+     "gw",
+     "files"
+    ]
+   ],
+   "runner_up": [
+    "api"
+   ]
+  },
+  "v2": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "broker",
+    "log",
+    "scanner",
+    "gw->api",
+    "gw->db",
+    "guest->files"
+   ],
+   "new": [
+    "proj"
+   ]
+  },
+  "v2-break": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "broker",
+    "log",
+    "scanner",
+    "gw->api",
+    "gw->db",
+    "guest->files"
+   ],
+   "breaks": [
+    "gw"
+   ]
+  },
+  "ledger-break": {
+   "from": "comp-portal",
+   "slot": "stage",
+   "hide": [
+    "audit",
+    "sign",
+    "files"
+   ],
+   "keep": [
+    "routes",
+    "appr",
+    "db"
+   ],
+   "breaks": [
+    "appr"
+   ]
+  },
+  "ru-lock": {
+   "from": "comp-portal",
+   "slot": "stage",
+   "hide": [
+    "audit",
+    "sign",
+    "files"
+   ],
+   "steps": [
+    [
+     "guest",
+     "auth",
+     "sess",
+     "db",
+     "routes",
+     "proj",
+     "appr"
+    ]
+   ],
+   "runner_up": [
+    "appr"
+   ]
+  },
+  "ledger-fix": {
+   "from": "comp-portal",
+   "slot": "stage",
+   "hide": [
+    "audit",
+    "sign",
+    "files"
+   ],
+   "keep": [
+    "routes",
+    "appr",
+    "db"
+   ],
+   "fix": [
+    "appr"
+   ]
+  },
+  "revoke-break": {
+   "from": "comp-portal",
+   "slot": "stage",
+   "hide": [
+    "audit",
+    "sign",
+    "files"
+   ],
+   "keep": [
+    "routes",
+    "sess",
+    "db"
+   ],
+   "breaks": [
+    "sess"
+   ]
+  },
+  "revoke-fix": {
+   "from": "comp-portal",
+   "slot": "stage",
+   "hide": [
+    "audit",
+    "sign",
+    "files"
+   ],
+   "keep": [
+    "routes",
+    "sess",
+    "db"
+   ],
+   "fix": [
+    "sess"
+   ]
+  },
+  "link-fix": {
+   "from": "comp-portal",
+   "slot": "stage",
+   "hide": [
+    "audit",
+    "sign",
+    "files"
+   ],
+   "keep": [
+    "guest",
+    "auth",
+    "sess"
+   ],
+   "fix": [
+    "auth"
+   ]
+  },
+  "v3": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "broker",
+    "log",
+    "gw->api",
+    "gw->files"
+   ],
+   "new": [
+    "scanner"
+   ]
+  },
+  "v3-break": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "broker",
+    "log",
+    "gw->api",
+    "gw->files"
+   ],
+   "breaks": [
+    "proj",
+    "gw"
+   ]
+  },
+  "sign-fix": {
+   "from": "comp-portal",
+   "slot": "stage",
+   "hide": [
+    "audit"
+   ],
+   "keep": [
+    "routes",
+    "sign",
+    "files"
+   ],
+   "fix": [
+    "sign"
+   ]
+  },
+  "v4": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "gw->api",
+    "gw->files"
+   ],
+   "new": [
+    "log",
+    "broker"
+   ]
+  },
+  "audit-fix": {
+   "from": "comp-portal",
+   "slot": "stage",
+   "keep": [
+    "audit",
+    "proj",
+    "routes"
+   ],
+   "fix": [
+    "audit"
+   ]
+  },
+  "recap": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "gw->api",
+    "gw->files"
+   ],
+   "badges": {
+    "gw": "guest principal",
+    "proj": "M1 deny by default · M5 project, then hash",
+    "broker": "M3 epoch on every frame",
+    "files": "M4 pre-signed, quarantined",
+    "db": "M2 append-only ledger"
+   }
+  },
+  "recap-portal": {
+   "from": "comp-portal",
+   "slot": "stage",
+   "badges": {
+    "auth": "single use",
+    "sess": "M3 epoch",
+    "routes": "choke point",
+    "appr": "M2 CAS",
+    "sign": "M4 5-min URL",
+    "audit": "canaries"
+   }
+  }
+ }
+}

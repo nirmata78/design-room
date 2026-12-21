@@ -1,0 +1,17 @@
+[
+  [
+    "e:member"
+  ],
+  [
+    "e:sys",
+    "l:member-sys"
+  ],
+  [
+    "e:apns",
+    "l:sys-apns"
+  ],
+  [
+    "e:mail",
+    "l:sys-mail"
+  ]
+]

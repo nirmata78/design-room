@@ -1,1 +1,21 @@
-[["n:ch"], ["n:mer", "e:0"], ["n:sys", "e:3"], ["n:netp", "e:1", "e:2"], ["n:fo", "e:4"], ["n:cb", "e:5"]]
+[
+  [
+    "e:net"
+  ],
+  [
+    "e:ia",
+    "l:net-ia"
+  ],
+  [
+    "e:ana",
+    "l:ana-ia"
+  ],
+  [
+    "e:nclr",
+    "l:ia-nclr"
+  ],
+  [
+    "e:ledger",
+    "l:ia-ledger"
+  ]
+]

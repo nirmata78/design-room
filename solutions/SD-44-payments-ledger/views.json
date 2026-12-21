@@ -1,0 +1,238 @@
+{
+  "_doc": "Every C4 picture of SD-44, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view instead of cropping it.",
+  "views": {
+    "c4-context": {
+      "slot": "stage",
+      "box": [360, 165],
+      "grid": [
+        "  .     fin     .   ",
+        " merch  sys    proc ",
+        "  .     mwh     .   "
+      ],
+      "steps": ["merch", "sys", "mwh", "proc", "fin"]
+    },
+    "containers": {
+      "slot": "stage",
+      "box": [250, 176],
+      "video": false,
+      "grid": [
+        "  .     wh      log    rec     fin ",
+        "  .     proj    db     inq    proc ",
+        " merch  pay      .     adp      .  "
+      ]
+    },
+    "board": {
+      "slot": "stage",
+      "box": [250, 176],
+      "video": false,
+      "grid": [
+        "  .     wh      log    rec      .  ",
+        "  .     proj    db     inq    proc ",
+        " merch  pay      .     adp    proc2"
+      ]
+    },
+    "board2": {
+      "slot": "stage",
+      "box": [250, 176],
+      "video": false,
+      "grid": [
+        "  .     wh      log    rec     fin ",
+        "  .     lock    db     inq    proc ",
+        " merch  pay      .     adp      .  "
+      ]
+    },
+    "alt": {
+      "slot": "stage",
+      "box": [340, 170],
+      "grid": [
+        " merch  apay    gw ",
+        " fin    adb     .  "
+      ],
+      "alternate": ["apay", "adb"]
+    },
+    "comp-pay": {
+      "slot": "stage",
+      "box": [290, 140],
+      "grid": [
+        " merch  edge    idem    db  ",
+        "  .     fsm     jpost   .   ",
+        "  .     pcli    cb      adp "
+      ],
+      "steps": [
+        ["merch", "edge", "idem", "db"],
+        ["fsm", "jpost"],
+        ["pcli", "cb", "adp"]
+      ]
+    },
+    "comp-rec": {
+      "slot": "stage",
+      "box": [290, 140],
+      "grid": [
+        " proc   load    match   .   ",
+        " db     exp     brk     fin ",
+        "  .     adj     .       .   "
+      ],
+      "steps": [
+        ["proc", "load", "db", "exp"],
+        ["match", "brk", "fin"],
+        ["adj"]
+      ]
+    },
+    "v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": ["inq", "log", "wh", "proj", "rec", "fin"],
+      "steps": ["merch", "pay", "db", "adp", "proc"]
+    },
+    "flow-v1": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": ["inq", "log", "wh", "proj", "rec", "fin"],
+      "flow": ["merch->pay", "pay->db", "pay->adp", "adp->proc"]
+    },
+    "v1-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": ["inq", "log", "wh", "proj", "rec", "fin"],
+      "breaks": ["pay", "adp"]
+    },
+    "ru-failover": {
+      "from": "board",
+      "slot": "stage",
+      "hide": ["inq", "log", "wh", "proj", "rec"],
+      "steps": [
+        ["merch", "pay", "db", "adp", "proc"],
+        "proc2"
+      ],
+      "runner_up": ["adp", "proc2"]
+    },
+    "ru-lock": {
+      "from": "board2",
+      "slot": "stage",
+      "hide": ["inq", "log", "wh", "rec", "fin"],
+      "steps": [
+        ["merch", "pay", "db", "adp", "proc"],
+        "lock"
+      ],
+      "runner_up": ["pay", "lock"]
+    },
+    "pay-c1-fix": {
+      "from": "comp-pay",
+      "slot": "stage",
+      "keep": ["fsm", "pcli", "cb"],
+      "fix": ["fsm", "pcli", "cb"]
+    },
+    "v2": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": ["log", "wh", "proj", "rec", "fin"],
+      "new": ["inq"]
+    },
+    "pay-c2-break": {
+      "from": "comp-pay",
+      "slot": "stage",
+      "keep": ["edge", "idem"],
+      "breaks": ["idem"]
+    },
+    "pay-c2-fix": {
+      "from": "comp-pay",
+      "slot": "stage",
+      "keep": ["edge", "idem", "fsm"],
+      "fix": ["idem"]
+    },
+    "pay-c3-break": {
+      "from": "comp-pay",
+      "slot": "stage",
+      "keep": ["fsm", "jpost"],
+      "breaks": ["jpost"]
+    },
+    "pay-c3-fix": {
+      "from": "comp-pay",
+      "slot": "stage",
+      "keep": ["fsm", "jpost"],
+      "fix": ["jpost"]
+    },
+    "v3": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": ["proj", "rec", "fin"],
+      "new": ["log", "wh"]
+    },
+    "v3-break": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": ["proj", "rec", "fin"],
+      "breaks": ["db"]
+    },
+    "v4": {
+      "from": "containers",
+      "slot": "stage",
+      "hide": ["rec", "fin"],
+      "new": ["proj"]
+    },
+    "rec-c5-break": {
+      "from": "comp-rec",
+      "slot": "stage",
+      "keep": ["load", "match"],
+      "breaks": ["match"]
+    },
+    "rec-c5-fix": {
+      "from": "comp-rec",
+      "slot": "stage",
+      "keep": ["load", "exp", "match", "brk", "adj"],
+      "fix": ["exp", "match", "brk", "adj"]
+    },
+    "v5": {
+      "from": "containers",
+      "slot": "stage",
+      "new": ["rec", "fin"]
+    },
+    "v5-break": {
+      "from": "containers",
+      "slot": "stage",
+      "breaks": ["pay", "log", "rec"]
+    },
+    "v5-fix": {
+      "from": "containers",
+      "slot": "stage",
+      "fix": ["pay", "log", "rec"]
+    },
+    "recap": {
+      "from": "containers",
+      "slot": "stage",
+      "badges": {
+        "pay": "key first + FSM",
+        "adp": "3 error classes",
+        "db": "zero-sum journal",
+        "inq": "UNKNOWN inquiry",
+        "log": "WAL CDC outbox",
+        "wh": "signed webhooks",
+        "proj": "async balances",
+        "rec": "ref match + breaks"
+      }
+    },
+    "recap-pay": {
+      "from": "comp-pay",
+      "slot": "stage",
+      "badges": {
+        "edge": "minor units, 2 s",
+        "idem": "insert-first + hash",
+        "fsm": "UNKNOWN + version",
+        "pcli": "own attempt_ref",
+        "cb": "new calls only",
+        "jpost": "entries + outbox"
+      }
+    },
+    "recap-rec": {
+      "from": "comp-rec",
+      "slot": "stage",
+      "badges": {
+        "load": "raw SFTP archived",
+        "exp": "captures net fees",
+        "match": "by attempt_ref",
+        "brk": "owned + SLA",
+        "adj": "reversing txns"
+      }
+    }
+  }
+}

@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3a", "introduces": ["c:po.portal_id", "c:po.agency_id", "c:po.client_id", "c:ps.portal_id", "c:ps.project_id", "c:ps.fields", "c:gm.portal_id", "c:gm.user_id"]}

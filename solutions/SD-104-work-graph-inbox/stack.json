@@ -1,0 +1,230 @@
+{
+ "_doc": "Single source for SD-104's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py.",
+ "stack": [
+  {
+   "id": "log",
+   "heading": "Change log: the task database's binlog into Kafka, re-keyed by recipient",
+   "kicker": "Technology · change log",
+   "title": "Every committed change, in order, without touching the task write",
+   "pick": "Binlog capture (Debezium) into Kafka; the pipeline re-publishes resolved items keyed by recipient",
+   "why": "Notifications must follow every committed change and never slow it: 15 k items a second at peak would add a follower lookup and a vendor call to each task write.",
+   "how": "A connector per MySQL shard publishes row changes keyed by task. The recipient resolver consumes them, resolves who should hear about each one, and writes one item per recipient to a second topic keyed by user_id, so every later step for one user runs on one partition, in order.",
+   "detail": "Membership and follow changes are rows too, so a removal arrives in the same per-user order as the stories it affects.",
+   "rejected": [
+    [
+     "Sending notifications inline in the task write",
+     "a follower lookup, three inbox writes and a vendor call inside a 50 ms write: one slow vendor slows every edit."
+    ],
+    [
+     "Dual writes from the API to a queue",
+     "a commit whose event is lost, or an event whose commit rolled back: a notification about a change that never happened."
+    ]
+   ],
+   "summary": [
+    "Change log",
+    "binlog → Kafka, re-keyed by user",
+    "inline sends, dual writes",
+    "never in the write; one ordered stream per user"
+   ],
+   "course": "design-room theory, chapter 6 (messaging and streams: change capture, partitioning by key)"
+  },
+  {
+   "id": "resolver",
+   "heading": "Activity pipeline: a Kafka consumer group, one writer per user",
+   "kicker": "Technology · activity pipeline",
+   "title": "Recipients, rank and fold, partition by partition",
+   "pick": "A stateless Java consumer group over the per-user topic; each partition is owned by exactly one worker",
+   "why": "Folding and the counter are read-modify-writes of one user's state; one owner per partition means no races and no locks.",
+   "how": "Each partition of the per-user topic has exactly one owner. It resolves recipients, sets the class and folds, so one user's story and counter are only ever written by one worker.",
+   "detail": "A rebalance moves a partition, never splits it; the new owner resumes from the committed offset and the fold state in Redis.",
+   "rejected": [
+    [
+     "A shared worker pool with a lock per user",
+     "a lock round-trip per item at 15 k/s; a stale lock stalls an inbox."
+    ],
+    [
+     "A stream processor with its own state store",
+     "correct, but a second stateful system for what a partition owner and Redis give."
+    ]
+   ],
+   "summary": [
+    "Activity pipeline",
+    "Kafka consumers, one owner per user partition",
+    "locks per user, stream-processor state",
+    "single writer: no races, no locks"
+   ],
+   "course": "design-room theory, chapter 6 (consumer groups) and chapter 7 (correctness: single writer)"
+  },
+  {
+   "id": "inbox",
+   "heading": "Inbox store: a wide-column store, one partition per user",
+   "kicker": "Technology · inbox store",
+   "title": "The inbox is one partition read, newest first",
+   "pick": "Cassandra, partition user_id, clustering story_id (time-ordered, descending), TTL 90 days; inbox_state as one row per user",
+   "why": "Read by user and time, only by user: ~11 B stories over 90 days (4.5 TB), 7 k writes/s at peak.",
+   "how": "A story is one row in the user's partition, updated in place while it folds. inbox_state holds the unread count and a sequence, one row per user.",
+   "detail": "Retention is a TTL, not a delete job. A heavy user's partition stays bounded: 90 days of stories after folding.",
+   "rejected": [
+    [
+     "One SQL table indexed by (user_id, created_at)",
+     "billions of hot rows on a sharded SQL fleet for a read that never joins."
+    ],
+    [
+     "Rebuilding the inbox from the event log on read",
+     "300 raw events per page at 35 k reads a second (runner-up R1)."
+    ]
+   ],
+   "summary": [
+    "Inbox store",
+    "Cassandra by user, TTL 90 d",
+    "one SQL table, rebuild from the log",
+    "one partition per user; size bounded by TTL"
+   ],
+   "course": "design-room theory, chapter 4 (storage engines: wide-column, partition and clustering keys)"
+  },
+  {
+   "id": "fold",
+   "heading": "Fold state: Redis keys with a deadline",
+   "kicker": "Technology · fold state",
+   "title": "One open story per user and task, and the timer that closes it",
+   "pick": "Redis: open:{user}:{task} → story_id with a TTL of the window, and a sorted set of window ends per pipeline partition",
+   "why": "The folder must answer 'is a story open for (Ana, t-41)?' at 15 k items a second, and something must fire when the window ends even if no more events come.",
+   "how": "The first item sets the key if absent, with the story ID and the window end, and adds the story to the partition's sorted set by deadline. A ticker per partition pops due deadlines and hands each story to the access guard. Later items find the key and extend the story.",
+   "detail": "Losing Redis loses only open windows: the stories are already in the inbox store, and a rebuilt partition re-opens nothing, so the worst case is one extra push.",
+   "rejected": [
+    [
+     "A delayed job per event in a job queue",
+     "8 timers for one burst, each of which must check whether a newer one exists: 15 k timers a second, most of them cancelled."
+    ],
+    [
+     "Keeping open stories in the worker's memory",
+     "a rebalance or a crash forgets every open window, and the new owner opens a second story for each."
+    ]
+   ],
+   "summary": [
+    "Fold state",
+    "Redis keys + deadline sorted set",
+    "a delayed job per event, worker memory",
+    "one timer per story, not per event; survives a rebalance"
+   ],
+   "course": "design-room theory, chapter 5 (caching and in-memory stores: TTLs, sorted sets)"
+  },
+  {
+   "id": "push",
+   "heading": "Push dispatcher: three lanes, and the last word before the lock screen",
+   "kicker": "Technology · push dispatcher",
+   "title": "Urgent, normal and digest never share a queue",
+   "pick": "A Go service consuming three Kafka topics (urgent, normal, digest) with separate worker pools, calling APNs and FCM over HTTP/2",
+   "why": "A 10,000-task automation must never delay an @mention, and the decision to buzz must be made with what is true at send time: presence, read state, access.",
+   "how": "Urgent sends at once; normal checks presence and 'still unread?' at window close; digest is batched per user's local morning. Every send re-checks access through the guard's answer and records an outcome: sent, skipped-viewing, skipped-read, retracted.",
+   "detail": "Silent pushes (badge, remove notification) ride the urgent lane: they are small and they correct what the user already sees.",
+   "rejected": [
+    [
+     "One queue for every notification",
+     "a 10,000-task burst or the morning digest sits ahead of an @mention that has a 3 s budget."
+    ],
+    [
+     "Sending from the pipeline workers directly",
+     "a slow vendor stalls the partition, so one user's folding waits on another device's push."
+    ]
+   ],
+   "summary": [
+    "Push dispatcher",
+    "Go, three lanes on Kafka, HTTP/2 to APNs/FCM",
+    "one queue, sends from the pipeline",
+    "mentions never wait; decide at send time"
+   ],
+   "course": "design-room SD-12 (notification platform) and theory chapter 6 (priority lanes)"
+  },
+  {
+   "id": "presence",
+   "heading": "Presence: what each user is looking at, for thirty seconds",
+   "kicker": "Technology · presence",
+   "title": "A heartbeat with a short TTL is enough",
+   "pick": "Redis: view:{user} → task_id and active:{user} → device, each with a 30 s TTL, set from the Inbox API's live connections",
+   "why": "The dispatcher needs one fact per send: is Ana looking at this task, or active anywhere, right now? A stale answer costs one push, so a TTL is the right consistency.",
+   "how": "Open clients send a heartbeat every 15 s with the task in view; the inbox API keeps it 30 s. The dispatcher reads it at send time.",
+   "detail": "Presence is advisory: if Redis is down the dispatcher sends, which is the old behaviour, never silence.",
+   "rejected": [
+    [
+     "Asking every client over its socket at send time",
+     "a fan-out question per send, and a phone in the background cannot answer."
+    ],
+    [
+     "Using the last read time as presence",
+     "Ana can look at a task for ten minutes without reading anything new: it says nothing about now."
+    ]
+   ],
+   "summary": [
+    "Presence",
+    "Redis keys, 30 s TTL",
+    "ask each client, last read time",
+    "advisory, cheap, and fails open to sending"
+   ],
+   "course": "design-room theory, chapter 5 (in-memory stores) and SD-13 (presence)"
+  },
+  {
+   "id": "iapi",
+   "heading": "Inbox API: list, read and the live feed",
+   "kicker": "Technology · inbox API",
+   "title": "Read state is data, synced like data",
+   "pick": "A Go service: REST for the list and read marks, a WebSocket for the live feed, behind the product's existing session",
+   "why": "Every device must show the same inbox and the same count; the server holds both, and clients render them.",
+   "how": "A read writes read_at at once for the reader, then sends a read item through the user's partition so the single writer updates the counter and the sequence; the new state goes out on every open live feed and as a silent push to phones.",
+   "detail": "A client that reconnects asks for changes after its last sequence: no full reload, and no device keeps its own count.",
+   "rejected": [
+    [
+     "Each device counting its own unread items",
+     "the badge on the phone says 5 after Ana read everything on the laptop."
+    ],
+    [
+     "Polling the inbox every few seconds",
+     "35 k badge reads a second already; polling multiplies it and still lags."
+    ]
+   ],
+   "summary": [
+    "Inbox API",
+    "Go, REST + WebSocket, seq per user",
+    "device-local counts, polling",
+    "one count, one sequence, every device"
+   ],
+   "course": "design-room theory, chapter 14 (local-first sync: sequences and cursors)"
+  }
+ ],
+ "challenges": {
+  "1": {
+   "rejected": [
+    "One inbox row and one push per event",
+    "Bob's 8 edits become 8 stories and 8 buzzes for every follower; 60% of notifying writes come in bursts."
+   ],
+   "runner_ups": [
+    {
+     "id": "R1",
+     "name": "Fold on read",
+     "view": "ru-read",
+     "how_title": "Store every event; group them when the inbox is read",
+     "breaks_at": "The inbox looks folded; the pushes and the badge are not",
+     "number_ref": "E-badge",
+     "number_text": "35 k badge reads a second × up to 3,000 unread rows ≈ 100 M rows a second, and 8 pushes already sent",
+     "keeps_title": "What the pick keeps from R1, and what it adds",
+     "winner_keeps": "**Simple writes** of what happened, and the **raw events** for the expanded story.",
+     "winner_adds": "**Fold at write time**, per (user, task), so the push decision and the **counter** see one story, not eight events.",
+     "how_seq": "seq-ru1-how",
+     "breaks_seq": "seq-ru1-breaks"
+    }
+   ]
+  },
+  "2": [
+   "Each device keeping its own unread count",
+   "the phone says 5 after Ana read everything on the laptop, and buzzes for a comment she watched arrive."
+  ],
+  "3": [
+   "Checking access only when the event arrives",
+   "a story held 90 s in the window, about 1.35 M at peak, is pushed to someone removed in between."
+  ],
+  "4": [
+   "Queue depth and error rates as the health signal",
+   "a mention that was folded into a digest, or never resolved, is a 200 OK: only counts with known answers see it."
+  ]
+ }
+}

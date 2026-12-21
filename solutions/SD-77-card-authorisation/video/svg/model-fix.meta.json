@@ -1,0 +1,43 @@
+{
+  "key": "model-fix",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:net",
+    "e:map",
+    "e:reng",
+    "e:mcli",
+    "e:pol",
+    "e:res",
+    "e:store",
+    "e:model",
+    "e:rules"
+  ],
+  "edge_keys": [
+    "l:net-map",
+    "l:map-reng",
+    "l:reng-rules",
+    "l:reng-mcli",
+    "l:mcli-model",
+    "l:mcli-pol",
+    "l:pol-res",
+    "l:res-store"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:comp-auth",
+  "full": false,
+  "source": "comp-auth",
+  "overflow": [],
+  "renderer": "native"
+}

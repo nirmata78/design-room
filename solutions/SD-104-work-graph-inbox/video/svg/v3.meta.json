@@ -1,0 +1,51 @@
+{
+  "key": "v3",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:member",
+    "e:apns",
+    "e:api",
+    "e:db",
+    "e:log",
+    "e:resolver",
+    "e:fold",
+    "e:inbox",
+    "e:iapi",
+    "e:push",
+    "e:presence"
+  ],
+  "edge_keys": [
+    "l:member-api",
+    "l:member-iapi",
+    "l:api-db",
+    "l:db-log",
+    "l:resolver-log",
+    "l:resolver-db",
+    "l:resolver-inbox",
+    "l:resolver-fold",
+    "l:resolver-push",
+    "l:iapi-inbox",
+    "l:iapi-presence",
+    "l:push-presence",
+    "l:push-inbox",
+    "l:push-apns"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:containers",
+  "full": false,
+  "source": "containers",
+  "overflow": [],
+  "renderer": "native"
+}

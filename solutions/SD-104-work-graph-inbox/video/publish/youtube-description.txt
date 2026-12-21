@@ -1,0 +1,37 @@
+Bob edits a task eight times; Ana's phone buzzes eight times. A Staff-bar (L6/L7) reference solution for the inbox and activity notifications of a work-management product, run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, four times. A short cut: 51 minutes, 112 numbered slides.
+
+The thesis: the inbox is the record, written by one writer per user; push is a hint it can take back.
+
+IN THIS VIDEO
+• Five estimates, each a causal chain: 15 k items a second, 8 edits to 1 story, 150 races a second, 35 k badge reads a second, a 3-second mention budget
+• The API and the data model derived from three journeys
+• V1 → V3 on one C4 container view; fold on read deep-dived as the runner-up
+• Four challenges: eight edits and eight buzzes, reading on the laptop while the phone buzzes, removed then buzzed, and all green while mentions are late
+
+HOW TO USE IT
+Run the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first.
+
+CHAPTERS
+0:00 1 Prompt, questions and context
+7:01 2 Estimates
+12:06 3 API and data model
+12:20 3.1 Journeys → API
+16:13 3.2 Entities and names
+17:20 3.3 The physical model
+18:49 4 Design, driven by challenges
+21:15 4.1 Challenge 1: Eight edits, eight buzzes
+29:28 4.2 Challenge 2: Reading on the laptop, the phone buzzes
+35:40 4.3 Challenge 3: Removed, then buzzed
+41:37 4.4 Challenge 4: All green, and mentions are late
+44:24 5 When you don't need all this
+45:40 6 Recap
+
+LINKS
+Written reference design: https://github.com/nirmata78/design-room/blob/main/solutions/SD-104-work-graph-inbox/SD-104_Work_Graph_Inbox_Reference_Design.md
+Run this round yourself, with an AI interviewer: https://github.com/nirmata78/design-room
+All videos: https://github.com/nirmata78/design-room/blob/main/solutions/VIDEOS.md
+
+ABOUT THIS VIDEO
+This is a scripted walkthrough, not a recording of a real interview, and the interviewer, candidate and coach are not real people. The voices are synthetic (Kokoro-82M, generated locally). Script, diagrams and the written design were produced with Claude Code. Numbers are back-of-the-envelope estimates for the exercise, labelled as given, illustrative or initial targets, not any company's real figures, and this is not any company's actual design. The technical content has not been reviewed by a person.
+
+#SystemDesign #SoftwareEngineering #DistributedSystems

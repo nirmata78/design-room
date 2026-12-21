@@ -1,0 +1,43 @@
+{
+  "key": "flow-v1",
+  "slot": "stage",
+  "viewbox": [
+    0.0,
+    0.0,
+    1800.0,
+    860.0
+  ],
+  "scale_1080p": 1.0,
+  "min_font_svg_px": 18.0,
+  "min_rendered_1080p_px": 18.0,
+  "min_px": 18.0,
+  "legibility_ok": true,
+  "forbidden_fonts_found": [],
+  "node_keys": [
+    "e:ana",
+    "e:net",
+    "e:nclr",
+    "e:ledger",
+    "e:auth",
+    "e:store",
+    "e:model",
+    "e:rules",
+    "e:clear"
+  ],
+  "edge_keys": [
+    "l:net-auth",
+    "l:auth-store",
+    "l:auth-model",
+    "l:auth-rules",
+    "l:ana-rules",
+    "l:clear-nclr",
+    "l:clear-store",
+    "l:clear-ledger"
+  ],
+  "unknown_aliases": [],
+  "canon": "c4:containers",
+  "full": false,
+  "source": "containers",
+  "overflow": [],
+  "renderer": "native"
+}

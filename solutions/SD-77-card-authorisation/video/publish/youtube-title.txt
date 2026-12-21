@@ -1,0 +1,6 @@
+Card Authorization System Design: Staff Reference (Holds, Idempotency, Stand-in, Fraud Budget)
+
+A/B alternatives:
+Design a Card Issuer's Authorization System: Staff System Design (SD-77)
+Two Swipes, One Balance: Holds, Retries and Stand-in in Card Authorization
+Why “Check the Balance and Say Yes” Fails the Card Authorization Interview

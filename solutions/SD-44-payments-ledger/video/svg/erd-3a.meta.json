@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3a", "introduces": ["c:py.payment_id", "c:py.merchant_id", "c:py.amount_minor", "c:py.currency", "c:py.state", "c:ac.account_id", "c:ac.merchant_id", "c:ac.type", "c:ac.currency"]}

@@ -1,0 +1,444 @@
+{
+ "_doc": "Every C4 picture of SD-77, drawn by c4-diagrams from workspace.dsl. Each exported view has a 'grid' (rows of DSL identifiers, '.' = empty cell); derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view instead of cropping it.",
+ "views": {
+  "c4-context": {
+   "slot": "stage",
+   "box": [
+    380,
+    170
+   ],
+   "grid": [
+    "  .     ana      .    ",
+    "  net   ia     ledger ",
+    "  .     nclr     .    "
+   ],
+   "steps": [
+    "net",
+    "ia",
+    "ana",
+    "nclr",
+    "ledger"
+   ]
+  },
+  "containers": {
+   "slot": "stage",
+   "box": [
+    250,
+    176
+   ],
+   "grid": [
+    " ana    rules   model   clear   ledger",
+    " net    auth    store   log     nclr  ",
+    "  .     feat    jobs     .       .    "
+   ]
+  },
+  "board": {
+   "slot": "stage",
+   "box": [
+    250,
+    176
+   ],
+   "video": false,
+   "grid": [
+    " ana    rules   model   clear   ledger",
+    " net    auth    store   log     nclr  ",
+    "  .     lock    jobs     .       .    "
+   ]
+  },
+  "board2": {
+   "slot": "stage",
+   "box": [
+    250,
+    176
+   ],
+   "video": false,
+   "grid": [
+    " ana    rules   model   clear   ledger",
+    " net    auth    store   log     nclr  ",
+    "  .     wlog    jobs     .       .    "
+   ]
+  },
+  "alt": {
+   "slot": "stage",
+   "box": [
+    360,
+    170
+   ],
+   "grid": [
+    "ana    sync    net   ",
+    " .     pjob   nclr  ",
+    " .      .     ledger"
+   ],
+   "alternate": [
+    "sync",
+    "pjob"
+   ]
+  },
+  "comp-auth": {
+   "slot": "stage",
+   "box": [
+    290,
+    140
+   ],
+   "grid": [
+    "net    map     fread   feat ",
+    "rules  reng    mcli    model",
+    " .     pol     res     store"
+   ],
+   "steps": [
+    [
+     "net",
+     "map",
+     "fread",
+     "feat"
+    ],
+    [
+     "reng",
+     "rules",
+     "mcli",
+     "model"
+    ],
+    [
+     "pol",
+     "res",
+     "store"
+    ]
+   ],
+   "hide": [
+    "map->reng"
+   ]
+  },
+  "comp-auth1": {
+   "from": "comp-auth",
+   "slot": "stage",
+   "hide": [
+    "fread",
+    "feat"
+   ],
+   "steps": [
+    [
+     "net",
+     "map"
+    ],
+    [
+     "reng",
+     "rules",
+     "mcli",
+     "model"
+    ],
+    [
+     "pol",
+     "res",
+     "store"
+    ]
+   ]
+  },
+  "comp-match": {
+   "slot": "stage",
+   "box": [
+    290,
+    140
+   ],
+   "grid": [
+    "nclr   load    exact   fuzzy ",
+    " .     store   post    lpost ",
+    " .     exp      .     ledger"
+   ],
+   "steps": [
+    [
+     "nclr",
+     "load",
+     "exact",
+     "store"
+    ],
+    [
+     "fuzzy",
+     "post",
+     "lpost",
+     "ledger"
+    ],
+    [
+     "exp"
+    ]
+   ]
+  },
+  "v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "feat",
+    "log",
+    "jobs"
+   ],
+   "steps": [
+    "net",
+    "auth",
+    "rules",
+    "ana",
+    "model",
+    "store",
+    "clear",
+    "nclr",
+    "ledger"
+   ]
+  },
+  "flow-v1": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "feat",
+    "log",
+    "jobs"
+   ],
+   "flow": [
+    "net->auth",
+    "auth->rules",
+    "auth->model",
+    "auth->store",
+    "clear->store",
+    "clear->ledger"
+   ]
+  },
+  "v1-break": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "feat",
+    "log",
+    "jobs"
+   ],
+   "breaks": [
+    "auth",
+    "store"
+   ]
+  },
+  "res-fix": {
+   "from": "comp-auth",
+   "slot": "stage",
+   "hide": [
+    "fread",
+    "feat"
+   ],
+   "keep": [
+    "map",
+    "res"
+   ],
+   "fix": [
+    "res"
+   ]
+  },
+  "match-break": {
+   "from": "comp-match",
+   "slot": "stage",
+   "keep": [
+    "exact",
+    "post"
+   ],
+   "breaks": [
+    "exact",
+    "post"
+   ]
+  },
+  "match-fix": {
+   "from": "comp-match",
+   "slot": "stage",
+   "keep": [
+    "exact",
+    "fuzzy",
+    "post",
+    "exp"
+   ],
+   "fix": [
+    "fuzzy",
+    "post",
+    "exp"
+   ]
+  },
+  "model-break": {
+   "from": "comp-auth",
+   "slot": "stage",
+   "hide": [
+    "fread",
+    "feat"
+   ],
+   "keep": [
+    "mcli",
+    "pol"
+   ],
+   "breaks": [
+    "mcli"
+   ]
+  },
+  "model-fix": {
+   "from": "comp-auth",
+   "slot": "stage",
+   "hide": [
+    "fread",
+    "feat"
+   ],
+   "keep": [
+    "reng",
+    "mcli",
+    "pol"
+   ],
+   "fix": [
+    "mcli",
+    "pol"
+   ]
+  },
+  "v2-break": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "auth->feat"
+   ],
+   "breaks": [
+    "jobs",
+    "feat"
+   ]
+  },
+  "v2": {
+   "from": "containers",
+   "slot": "stage",
+   "new": [
+    "feat",
+    "log",
+    "jobs"
+   ]
+  },
+  "feat-fix": {
+   "from": "comp-auth",
+   "slot": "stage",
+   "keep": [
+    "fread",
+    "reng"
+   ],
+   "fix": [
+    "fread"
+   ]
+  },
+  "advice-break": {
+   "from": "comp-auth",
+   "slot": "stage",
+   "keep": [
+    "map",
+    "res"
+   ],
+   "breaks": [
+    "res"
+   ]
+  },
+  "advice-fix": {
+   "from": "comp-match",
+   "slot": "stage",
+   "keep": [
+    "load",
+    "exact",
+    "exp"
+   ],
+   "fix": [
+    "load",
+    "exp"
+   ]
+  },
+  "v3": {
+   "from": "containers",
+   "slot": "stage",
+   "fix": [
+    "jobs",
+    "rules"
+   ]
+  },
+  "recap": {
+   "from": "containers",
+   "slot": "stage",
+   "badges": {
+    "auth": "budget + fail table",
+    "store": "conditional reserve",
+    "model": "60 ms cut-off",
+    "rules": "versioned + staged",
+    "clear": "exact, fuzzy, expire",
+    "feat": "inline counters",
+    "log": "outbox decisions",
+    "jobs": "decision SLIs"
+   }
+  },
+  "recap-auth": {
+   "from": "comp-auth",
+   "slot": "stage",
+   "badges": {
+    "map": "ref is the key",
+    "fread": "INCR + MGET",
+    "reng": "rule set vN",
+    "mcli": "60 ms cut-off",
+    "pol": "cells + caps",
+    "res": "one txn: msg + hold"
+   }
+  },
+  "recap-match": {
+   "from": "comp-match",
+   "slot": "stage",
+   "badges": {
+    "load": "checksum + record ID",
+    "exact": "by network ref",
+    "fuzzy": "bounded window",
+    "post": "hold to posted",
+    "lpost": "keyed by record",
+    "exp": "waits for the file"
+   }
+  },
+  "ru-lock": {
+   "from": "board",
+   "slot": "stage",
+   "hide": [
+    "log",
+    "jobs"
+   ],
+   "steps": [
+    [
+     "net",
+     "auth",
+     "rules",
+     "ana",
+     "model",
+     "store",
+     "clear",
+     "nclr",
+     "ledger"
+    ],
+    "lock"
+   ],
+   "runner_up": [
+    "auth",
+    "lock"
+   ]
+  },
+  "ru-log": {
+   "from": "board2",
+   "slot": "stage",
+   "hide": [
+    "log",
+    "jobs",
+    "auth->store"
+   ],
+   "steps": [
+    [
+     "net",
+     "auth",
+     "rules",
+     "ana",
+     "model",
+     "store",
+     "clear",
+     "nclr",
+     "ledger"
+    ],
+    "wlog"
+   ],
+   "runner_up": [
+    "auth",
+    "wlog"
+   ]
+  }
+ }
+}

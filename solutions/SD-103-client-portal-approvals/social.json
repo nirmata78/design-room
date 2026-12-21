@@ -1,0 +1,128 @@
+{
+ "_doc": "The animated social card (kit/social_card.py, ref_solution.py social): video/publish/social-card.gif. Every figure comes from sheet.json and the reference design; the hero is the recap container view. Legs are 'a->b' in the direction the data moves.",
+ "thesis": "Share the work, never the workshop: a projection, not a copy; a receipt, not a flag.",
+ "kpis": [
+  [
+   "400 k",
+   "client portals"
+  ],
+  [
+   "2 M",
+   "client guests"
+  ],
+  [
+   "0",
+   "internal leaks"
+  ],
+  [
+   "5 s",
+   "shared change, p95"
+  ],
+  [
+   "≤ 5 s",
+   "removed = out"
+  ]
+ ],
+ "api": [
+  [
+   "GET",
+   "/v1/portal/{p}/tasks",
+   "projected fields, cursor"
+  ],
+  [
+   "POST",
+   "…/decisions",
+   "version hash → 201 or 409"
+  ],
+  [
+   "POST",
+   "/v1/files",
+   "5-min signed URL"
+  ]
+ ],
+ "math": [
+  [
+   "1.7 M comments",
+   "60 k tasks × 40 × 70% internal",
+   "one projector, deny by default"
+  ],
+  [
+   "5,000 a day",
+   "7.5 M versions × 2% mid-review",
+   "compare-and-set on the hash"
+  ],
+  [
+   "245 frames/s",
+   "350/s × 70% internal-only",
+   "project, then hash"
+  ]
+ ],
+ "data": [
+  [
+   "decision",
+   "MySQL, insert-only",
+   "the receipt: version, who, when",
+   true
+  ],
+  [
+   "portal_share",
+   "MySQL",
+   "the allow-list, versioned",
+   false
+  ],
+  [
+   "row changes",
+   "Kafka",
+   "feed the projector",
+   false
+  ]
+ ],
+ "tradeoffs": [
+  [
+   "Project on read",
+   "a portal copy DB",
+   "60 k rewrites per unshare"
+  ],
+  [
+   "Compare-and-set on the hash",
+   "lock during review",
+   "5,000 blocked uploads a day"
+  ]
+ ],
+ "guardrail": [
+  "Silent-failure SLI",
+  "canary tokens written internally, read on every client channel"
+ ],
+ "paths": {
+  "write": {
+   "label": "Agency edit → feed → projected delta",
+   "legs": [
+    "member->api",
+    "api->db",
+    "db->log",
+    "log->proj",
+    "proj->broker",
+    "broker->guest"
+   ]
+  },
+  "read": {
+   "label": "Client read through the projector",
+   "legs": [
+    "guest->gw",
+    "gw->proj",
+    "proj->db"
+   ]
+  }
+ },
+ "crux": {
+  "label": "Crux: one projector, deny by default",
+  "elements": [
+   "proj",
+   "gw"
+  ],
+  "edges": [
+   "gw-proj"
+  ],
+  "math": 1
+ }
+}

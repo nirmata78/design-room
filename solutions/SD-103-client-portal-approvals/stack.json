@@ -1,0 +1,270 @@
+{
+  "_doc": "Single source for SD-103's technology choices: each container's pick, how it is built one level down, the rivals rejected and why, and each challenge's fix-slide rejection. Read by the kit's stack.py.",
+  "stack": [
+    {
+      "id": "gw",
+      "heading": "Portal API: a separate service for a separate principal",
+      "kicker": "Technology · portal API",
+      "title": "A guest token is accepted here and nowhere else",
+      "pick": "A Java service behind its own load balancer and hostname, with its own guest session type",
+      "why": "No endpoint of the agency's API accepts a guest token at all, so a forgotten check on a new internal endpoint cannot leak to a client.",
+      "how": "A guest signs in with a single-use link or the client's SSO and gets a guest session: guest ID, portal IDs and an epoch. Every route resolves the portal from the URL, checks the session's membership and epoch, and reads only through the projection.",
+      "detail": "It is small on purpose: overview, shared tasks, timeline, files and decisions. Each new route is a reviewed addition to a short list, not a new attack surface on a large one.",
+      "rejected": [
+        [
+          "A guest role inside the agency's API",
+          "Every internal endpoint must remember to check it; one forgotten check exposes everything behind it (runner-up R2)."
+        ],
+        [
+          "An API gateway rule that filters responses",
+          "Filtering JSON after the fact by path is the leak waiting to happen: a renamed field or a new nested object passes straight through."
+        ]
+      ],
+      "summary": [
+        "Portal API",
+        "Java, own host and guest principal",
+        "guest role in the main API, response filter",
+        "deny by default for a different kind of user"
+      ],
+      "course": "design-room theory, chapter 10 (security: authentication, authorization, least privilege)"
+    },
+    {
+      "id": "proj",
+      "heading": "Projector: one place where internal becomes client-visible",
+      "kicker": "Technology · projector",
+      "title": "A deny-by-default allow-list, applied on read",
+      "pick": "A stateless Java service that reads canonical rows and returns the portal's projection",
+      "why": "Every client channel (pages, the live feed, email, export, search) asks one component what a guest may see, so the rule is written and tested once.",
+      "how": "A portal's share policy names the projects and an allow-list of fields per object type, with a schema version. The projector reads the canonical row, keeps only allowed fields, keeps comments whose visibility is client, replaces people outside the portal with a role name, and stamps a projected changed_at.",
+      "detail": "A field added to the task model is invisible to clients until someone adds it to an allow-list in a reviewed change. That default is the whole point.",
+      "rejected": [
+        [
+          "A copy of the shared data in a portal database",
+          "Two truths: 350 dual writes a second at peak, 60 k rewrites when one field is unshared, and every drift is stale data or a leak (runner-up R1)."
+        ],
+        [
+          "Database views with row-level security",
+          "Rows, yes; but fields, comment visibility, people's names and timing are projection rules, and a view per portal does not scale to 400 k portals."
+        ]
+      ],
+      "summary": [
+        "Projector",
+        "Java, allow-list on read",
+        "portal copy DB, SQL views",
+        "one rule, every channel, deny by default"
+      ],
+      "course": "design-room theory, chapter 10 (security) and chapter 5 (caching: what may be cached for whom)"
+    },
+    {
+      "id": "db",
+      "heading": "Work graph DB: MySQL sharded by agency, with an append-only ledger",
+      "kicker": "Technology · work graph database",
+      "title": "The approval ledger lives beside the tasks it approves",
+      "pick": "MySQL, sharded by agency in the agency's region; approvals as insert-only rows in the same shard",
+      "why": "A decision must be checked against the deliverable's current version in the same transaction that records it; one shard per agency makes that a local transaction.",
+      "how": "deliverable.current_version_id is the compare-and-set target. A decision inserts one row (version, actor, decision, time, idempotency key) only if the version it names is still current. The application role has INSERT on the ledger table and no UPDATE or DELETE; superseding is a new row, never an edit.",
+      "detail": "250 M ledger rows over seven years is about 75 GB: small. Exports for evidence are hash-chained per deliverable, so an edited row would show.",
+      "rejected": [
+        [
+          "A document store, one document per deliverable",
+          "No transaction across the version pointer and the decision: the race of challenge 2 reappears between two writes."
+        ],
+        [
+          "A blockchain or an external notary for every approval",
+          "Immutability the database role already gives, at a cost per approval and an outside dependency in the client's click path."
+        ]
+      ],
+      "summary": [
+        "Work graph DB",
+        "MySQL by agency, insert-only ledger",
+        "document store, external notary",
+        "decision and version in one local transaction"
+      ],
+      "course": "design-room theory, chapter 7 (correctness: transactions, compare-and-set, idempotency)"
+    },
+    {
+      "id": "files",
+      "heading": "File store: regional buckets, pre-signed URLs",
+      "kicker": "Technology · file store",
+      "title": "The bytes never pass through our services",
+      "pick": "Object storage with the Amazon S-three API, one bucket set per residency region; uploads and downloads by pre-signed URL",
+      "why": "Files are most of the bytes: about 2.5 Gbit/s up and 7.5 down at peak. Pre-signed URLs send them straight between the client and storage in the agency's region.",
+      "how": "The portal API checks membership and epoch, then signs a URL for one object, one method and five minutes. Uploads land under a quarantine prefix; only the scanner moves them to the released prefix, and only released objects are ever signed for download.",
+      "detail": "Clients may upload and download, never delete. Legal hold is a bucket policy, not application code.",
+      "rejected": [
+        [
+          "Streaming through the portal API",
+          "About ten nodes doing nothing but copying bytes, and scanning inline puts a virus engine in the request path."
+        ],
+        [
+          "A public CDN URL per file",
+          "A link that works for anyone who has it, for as long as it exists: revocation cannot reach it."
+        ]
+      ],
+      "summary": [
+        "File store",
+        "regional buckets, 5-min pre-signed URLs",
+        "stream via API, public CDN links",
+        "bytes skip our servers; access stays checked"
+      ],
+      "course": "design-room theory, chapter 12 (blob storage: pre-signed URLs, regions)"
+    },
+    {
+      "id": "scanner",
+      "heading": "File scanner: nothing is downloadable until it is scanned",
+      "kicker": "Technology · file scanner",
+      "title": "Quarantine, scan, release",
+      "pick": "A ClamAV-based worker pool triggered by object-created events",
+      "why": "An agency's client uploads a file that the agency's staff then open; a malicious file must never be offered for download before it is checked.",
+      "how": "Each new object in the quarantine prefix triggers a scan; clean files are copied to the released prefix and the version's file state becomes clean; infected ones become blocked and both sides are told.",
+      "detail": "A scan takes seconds; the portal shows 'checking' meanwhile. A signature update can rescan recent files and block a version after the fact.",
+      "rejected": [
+        [
+          "Scanning inline during the upload request",
+          "A slow engine holds every upload open, and an engine outage blocks uploads instead of only delaying release."
+        ],
+        [
+          "Trusting the browser's own download checks",
+          "The agency's staff and other clients are the ones who open it; their machines are not ours to rely on."
+        ]
+      ],
+      "summary": [
+        "File scanner",
+        "ClamAV workers, quarantine then release",
+        "inline scan, client-side checks",
+        "nothing is signed for download until clean"
+      ],
+      "course": "design-room theory, chapter 12 (blob storage) and chapter 10 (security)"
+    },
+    {
+      "id": "log",
+      "heading": "Change log: MySQL binlog into Kafka, keyed by agency",
+      "kicker": "Technology · change log",
+      "title": "Every committed change, in order, without touching the write path",
+      "pick": "MySQL binlog capture (Debezium) into Kafka, partitioned by agency",
+      "why": "The projector learns about every change to a shared task, comment or ledger row from the database's own log, in commit order per agency, with after-images.",
+      "how": "A connector per shard reads the binlog and publishes row changes keyed by agency. The projector consumes them, maps each to the portals that share it and computes projected deltas.",
+      "detail": "Membership and share-policy changes are rows too: they arrive in the same order as the data they govern.",
+      "rejected": [
+        [
+          "Dual writes from the API to a queue",
+          "A commit that never reaches the queue is a client that never hears of it."
+        ],
+        [
+          "Polling updated_at every 5 s",
+          "100 k sessions × a query each: 20 k requests a second, and the wait alone is half the budget."
+        ]
+      ],
+      "summary": [
+        "Change log",
+        "binlog → Kafka, by agency",
+        "dual writes, polling",
+        "one durable order per agency"
+      ],
+      "course": "design-room theory, chapter 6 (messaging and streams: change capture)"
+    },
+    {
+      "id": "broker",
+      "heading": "Portal broker: Go WebSockets that only ever see projections",
+      "kicker": "Technology · portal broker",
+      "title": "Sockets that hold no internal data",
+      "pick": "A Go service holding guest WebSockets, about 50 k per instance",
+      "why": "5 s freshness for 100 k open portal sessions needs a held connection; the broker receives only projected deltas, so it cannot leak what it never has.",
+      "how": "A session subscribes to a portal; the broker checks the guest epoch on subscribe and on every frame, keeps the last projected hash per object and session, and forwards a delta only when that hash changes.",
+      "detail": "Because it is stateless with respect to data (everything is rebuilt from a cursor), it can be drained and redeployed without a reload storm.",
+      "rejected": [
+        [
+          "The agency's real-time sync engine reused for guests",
+          "It holds internal rows by design; one permission bug there and the guest sees internal fields."
+        ],
+        [
+          "Server-sent events per portal page",
+          "Fine for one-way updates, but a second protocol beside the agency's, and no per-frame epoch check without a session layer anyway."
+        ]
+      ],
+      "summary": [
+        "Portal broker",
+        "Go WebSockets, projected deltas only",
+        "reuse internal sync, SSE",
+        "sockets that never hold internal data"
+      ],
+      "course": "design-room theory, chapter 9 (real-time and connections)"
+    }
+  ],
+  "challenges": {
+    "1": {
+      "rejected": [
+        "Hiding internal tabs in the portal UI",
+        "the API behind it still returns every internal comment: 1.7 M of them one call away in the largest agency."
+      ],
+      "runner_ups": [
+        {
+          "id": "R1",
+          "name": "A portal copy database",
+          "view": "ru-copy",
+          "how_title": "Copy allowed fields into portal tables on every shared write",
+          "breaks_at": "Correct on day one; drifts at 350 writes a second",
+          "number_ref": "E-copy",
+          "number_text": "350 dual writes a second at peak; one field unshared = 60 k rewrites; 0.01% failures ≈ 18 k drifted objects a month",
+          "keeps_title": "What the pick keeps from R1, and what it adds",
+          "winner_keeps": "Clients read **only allowed data**, from a path that never touches the internal view.",
+          "winner_adds": "**One truth**: the allow-list is applied **on read** from the canonical row, so unsharing a field is one policy change, not 60 k rewrites.",
+          "how_seq": "seq-ru1-how",
+          "breaks_seq": "seq-ru1-breaks"
+        },
+        {
+          "id": "R2",
+          "name": "Guests inside the internal project, checked per endpoint",
+          "view": "ru-guest",
+          "how_title": "A guest role; every endpoint checks it",
+          "breaks_at": "Correct only while every endpoint remembers",
+          "number_ref": "E-leak",
+          "number_text": "1.7 M internal comments and 780 k internal field values behind whichever check is forgotten first",
+          "keeps_title": "What the pick keeps from R2, and what it adds",
+          "winner_keeps": "The **existing permission model**: memberships still decide which portals a guest is in.",
+          "winner_adds": "**Deny by default at one choke point**: a guest token is accepted only by the portal API, which reads only through the projector.",
+          "how_seq": "seq-ru2-how",
+          "breaks_seq": "seq-ru2-breaks"
+        }
+      ]
+    },
+    "2": {
+      "rejected": [
+        "approved = true on the task",
+        "the flag stays true when v3 replaces v2: the record says the client approved a file they never saw."
+      ],
+      "runner_ups": [
+        {
+          "id": "R3",
+          "name": "Lock the deliverable during review",
+          "view": "ru-lock",
+          "how_title": "Review locks uploads until the client decides",
+          "breaks_at": "Correct, and blocks the agency for days",
+          "number_ref": "E-race",
+          "number_text": "≈ 5,000 a day of new versions arrive during a review; each one becomes blocked work instead of a new version",
+          "keeps_title": "What the pick keeps from R3, and what it adds",
+          "winner_keeps": "**No approval of an unseen version**: the decision is tied to exactly what was on the client's screen.",
+          "winner_adds": "The agency **keeps working**: a new version supersedes the review, and the client's click on the old one gets **409 superseded**, not a lock.",
+          "how_seq": "seq-ru3-how",
+          "breaks_seq": "seq-ru3-breaks"
+        }
+      ]
+    },
+    "3": [
+      "A short session-token lifetime",
+      "a 1-hour token leaves about 30 minutes of access after removal: about 1,000 guest-hours a day."
+    ],
+    "4": [
+      "Streaming files through the portal API",
+      "about 2.5 Gbit/s up and 7.5 down at peak through nodes that only copy bytes."
+    ],
+    "5": [
+      "Diffing the canonical row and pushing every change",
+      "245 frames a second whose only content is that the agency is busy on a client's task."
+    ],
+    "6": [
+      "Dashboards of error rates and portal latency",
+      "a leak is a 200 OK: only checks with known answers see it."
+    ]
+  }
+}

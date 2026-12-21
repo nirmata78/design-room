@@ -1,0 +1,13 @@
+[
+  [
+    "e:rec",
+    "p:new:rec",
+    "l:rec-proc",
+    "l:rec-db"
+  ],
+  [
+    "e:fin",
+    "p:new:fin",
+    "l:fin-rec"
+  ]
+]

@@ -1,6 +1,6 @@
 # Theory — the building blocks under every round
 
-Sixteen short chapters covering what system-design interviews actually test. They are written for the
+Eighteen short chapters covering what system-design interviews actually test. They are written for the
 moment an interviewer asks *"why?"* or *"what is that?"* — **mechanisms, trade-offs and the numbers
 that change decisions**, not product tours. The [reference solutions](../solutions/README.md) link
 into these pages instead of re-teaching.
@@ -23,6 +23,8 @@ into these pages instead of re-teaching.
 | 14 | [Local-first sync](14-local-first-sync.md) | the optimistic overlay and rebase, named mutations, one ordered feed and a cursor, partial replicas, revocation as eviction |
 | 15 | [Stream processing and time](15-stream-processing-time.md) | bounded vs unbounded, Lambda vs Kappa vs one code run twice, event/server/processing time, clamping, watermarks and firings, exactly-once precisely |
 | 16 | [Columnar storage and table formats](16-columnar-storage-and-table-formats.md) | rows vs columns, Parquet row groups and min/max pruning, partitions, small files, Iceberg snapshots and the catalog swap, write-audit-publish, reproducible backfills, completeness watermarks |
+| 17 | [Card authorisation lifecycle](17-card-authorisation-lifecycle.md) | the parties, authorisation vs clearing vs settlement, holds and available balance, ISO 8583 message types, incrementals, reversals and advices, stand-in, the deadline as a budget with a fail table, fraud signals at two speeds |
+| 18 | [Double-entry ledgers and payments](18-double-entry-ledgers-and-payments.md) | why a mutable balance column fails, zero-sum journal postings, integer minor units, the payment lifecycle across time, payment vs attempt, gateway vs direct processor break-even |
 
 ## Concept → where it is decisive
 
@@ -37,7 +39,8 @@ into these pages instead of re-teaching.
 | Token bucket, local vs shared state, fail-open | 8 | [SD-25 Rate limiter](../solutions/SD-25-rate-limiter/SD-25_Rate_Limiter_Reference_Design.md) |
 | Code space, the PK as authority, keyed shuffles, 301 vs 302, takedown budgets | 13, 5 | [SD-96 URL shortener](../solutions/SD-96-url-shortener/SD-96_URL_Shortener_Reference_Design.md) |
 | Static stability, versioned config push, kill switches | 8 | [SD-26 Feature flags](../solutions/SD-26-feature-flags/SD-26_Feature_Flags_Reference_Design.md) |
-| Idempotency keys, sagas, double entry, reconciliation | 7 | [SD-44 Payments & ledger](../solutions/SD-44-payments-ledger.md) |
+| Idempotency keys, sagas, double entry, reconciliation | 18, 7 | [SD-44 Payments & ledger](../solutions/SD-44-payments-ledger/SD-44_Payments_Ledger_Reference_Design.md) |
+| Holds not debits, one effect per network reference, stand-in advices, clearing match | 17, 7, 8 | [SD-77 Card authorisation](../solutions/SD-77-card-authorisation/SD-77_Card_Authorisation_Reference_Design.md) |
 | H3 cells, k-rings, hot-cell splits, fenced claims | 10, 4 | [SD-39 Ride matching](../solutions/SD-39-ride-matching/SD-39_Ride_Matching_Reference_Design.md) |
 
 ## How to study with it

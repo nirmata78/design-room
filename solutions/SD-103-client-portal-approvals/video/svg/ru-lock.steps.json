@@ -1,0 +1,23 @@
+[
+  [
+    "e:guest",
+    "e:auth",
+    "e:sess",
+    "e:db",
+    "e:routes",
+    "e:proj",
+    "e:appr",
+    "l:proj-db",
+    "l:guest-auth",
+    "l:guest-routes",
+    "l:auth-sess",
+    "l:routes-sess",
+    "l:sess-db",
+    "l:routes-proj",
+    "l:routes-appr",
+    "l:appr-db"
+  ],
+  [
+    "p:alternate:appr"
+  ]
+]
