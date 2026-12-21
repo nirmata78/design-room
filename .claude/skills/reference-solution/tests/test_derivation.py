@@ -266,3 +266,37 @@ def test_longer_respelling_wins_over_a_shared_prefix(tmp_path, monkeypatch):
     text = "# T\n<!-- say: MB/s=megabytes_a_second -->\nC: 125 MB/s of history.\n"
     *_, items, say = bv.parse(text, tmp_path)
     assert bv.spoken(items[0][2], say) == "125 megabytes a second of history."
+
+
+# ── spec 3.1 (2026-12-21, SD-102 review) ──────────────────────────────────────────────────────────────────────────
+def test_strip_accepts_colour_aliases_and_refuses_unknown_kinds():
+    html = dsl.strip(("amb", "The honest limit", "x"), ("grn", "Mechanism", "y"))
+    assert '<div class="hedge">' in html and '<div class="fixb">' in html          # amb was unstyled on SD-102's slide 83
+    with pytest.raises(SystemExit, match="not styled"):
+        dsl.strip(("purple", "t", "x"))
+
+
+def test_derive_renders_numbered_equations_and_deciding_needs_it():
+    dsl.chapter(2, "Estimates", 1, "s", ["C: Numbers."])
+    with pytest.raises(SystemExit):
+        dsl.estimate("k", "t", "c", "th", "n", "f", ["ch2"], ["[+4]", "C: a.", "[+]", "C: b."], ref="E9", deciding=True)
+    dsl.derive("k", "Fits?", [(r"N", "5 M", "scale line")], [(r"S = N\,s", "the size"), (r"t = S/B", "the time")],
+               ["C: Givens.", "[+]", "C: N.", "[+]", "C: one.", "[+]", "C: two."], ref="E9")
+    html = dsl.SL[-1]["html"]
+    assert html.count('class="fx') >= 2 and "res" in html and "data-tex" in html
+
+
+def test_staged_state_machine_saves_deltas_and_the_final_machine(tmp_path):
+    import statesvg
+    m = statesvg.States(800, 400, box=(200, 100), size=24, stages=("3", "V1"), name="copy")
+    m.state("a", 20, 40, "A", "first"); m.start("a")
+    m.state("b", 500, 40, "B", "second")
+    m.go("a", "b", "go")
+    m.go("b", "b", "again", since="V1")
+    m.save(tmp_path / "s3.svg", upto="3")
+    m.save(tmp_path / "sv1.svg", upto="V1", reveal="new")
+    m.save(tmp_path / "s.svg", reveal="none")
+    meta = json.loads((tmp_path / "sv1.meta.json").read_text())
+    assert meta["canon"] == "state:copy" and meta["stage"] == "V1" and meta["reveal"] == "new"
+    assert json.loads((tmp_path / "s.meta.json").read_text())["reveal"] == "none"
+    assert "NEW" in (tmp_path / "sv1.svg").read_text() or "#b06000" in (tmp_path / "sv1.svg").read_text()

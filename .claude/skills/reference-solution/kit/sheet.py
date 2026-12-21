@@ -36,7 +36,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import paths  # noqa: E402
 
-LIMITS = {"scale": (3, 6), "fr": (3, 6), "nfr": (3, 6), "estimates": (4, 8), "api": (2, 6), "challenges": (4, 7)}
+LIMITS = {"scale": (3, 6), "fr": (3, 6), "nfr": (3, 6), "estimates": (4, 8), "api": (2, 6), "challenges": (3, 7)}   # 3 since spec 3.1: a mature V1 and three challenges
 FIELDS = {"scale": 2, "fr": 2, "nfr": 2, "estimates": 3, "api": 3, "challenges": 4}   # challenge: push, what breaks, fix, version
 MIN_TEXT_PT, MIN_DIAGRAM_PT = 6.5, 5.0
 CONTRACTS = (2, 4)

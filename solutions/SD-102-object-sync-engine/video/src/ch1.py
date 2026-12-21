@@ -31,14 +31,14 @@ S(plain("Before the design", "What this question grades", table(["Axis", "Weak s
   ["<b>Requirements</b>", "“Sync everything”, one freshness", "Asks what fits on a phone, how fresh, how long offline, what revocation means"],
   ["<b>Correctness</b>", "Stops sending updates on revoke; whole-row last write wins", "Eviction pushed to the device; no lost edit; one order per workspace"],
   ["<b>Trade-offs</b>", "Full replica, or REST polling", "Partial sync by query; fan-out by key, not by re-query; a stated conflict policy"],
-  ["<b>Depth</b>", "Stops at “WebSockets and Kafka”", "Fingerprints, cursors, rebase, scope tombstones"],
+  ["<b>Depth</b>", "Stops at “WebSockets and Kafka”", "Held versions, cursors, the partition key, rebase, scope evictions"],
   ["<b>Operations</b>", "Socket uptime", "Deploys without storms, lag SLOs, divergence audits, revocation canaries"]], "bt xs sig") +
   grade("Losing access is a write. It has to reach the device like any other.")), [
  "N: What this question grades.", P,
  "N: Requirements: what fits on a phone, how fresh it must be, how long a device can be offline, and what it means to lose access.", P,
  "N: Correctness: an eviction pushed to the device, no edit lost silently, and one order that every client agrees on.", P,
  "N: Trade-offs: partial sync by query instead of a full replica, fan-out by key instead of re-running queries, and a conflict policy you state out loud.", P,
- "N: Depth: fingerprints, cursors, rebase, and tombstones by scope.", P,
+ "N: Depth: what the server knows each device holds, cursors, why the log is keyed the way it is, rebase, and evictions by scope.", P,
  "N: Operations: deploying the tier that holds two million sockets, and knowing a client is wrong before its user does.", P,
  "C: And the rule I'll keep all round: losing access is a write. It has to reach the device like any other."])
 
@@ -111,10 +111,10 @@ S(plain("Requirements · properties", "What must never happen, and what must eve
  f"C: {ps('L2')}: reads and your own edits render from the device, without a round trip."])
 
 S(plain("Requirements · scope", "In, and out on purpose", cards(
-  ("grn", "In scope", "The client store and mutation queue, subscriptions, the change feed, invalidation, deltas, revocation, offline, deploys."),
+  ("grn", "In scope", "The client store and mutation queue, subscriptions, the change feed, fan-out, deltas, revocation, offline, deploys."),
   ("red", "Out, on purpose", "Rich-text co-editing inside a description. Attachment bytes. Notifications. Defining the permission model. Reporting.")) +
   line("A description is one field here; character-level merging is a different question.", "")), [
- P, "C: In scope: the client store and its mutation queue, subscriptions, the change feed, invalidation, deltas, revocation, offline, and how this all deploys.", P,
+ P, "C: In scope: the client store and its mutation queue, subscriptions, the change feed, fan-out, deltas, revocation, offline, and how this all deploys.", P,
  "C: Out, on purpose: rich-text co-editing inside a description, attachment bytes, notifications, defining who may see what, and reporting. Memberships are data I sync; I don't design the policy.", P,
  "C: One of those I'd say aloud: a description is one field here. Merging characters inside it is a different question, with different answers."])
 
@@ -144,28 +144,30 @@ stage("Background · local-first sync 1 of 3", "The screen shows server state pl
  "C: And forty-two leaves the queue, because the server's state now says the same thing. The overlay is empty again."],
  cap="The optimistic overlay: server rows plus pending mutations, until the server's version says the same")
 
-stage("Background · local-first sync 2 of 3", "One ordered feed, followed by a cursor", "primer-cursor", [
- "C: The second idea: one ordered feed per workspace.", P,
- "C: Every committed change in workspace w-one gets the next number: eight thousand nine hundred and ninety, and so on, up to nine thousand and one. The database already keeps such a log for its replicas; PostgreSQL's logical decoding, in its documentation, is how you read it as changes.", P,
+stage("Background · local-first sync 2 of 3", "One order per workspace, followed by a cursor", "primer-cursor", [
+ "C: The second idea: one order per workspace.", P,
+ "C: Every commit in workspace w-one takes the next number, eight thousand nine hundred and ninety, and so on. And every row keeps the number of the commit that last wrote it: its version. The database already keeps its changes in that order in its write-ahead log; PostgreSQL's logical decoding, in its documentation, is how you read that log as a stream of changes.", P,
  "C: A phone goes offline with its cursor at eight thousand nine hundred and ninety.", P,
  "C: When it's back it says: hello, my cursor is eight nine nine oh.", P,
- "C: The server reads the feed after that number,", P,
- "C: finds eleven changes,", P,
- "C: and sends eleven patches in order. The cursor moves to nine thousand and one.", P,
- "C: And if a patch is sent twice, nothing breaks: a version never goes backwards."],
- cap="An ordered feed per workspace and a cursor: catch-up is 'everything after N'")
+ "C: The server asks for the rows in this phone's views with a version above that number.", P,
+ "C: Eleven rows. Task seventy-seven changed three times while the phone was away, but it's one row, the newest.", P,
+ "C: They go down in order, and the cursor moves to nine thousand and one.", P,
+ "C: And if a row is sent twice, nothing breaks: a version never goes backwards."],
+ cap="One order per workspace and a cursor: catch-up is 'the rows changed after N'")
 
 S(plain("Background · local-first sync 3 of 3", "The words this video uses, and where", table(["Term", "Meaning", "Used in"], [
   ["<b>local store</b>", "the device's database of rows, each with its server version", "FR1; chapter 3"],
-  ["<b>mutation</b>", "a named, idempotent edit: <code>setStatus(t-77, done)</code>, not a row", "FR2; challenge 3"],
-  ["<b>overlay · rebase</b>", "pending mutations shown on top; re-applied on the newest server state", "challenge 3"],
-  ["<b>sequence · cursor</b>", "the workspace's commit order; the last one a client has", "FR4; challenges 3, 4"],
-  ["<b>projection · subscription</b>", "a named query a client asks for; the objects it holds because of it", "chapter 3; challenge 2"],
-  ["<b>tombstone · eviction</b>", "an order to delete what the client holds", "challenge 1"]], "bt xs")), [
- "C: Six terms, so nothing later is new vocabulary.", P,
+  ["<b>mutation</b>", "a named, idempotent edit: <code>setStatus(t-77, done)</code>, not a row", "FR2; V1"],
+  ["<b>overlay · rebase</b>", "pending mutations shown on top; re-applied on the newest server state", "V1"],
+  ["<b>sequence · cursor</b>", "the workspace's commit order; the last one a client has", "FR4; challenge 2"],
+  ["<b>projection · subscription</b>", "a named query a client asks for; the objects it holds because of it", "chapter 3; V1"],
+  ["<b>after-image · coalesce</b>", "a row as the commit left it; keep only the newest per object in a window", "V1"],
+  ["<b>held versions · eviction</b>", "what the server knows each session holds; an order to delete some of it", "V1; challenge 1"]], "bt xs")), [
+ "C: Seven terms, so nothing later is new vocabulary.", P,
  "C: The local store: the device's database of rows, each with the version the server gave it.", P,
- "C: A mutation: a named, idempotent edit, set status of task seventy-seven to done. Not a row. Challenge three depends on that.", P,
+ "C: A mutation: a named, idempotent edit, set status of task seventy-seven to done. Not a row. V1 depends on that.", P,
  "C: The overlay and the rebase: pending mutations shown on top, and re-applied on the newest server state when it arrives.", P,
  "C: The sequence and the cursor: the workspace's commit order, and the last number a client has.", P,
  "C: A projection is a named query a client asks for, like the board of a project. A subscription is that request, and the objects the client holds because of it.", P,
- "C: And a tombstone, or an eviction: an order to delete something the client holds. Challenge one is about it."])
+ "C: An after-image is the row exactly as a commit left it: every column, not only the ones that changed. Change capture gives it to us for free. To coalesce is to keep only the newest after-image of each object over a short window: three changes to one task in fifty milliseconds become one.", P,
+ "C: And held versions: for every open session, which objects it holds and at which version. Some people call this the session's fingerprint. An eviction is an order to delete some of what a session holds. Challenge one is about that."])

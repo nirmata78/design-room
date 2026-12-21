@@ -6,15 +6,17 @@
   ],
   [
     "e:reg",
-    "e:scope",
-    "l:hs-reg",
-    "l:hs-scope"
+    "l:hs-reg"
   ],
   [
     "e:feed",
     "e:log",
     "l:feed-log",
-    "l:feed-reg",
+    "l:feed-reg"
+  ],
+  [
+    "e:scope",
+    "l:hs-scope",
     "l:feed-scope"
   ],
   [

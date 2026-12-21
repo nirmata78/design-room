@@ -22,14 +22,14 @@ stage("3.1 · journey for FR1", "A member opens a board: what is known, and wher
  cap="Journey FR1: draw from disk, then subscribe; the server decides scope and sends what is missing")
 
 api_build("3.1 · API for FR1", "WS /v1/sync: subscribe, one field at a time", "WS /v1/sync", [
-  ("WS /v1/sync    (one socket per client)\nAuthorization: Bearer <member>", ("FR1", "S1")),
+  ("WS /v1/sync?ws=w1   (one per workspace)\nAuthorization: Bearer <member>", ("FR1", "S1")),
   ('{"op": "subscribe", "sub": 7,', ("FR1",)),
   (' "query": "project_board",', ("FR1",)),
   (' "args": {"project": "p5"}}', ("FR1",)),
   ('{"op": "rows", "sub": 7, "seq": 9000,', ("FR1", "L1")),
   (' "put": [{"id": "t-77", "v": 8990, …}]}', ("FR1", "S2"))], [
  "C: The contract falls out of the journey, field by field.", P,
- f"C: One WebSocket per client, not per view: half a second for everyone else's edits needs a connection that's already open. The member comes from the token on the upgrade, never from a message, so no client can subscribe as someone else. {ps('S1')} starts there.", P,
+ f"C: One WebSocket per client and workspace, not per view: half a second for everyone else's edits needs a connection that's already open, and the workspace in the address lets the edge route it, which V1 will need. The member comes from the token on the upgrade, never from a message, so no client can subscribe as someone else. {ps('S1')} starts there.", P,
  "C: Subscribe, with a subscription number the client picks, so later frames can say which view they're for.", P,
  "C: The query is a name: project board. A projection a product team declared, not SQL. The client can't ask for a table.", P,
  "C: And its arguments: project p5.", P,
@@ -79,39 +79,43 @@ api_build("3.1 · API for FR2", "push: a named mutation, numbered by the client"
 stage("3.1 · journey for FR3", "A colleague's commit reaches an open board", "j-live", [
  "C: FR3, live updates, from the other side.", P,
  "C: Task seventy-seven is committed at nine thousand and one.", P,
- "C: The row change goes into workspace w-one's feed, in order.", P,
- "C: The sync server reads w-one's feed.", P,
+ "C: Change capture puts the row change into the change log with the workspace as its key, so all of w-one lands in one partition, say seventeen, in commit order.", P,
+ "C: Sync server twelve owns partition seventeen. It isn't asked; it's already reading it, all the time.", P,
  "C: It knows who holds task seventy-seven: subscription seven on the colleague's phone, at version eight nine nine oh.", P,
- "C: So it sends a delta: subscription seven, sequence nine thousand and one, status is done.", P,
+ "C: So it sends a delta: patch task seventy-seven from base eight nine nine oh to version nine thousand and one, status done.", P,
  "C: The phone patches the row and re-renders: about four tenths of a second after the tap."],
- cap="Journey FR3: the feed in commit order; the server knows which session holds the object, and at which version")
+ cap="Journey FR3: the change in commit order, read by the server that owns the workspace's partition, sent as a patch")
 
-api_build("3.1 · API for FR3", "delta: a patch, never the whole result", "delta", [
+api_build("3.1 · API for FR3", "delta: put, patch or del, never the whole result", "delta", [
   ('{"op": "delta", "sub": 7, "seq": 9001,', ("FR3", "L1")),
-  (' "patch": [{"id": "t-77", "v": 9001,', ("FR3", "S2")),
-  ('   "set": {"status": "done"}}]}', ("FR3",))], [
+  (' "patch": [{"id": "t-77", "base": 8990,', ("FR3", "S2")),
+  ('   "v": 9001, "set": {"status": "done"}}],', ("FR3",)),
+  (' "put": [], "del": [],', ("FR3",)),
+  (' "catching_up": false}', ("L1",))], [
  "C: The frame.", P,
  "C: Delta, for subscription seven, at sequence nine thousand and one. The client's cursor moves to that number.", P,
- "C: Patch: the object and its new version. If the client already has nine thousand and one, it ignores it.", P,
- "C: And set: only the fields that changed. One field, a hundred bytes."])
+ "C: Patch: the object and the version it applies to, its base. The client applies it only if it holds exactly eight nine nine oh; otherwise it asks for the whole row. That's what makes a patch safe.", P,
+ "C: The new version, and set: only the fields that changed. One field, a hundred bytes.", P,
+ "C: The same frame can carry puts, whole objects that just entered the view, and dels, objects that left it. One frame per session, whatever changed.", P,
+ "C: And catching up: true when this workspace is over its budget and frames are being batched more widely, so the screen can say updating instead of pretending to be live."])
 
 # ── FR4 · reconnect ──
 stage("3.1 · journey for FR4", "A phone comes back after days", "j-reconnect", [
  "C: FR4, offline and back.", P,
  "C: The phone knows its cursor, eight nine nine oh, and that mutations forty-three to forty-seven were never acknowledged.", P,
  "C: The first frame on a new socket is hello, with the client ID and the cursor.", P,
- "C: The server reads w-one after eight nine nine oh,", P,
- "C: and sends the missed patches, in order. The cursor moves to nine thousand four hundred.", P,
+ "C: Nothing was kept for this phone while it was away: no server buffers frames for a device that isn't listening. The rows themselves are the buffer. The server asks for the rows in its views with a version above eight nine nine oh, and deleted ones too, which is why a delete leaves a tombstone row for thirty days.", P,
+ "C: It sends them as puts and dels, in sequence order. The cursor moves to nine thousand four hundred.", P,
  "C: The phone pushes forty-three to forty-seven again: it can't know which ones arrived before the connection dropped.", P,
  "C: Acknowledged up to forty-seven, each one applied exactly once."],
- cap="Journey FR4: hello with a cursor; missed patches in order; pending mutations re-sent and applied once")
+ cap="Journey FR4: hello with a cursor; the rows changed since, in order; pending mutations re-sent and applied once")
 
 api_build("3.1 · API for FR4", "hello: where I am, before anything else", "hello", [
   ('{"op": "hello", "client": "c-9f",', ("FR4", "S2")),
   (' "cursor": 8990}', ("FR4",))], [
  "C: The contract is small.", P,
  "C: Hello, with the client ID, so the server can find this client's last applied mutation.", P,
- "C: And the cursor. Not a list of every object and its version: the cursor says all of that in eight bytes, as long as the log still covers it. How long that is was in chapter two's summary: seven days."])
+ "C: And the cursor. Not a list of every object and its version: the cursor says all of that in eight bytes, as long as tombstones still cover it. They're kept thirty days, the offline requirement."])
 
 # ── FR5 · search ──
 stage("3.1 · journey for FR5", "Search what is not on the device", "j-search", [
@@ -133,15 +137,124 @@ api_build("3.1 · API for FR5", "GET /v1/search: ids and titles, not rows", "GET
 S(plain("3.1 · every interface", "Five messages and one request, each tagged with what needs it", table(["Interface", "Serves", "The deciding field or choice"], [
   ["<code>subscribe</code> → <code>rows</code>", "FR1", "a named projection; the member from the token; versions; <code>seq</code>"],
   ["<code>push</code> → <code>ack</code>", "FR2", "a mutation by name and number; one <code>last_mutation</code>"],
-  ["<code>delta</code>", "FR3", "changed fields with the object's new version"],
+  ["<code>delta</code>", "FR3", "put, patch (base → version, changed fields) or del"],
   ["<code>hello</code>", "FR4", "the cursor: everything after N"],
   ["<code>GET /v1/search</code>", "FR5", "ids and titles in scope; rows only by subscribing"]], "bt xs mx")), [
  "C: All the interfaces on one slide.", P,
  "C: Subscribe and rows, for reading: a named projection, versions and a sequence.", P,
  "C: Push and ack, for editing: a mutation by name and number, acknowledged by one number.", P,
- "C: Delta, for live updates: changed fields with the new version.", P,
+ "C: Delta, for live updates: puts, patches from a base version, and dels.", P,
  "C: Hello, for offline: the cursor.", P,
  "C: And search, the one plain request: IDs in scope, rows only by subscribing."])
+
+S(plain("3.1 · put, patch, del", "Which op the server sends, decided per session", table(["The session holds", "After the change, the object", "The server sends"], [
+  ["nothing", "matches the view", "<code>put</code>: the whole object at version v"],
+  ["version h &lt; v", "still matches", "<code>patch</code>: base h, version v, changed fields"],
+  ["version h &lt; v", "no longer matches, or is deleted", "<code>del</code>: id and v"],
+  ["version h ≥ v", "anything", "nothing: a duplicate"],
+  ["a patch whose base is not what it holds", "(the client's check)", "the client asks for a <code>put</code>"]], "bt sm")), [
+ "C: Put, patch and del, precisely, because they're easy to blur. The server decides per session, from what that session holds.", P,
+ "C: Holds nothing, and the object now matches the view: put, the whole object at its version.", P,
+ "C: Holds an older version, and it still matches: patch, from that base to the new version, with only the changed fields.", P,
+ "C: Holds it, but it no longer matches, because a filter changed or it was deleted: del.", P,
+ "C: Already holds this version or newer: nothing. That's how a duplicate is harmless.", P,
+ "C: And on the client: a patch whose base isn't what it holds is not applied; it asks for the whole row instead."])
+
+S(plain("3.1 · one delta frame", "A frame with all three ops, after three commits", code(
+  '{"op": "delta", "sub": 7, "seq": 9003,\n'
+  ' "put":   [{"id": "t-90", "v": 9002, "data": {...}}],\n'
+  ' "patch": [{"id": "t-77", "base": 8990, "v": 9001,\n'
+  '            "set": {"status": "done"}}],\n'
+  ' "del":   [{"id": "t-12", "v": 9003}],\n'
+  ' "catching_up": false}', "json", hl=(2, 3, 5))), [
+ "C: One frame after three commits in the same window. Task ninety was created in project five: a put with the whole object. Task seventy-seven changed status: a patch from eight nine nine oh. Task twelve moved to another project and left this board: a del. One frame, one transaction on the device, one re-render."])
+
+spec("3.1 · the protocol, formally", "AsyncAPI 3.0: one channel, requests and their replies",
+  "asyncapi: 3.0.0\n"
+  "info: {title: Object sync, version: '1'}\n"
+  "channels:\n"
+  "  sync: {address: '/v1/sync?ws={ws}'}  # per workspace\n"
+  "operations:   # the server's view: receive = from client\n"
+  "  hello:     {action: receive, channel: sync}\n"
+  "  subscribe: {action: receive, channel: sync,\n"
+  "              reply: {messages: [rows]}}\n"
+  "  push:      {action: receive, channel: sync,\n"
+  "              reply: {messages: [ack]}}\n"
+  "  delta:     {action: send, channel: sync}  # unasked", [
+ P, "C: The same contract, written the way a team would hand it to another team. A WebSocket protocol is described with AsyncAPI, version three; references are abbreviated so it fits.", P,
+ "C: The version and a title,", P, "C: one channel,", P,
+ "C: at slash v-one slash sync, with the workspace as a parameter: one socket per workspace.", P,
+ "C: The operations, from the server's side: receive means a frame from the client.", P,
+ "C: Hello, received, with no reply of its own: what follows it is catch-up.", P,
+ "C: Subscribe, received,", P, "C: and its reply is rows.", P,
+ "C: Push, received,", P, "C: and its reply is an ack.", P,
+ "C: And delta, sent by the server whenever something changes, never asked for."],
+  notation="AsyncAPI 3.0 · references abbreviated")
+
+spec("3.1 · the protocol, formally", "Client frames: hello, subscribe, push",
+  "Hello:                       # first frame, always\n"
+  "  client: {type: string}     # one per app install\n"
+  "  cursor: {type: integer}    # the last seq applied\n"
+  "Subscribe:\n"
+  "  sub:   {type: integer}     # chosen by the client\n"
+  "  query: {type: string}      # a declared projection\n"
+  "  args:  {type: object}\n"
+  "Push:\n"
+  "  client:    {type: string}\n"
+  "  mutations: {type: array, items: Mutation}\n"
+  "Mutation: {id: integer, name: string, args: object}", [
+ "C: The client's frames, as schemas.", P,
+ "C: Hello always comes first,", P, "C: with the client ID, one per app install,", P, "C: and the cursor, the last sequence applied.", P,
+ "C: Subscribe:", P, "C: a subscription number the client picks,", P, "C: the name of a declared projection,", P, "C: and its arguments.", P,
+ "C: Push:", P, "C: the client,", P, "C: and its mutations,", P, "C: each one an ID that only grows, a name and arguments."],
+  notation="AsyncAPI 3.0 · components.messages payloads")
+
+spec("3.1 · the protocol, formally", "Server frames: rows, delta, ack, and the three ops",
+  "Rows:  {sub: integer, seq: integer, put: [Put]}\n"
+  "Delta: {sub: integer, seq: integer,\n"
+  "        put: [Put], patch: [Patch], del: [Del],\n"
+  "        catching_up: boolean}\n"
+  "Ack:   {last_mutation: integer}\n"
+  "Put:   {id: string, v: integer, data: object}\n"
+  "Patch: {id: string, base: integer, v: integer,\n"
+  "        set: object}      # only the changed fields\n"
+  "Del:   {id: string, v: integer}  # left the view", [
+ "C: The server's frames.", P,
+ "C: Rows answers a subscribe: the subscription, the sequence it's as of, and puts.", P,
+ "C: Delta:", P, "C: any mix of put, patch and del,", P, "C: and the catching up flag.", P,
+ "C: Ack: one number, the last mutation applied.", P,
+ "C: And the three ops. Put: the whole object at a version.", P,
+ "C: Patch: an object, the base it applies to, the new version,", P, "C: and only the changed fields.", P,
+ "C: Del: an object that left the view, at a version."],
+  notation="AsyncAPI 3.0 · components.messages payloads")
+
+wire('{"op": "subscribe", "sub": 7,\n "query": "project_board",\n "args": {"project": "p5"}}',
+     '{"op": "rows", "sub": 7, "seq": 9000,\n "put": [{"id": "t-77", "v": 8990,\n          "data": {"title": "Vendor contract",\n                   "status": "open"}},\n         … 1,999 more]}',
+     "3.1 · request and response", "subscribe → rows, on the wire", [
+ P, "C: Request and response on the wire. The client subscribes to the board of project five,", P,
+ "C: and the server answers with rows as of nine thousand: two thousand puts, each the whole object with its version."], lang="json")
+
+wire('{"op": "push", "client": "c-9f",\n "mutations": [{"id": 42, "name": "setStatus",\n   "args": {"task": "t-77", "status": "done"}}]}',
+     '{"op": "ack", "last_mutation": 42}',
+     "3.1 · request and response", "push → ack, on the wire", [
+ P, "C: An edit: push, mutation forty-two, set status on task seventy-seven,", P,
+ "C: and the ack: one number. The change itself comes back to every holder, this device included, as a delta."], lang="json")
+
+spec("3.1 · the one plain request", "OpenAPI 3.1: search",
+  "openapi: 3.1.0\n"
+  "paths:\n"
+  "  /v1/search:\n"
+  "    get:\n"
+  "      parameters:\n"
+  "        - {name: ws, in: query, required: true}\n"
+  "        - {name: q,  in: query, required: true}\n"
+  "      responses:\n"
+  "        '200': {description: ids and titles in scope}\n"
+  "        '403': {description: not a member of ws}", [
+ "C: And search, the one plain request, in OpenAPI.", P, "C: Version three point one,", P, "C: one path,", P, "C: slash v-one slash search,", P,
+ "C: a get,", P, "C: with two parameters:", P, "C: the workspace,", P, "C: and the text.", P, "C: Two responses:", P,
+ "C: two hundred, IDs and titles inside the member's scope,", P, "C: and four-oh-three for someone who isn't in the workspace."],
+  notation="OpenAPI 3.1 · abridged", lang="yaml")
 
 # ═════════ 3.2 · entities and names ═════════
 subchapter("3.2", "Entities and names", ["N: Three point two: which things the journeys talk about, how they relate, and why each is called what it is."])
@@ -185,19 +298,26 @@ stage("3.3 · physical · homes and access", "task_home, project and member, bes
  "C: And member: project and user. Access is data, a row like any other, so a change to it travels through the same feed, in the same order as the tasks it governs."],
  cap="Physical model, step 2: task_home, project visibility, member")
 
-stage("3.3 · physical · copies and fingerprints", "On the device and in the server's memory", "erd-3c", [
- "C: And the two places a copy lives.", P,
- "C: On the device: local row, the object's ID, its version and its data.", P,
+stage("3.3 · physical · on the device", "The copy, the cursor and the queue", "erd-3c", [
+ "C: Now the device, from the FR2 and FR4 journeys.", P,
+ "C: Local row: the object's ID, its version and its data.", P,
  "C: Local meta, with the cursor: the last sequence this device has, for FR4.", P,
- "C: And on the sync server, in memory: session object. Which session holds which object, at which version. Those are the fingerprints chapter two sized at four gigabytes a server."],
- cap="Physical model, step 3: local_row and local_meta on the device; session_object in the server's memory")
+ "C: And pending mutation: the queue of edits not yet acknowledged, by ID, name and arguments. It's written before the screen changes, so a crash loses nothing."],
+ cap="Physical model, step 3: local_row, local_meta and pending_mutation on the device")
 
-S(dia("3.3 · a copy's lifecycle", "What the FRs need a device's copy to be", "state-object-v1",
-      cap="The lifecycle of an object on a device: absent, synced at a version, pending local edits"), [
+stage("3.3 · physical · on the server", "Held versions, the last applied edit, tombstones", "erd-3d", [
+ "C: And the server side of the same journeys.", P,
+ "C: Session object, in the sync server's memory: which session holds which object, at which version. These are the held versions chapter two sized at four gigabytes a server.", P,
+ "C: Client state: the last mutation applied per client. It's what makes a resend harmless, and it's written in the same transaction as the mutation.", P,
+ "C: And deleted at on the task: a delete leaves a tombstone row for thirty days, so a phone that was offline still hears about it."],
+ cap="Physical model, step 4: session_object (held versions), client_state, and the task's tombstone")
+
+S(dia("3.3 · a copy's lifecycle", "What the FRs need a device's copy to be", "state-copy-3",
+      cap="The lifecycle of an object on a device, stage 1: absent, synced at a version, pending local edits"), [
  "C: The lifecycle of one object on a device, from the requirements alone.", P,
  "C: It starts absent.", "[+2]",
  "C: A put makes it synced, at the server's version.", "[+2]",
- "C: A local edit makes it pending: the version, plus edits on top.", P,
- "C: An acknowledgement, after the rebase, makes it synced again.", P,
- "C: And a delete makes it absent.",
- "N: Notice what isn't here: no eviction, no rejected edit, no schema version. Each answers a failure we haven't met yet. They arrive in the challenge that needs them."])
+ "C: A local edit makes it pending: the version, plus my queued edits on top.", P,
+ "C: An acknowledgement that covers my edits makes it synced again.", P,
+ "C: And a del makes it absent.",
+ "N: This is not the final lifecycle. V1 adds the rebase, challenge one an eviction, challenge two a reset; each time you'll see this picture again with the new parts marked, and the recap shows it whole."])

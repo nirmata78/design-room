@@ -21,7 +21,7 @@ before any design, V1 → V3 and then a C4 container walk of the same boxes, a 5
 challenges). A real round never does that. The old pipeline also used three diagram generators (PlantUML, hand-placed `c4svg`,
 `basesvg`), kept a hand-written booklet beside the video sources, and left PDFs, frames and HTML behind. All of that is gone.
 
-**Spec version: 3.0.** `VERSION.json` lists the capabilities a current solution has, `ref_solution.py audit` checks them and
+**Spec version: 3.1.** `VERSION.json` lists the capabilities a current solution has, `ref_solution.py audit` checks them and
 `MIGRATIONS.md` says how to close each gap. A new rule here is registered there in the same commit (Skill Evolution Protocol).
 `dsl.META["spec_version"] = "3.0"` declares the derivation-first format.
 
@@ -59,9 +59,9 @@ not caps.
 | # | Chapter | Min | What must be on screen |
 |:-:|---|:-:|---|
 | 1 | **Prompt, clarifying Q&A and C4 context** | 6–8 | Cold-open hook; the *what this question grades* table (weak against strong signal); the thesis; **the scale line** (§3.1); 4–6 clarifying questions asked aloud and answered by the interviewer; numbered FRs; quantified NFRs; the **properties** (safety and liveness, each with a slug, §4.3); IN/OUT scope; the **C4 system context (L1)** with synchronous `[HTTPS]` and asynchronous `[Event]`/`[Batch]` boundaries drawn distinctly; the **background primer** when the design leans on a domain concept (§3.7); "the core is N things" |
-| 2 | **Back-of-the-envelope** | 10–14 | 5–7 **major numbers, each a causal chain** (§3.3): arithmetic **from the scale line** → the threshold it is compared with → the naive design and how it breaks → what it forces and where it is used later; always a **contention estimate** when the crux is a race and a **derived latency budget** (the bar); a closing summary table |
-| 3 | **API contracts and the data model** | 20–28 | **3.1 Journeys → API** (§3.4): one journey per core FR as a sequence, then its contract built field by field (`api_build()`), every field tagged with what needs it, unneeded fields cut aloud, a closing table of all interfaces; **3.2 Entities and names** (§3.5): the conceptual Chen ERD, then a slide per non-obvious name or boundary; **3.3 Physical**: the same physical ERD built column group by column group (`erdsvg` stages); the lifecycle as a state machine with only what the FRs need |
-| 4 | **The design, driven by challenges** | 40–65 | **V1 is the C4 container view** (L2, `c4-diagrams`), the simplest design that satisfies the happy path and is already correct on one key (the obvious algorithm choice is made in V1, not spent on a challenge), technologies on the boxes; its happy path walked once as a numbered flow; then **4–6 interviewer challenges** (§5), each a sub-chapter 4.1 … 4.6 that breaks the design and fixes it with a C4 delta (V2, V3, V4 …) or a C4 component zoom (L3), introducing the mechanism, the technology card, and the **ERD and API deltas** the mechanism needs **at that moment**; the crux challenge deep-dives its 1–2 closest **runner-ups** before the pick (§4.2) |
+| 2 | **Back-of-the-envelope** | 6–10 | **Spec 3.1: one or two deciding numbers, derived** (§3.3): givens with their source, numbered LaTeX equations (`derive()`), then the causal chain (`estimate(..., deciding=True)`) → the threshold → the naive design and how it breaks → what it forces and where it is used later; **every other number one line** in one table (`brief()`), with the **contention estimate** when the crux is a race and the **derived latency budget** among its rows. *(Spec 3.0: 5–7 causal chains and a summary table.)* |
+| 3 | **API contracts and the data model** | 20–28 | **3.1 Journeys → API** (§3.4): one journey per core FR as a sequence, then its contract built field by field (`api_build()`), every field tagged with what needs it, unneeded fields cut aloud, a closing table of all interfaces; **3.2 Entities and names** (§3.5): the conceptual Chen ERD, then a slide per non-obvious name or boundary; **3.3 Physical**: the same physical ERD built column group by column group (`erdsvg` stages); the lifecycle as a state machine with only what the FRs need, **staged** when later stages add states (§3.5); **spec 3.1: the protocol written formally** after its derivation: OpenAPI / AsyncAPI / protobuf (`spec()`), request and response pairs (`wire()`) |
+| 4 | **The design, driven by challenges** | 40–65 | **V1 is the C4 container view** (L2, `c4-diagrams`), **mature**: it already carries everything chapter 2's deciding numbers force and every mechanism the FRs need on the happy path (fan-out, conflict handling, the log's topology), each explained one level down in V1, not spent on a challenge; technologies on the boxes; its happy path walked once as a numbered flow; then **3–4 interviewer challenges** (§5; spec 3.0: 4–6), each a sub-chapter 4.1 … 4.6 that breaks the design and fixes it with a C4 delta (V2, V3, V4 …) or a C4 component zoom (L3), introducing the mechanism, the technology card, and the **ERD and API deltas** the mechanism needs **at that moment**; the crux challenge deep-dives its 1–2 closest **runner-ups** before the pick (§4.2) |
 | 5 | **When you don't need all this** | 3–5 | The simpler design at 10–100× lower scale, marked ALTERNATE (§3.2); what it gives up; **the crossover number** from chapter 2 |
 | 6 | **Recap, trade-offs and follow-ups** | 5–7 | The final container view with mechanism badges; **then each component view a challenge opened, with a badge on every component a fix touched** (`recap-<comp>` in `views.json`); the whole physical ERD, once; the stack against its rivals (from `stack.json`); the common mistakes; the follow-up questions an interviewer asks next (`followups()`); the thesis again |
 
@@ -102,6 +102,17 @@ window) whenever the crux is a race, and a **derived latency budget**: each stag
 NFR, so the viewer hears why the window is 2 s and not 4 s. At most 7 major numbers; the rest go in the closing summary table
 (which keeps the compact `number · arithmetic · decision` form the recap sheet uses).
 
+**Spec 3.1 (2026-12-21): one or two deciding numbers, derived; the rest in one line.** In a real round there is time to
+compute one or two numbers carefully, and choosing them is the skill. Pick the **one or two that decide the shape of the design**
+— usually the ones that draw the line against chapter 5's simpler design (SD-102: objects per workspace against a device, and
+peak sessions against one server). Each gets a **derivation** slide, `derive(kicker, title, givens, steps, say, ref)`: a givens
+table (symbol in LaTeX, value, where it comes from: the scale line, a clarifying answer, or *illustrative*), then 2–5 **numbered
+equations** in LaTeX (`r"S = N\,s = 5\times10^{6}\times1\,\mathrm{KB}"`, rendered to MathML), each with a short gloss; the last
+is the result and is highlighted. Then the same `ref` as a four-beat `estimate(..., deciding=True)`. Every other number is one
+row of `brief(kicker, title, rows, say)`: the number, its arithmetic in one line, what it decides, where it is used (`kind=
+"contention"` / `"budget"` rows satisfy those two mandatory estimates). Say the brief, do not derive it. Gates: 1–2 deciding
+numbers, each with an earlier `derive()` of the same `ref`; at most one non-deciding full `estimate()`; a `brief()` table.
+
 The gate: `estimate()` refuses an empty beat; `gen.py` refuses a `used_in` id that no later slide defines (`challenge()` defines
 `C<n>`, a version's `vtag` defines `V<n>`, `chapter()` defines `ch<n>`, `runner_up()` defines its id, `anchor()` anything else).
 
@@ -118,6 +129,15 @@ Chapter 3.1 runs **one journey per core FR**:
 4. **The response**, field by field, the same way.
 5. **API deltas in challenges**: a field a challenge's mechanism introduces (a version, a sequence number, an offer ID) is added
    there with `api_build(..., delta=True)`: the known lines shown at once, the new ones revealed and marked NEW.
+
+6. **Spec 3.1: then the contract formally**, the way one team hands it to another: `spec(kicker, title, src, say, notation)`
+   in the standard notation for the transport — **OpenAPI 3.1** for HTTP, **AsyncAPI 3.0** for a socket or event protocol
+   (channels, operations with `action: send|receive` and `reply`, message payloads), **protobuf** for gRPC — split across
+   slides at 12 lines × 56 characters, references abbreviated and said so in `notation`. Then at least one
+   **request/response pair** on the wire (`wire()`) per core operation. When a response has several kinds of change (put,
+   patch, delete, evict …), a table says **which one the server sends, decided from what** (the version a client holds, whether
+   the object still matches), and a patch names the **base** it applies to. A viewer who missed the field-by-field build must be
+   able to read the protocol from these slides alone.
 
 The gate: an untagged revealed field fails `gen.py`; so does a tag that is not a declared FR (`dsl.frs()`), property
 (`dsl.props()`) or consumer (`dsl.consumers()`); so does a field introduced twice for the same endpoint. The table of all
@@ -136,6 +156,12 @@ interfaces stays as the closing slide of 3.1.
 4. **ERD versions follow the challenges**, like C4 versions: a column or table a challenge's mechanism needs is declared with
    **stage `C<n>`** (the column's fourth element, or `entity(..., since="C<n>")`) and first appears in that challenge as an ERD
    delta. Chapter 3 shows only what chapters 1–3 justify. The recap shows the whole model once (`reveal="none"`).
+
+5. **The lifecycle grows with the design, and the recap shows it final.** A chapter-3 state machine that later stages extend
+   is **one** `statesvg.States(..., stages=("3", "V1", "C1", …), name=…)`; each state and transition carries `since=`. Chapter 3
+   saves `upto="3"`; each version or challenge that adds a state or transition shows it as a delta right after its mechanism
+   (`save(upto=…, reveal="new")`: the old machine at once, the new parts marked NEW in yellow and amber); the recap (chapter 6)
+   shows the whole machine once (`reveal="none"`). Never say "this is not final" and leave it there (SD-102's slide 52).
 
 The gate: a delta that adds nothing fails the diagrams stage; a figure whose stage is later than the slide's chapter fails
 `gen.py` (a column before its problem); a column introduced by two figures fails; in a staged model a merged pseudo-column
@@ -214,6 +240,13 @@ alternatives, each with the property or failure that rules it out**; cite the bu
 stack as one table (`ST.summary()`). **`stack.json` is the only place a technology choice is written** (the kit's `stack.py` reads
 it); the container technology lines on the C4 boxes live in `workspace.dsl`. A choice changed in one place only is a defect.
 
+**A log or queue is shown with its topology** (spec 3.1): the topics, the producer, **the partition key and why** (the order
+the design needs, and what breaks with the rejected keys), the partition count derived from a number, the retention and what
+it is for, and **every consumer and how it reads** (a consumer group, or partitions assigned by ownership). Write it as
+`topology` in the container's `stack.json` entry (`topics`, `key_why`, `partitions_why`, `keys_rejected`); `ST.topology(id)`
+returns the table. "Partitioned by X" on a card with no slide saying who reads which partition is a defect: the viewer will ask
+who consumes what, and whether every reader sees every event.
+
 Rules: a product is named only after its mechanism has been explained; prefer the boring, operable choice and say so; the rejected
 alternative is the one an interviewer will actually name.
 
@@ -232,9 +265,18 @@ Each challenge is a sub-chapter (`challenge(n, total, title, question)`) of 3–
 | 7 Second fix | Candidate | a zoom, a sequence or cards | The next mechanism, or an honest limit and what it costs |
 | 8 "If asked, I'd say" | Key-line voice | `say_slide([...])`: three short takeaways on screen, one per `[+]` | The 2–4 sentence answer for the real round, spoken in full (never printed as a paragraph); then the coach's one-line bridge: "that fix creates the next question" |
 
-Choosing the challenges: ordered so each fix creates the next question; at least one each of correctness, overload, failure
-recovery and observability; **the last is always "how would you know it is broken?"**; the crux gets the most depth. Four to six,
-chosen for coverage, not to save minutes.
+Choosing the challenges: ordered so each fix creates the next question; **the crux first**, then failure recovery or operations;
+**the last is always "how would you know it is broken?"**; the crux gets the most depth. **Spec 3.1: three or four challenges on
+a mature V1.** A mechanism the happy path needs at the stated scale (fan-out, conflict handling and rebase, coalescing, the
+log's key) belongs in V1, explained there one level down, not saved for a challenge: a challenge is a *failure* of a sound
+design (a revocation race, a deploy, a silent wrong screen), not a missing basic. *(Spec 3.0: four to six.)*
+
+**Every term is defined on first use** (spec 3.1). Jargon a viewer cannot look up from the slide (*after-image*, *coalesce*,
+*fingerprint*, *held versions*, *fan-out*, *rebase*) is defined in the primer vocabulary or on the slide where it first appears,
+with its synonyms ("held versions, also called the session's fingerprint"), and a mechanism that is named (*coalesce*) is shown
+as code or a sequence once. **The final views must match the narration**: an arrow the narration says was removed is not on the
+recap view, a component the narration retires is not in the workspace, and a reader of the recap can say for each container
+what it reads and what it writes.
 
 **Versions follow the challenges.** V1 is the first container view. Each challenge whose fix adds a container carries the design
 forward as the next version (V2, V3 …), drawn as a delta on the same master layout (boxes never move: `views.json` cuts versions
@@ -481,11 +523,12 @@ A reference solution is not done until every line holds.
 - [ ] "What this question grades" near the start; the scale line opens chapter 1 and every number traces back to it
 - [ ] Properties stated as safety and liveness with slugs; every mechanism names the property it protects
 - [ ] C4 context (L1) in chapter 1 with sync and async boundaries drawn distinctly
-- [ ] Chapter 2: 5–7 major numbers, each a causal chain (calculation, labelled threshold, naive design and how it breaks, forces) with `used_in` resolving to later slides; a contention estimate when the crux is a race; a derived latency budget; a summary table
-- [ ] Chapter 3.1: one journey per core FR; each contract built field by field with `api_build()`, every field tagged; unneeded fields cut aloud; the interfaces table
-- [ ] Chapter 3.2–3.3: the conceptual Chen ERD and a naming slide for each non-obvious entity; the physical model built column group by column group; no column before the problem that needs it (`since`); the lifecycle as a state machine with only what the FRs need
+- [ ] Chapter 2 (spec 3.1): 1–2 deciding numbers, each derived (`derive()`: givens with sources, numbered LaTeX equations) then a causal chain with `used_in` resolving to later slides; every other number one row of `brief()`, including the contention estimate when the crux is a race and the derived latency budget *(spec 3.0: 5–7 causal chains and a summary table)*
+- [ ] Chapter 3.1: one journey per core FR; each contract built field by field with `api_build()`, every field tagged; unneeded fields cut aloud; the interfaces table; (spec 3.1) the contract written formally (`spec()`: OpenAPI / AsyncAPI / protobuf) with request/response pairs (`wire()`), and the rule for choosing between kinds of change
+- [ ] Chapter 3.2–3.3: the conceptual Chen ERD and a naming slide for each non-obvious entity; the physical model built column group by column group; no column before the problem that needs it (`since`); the lifecycle as a state machine with only what the FRs need, staged when it grows, each stage shown as a delta and the final machine in the recap
 - [ ] V1 is the C4 container view with technologies; its happy path is one numbered flow
-- [ ] 4–6 challenges chosen for coverage, every beat of §5; each fix one level down with a Rejected line and its ERD/API deltas; the last is observability; each ends with "if asked, I'd say"
+- [ ] A mature V1 (every mechanism the happy path needs, one level down) and 3–4 challenges (spec 3.1; 4–6 at spec 3.0), every beat of §5; each fix one level down with a Rejected line and its ERD/API deltas; the last is observability; each ends with "if asked, I'd say"
+- [ ] Every log or queue shown with its topology (topics, key and why, partitions, retention, consumers and how they read); every jargon term defined on first use; the recap views match the narration (no retired box, no removed arrow)
 - [ ] The crux challenge: options matrix → 1–2 runner-ups (drawn on the V1 whiteboard marked RUNNER-UP, how it works and where it breaks as sequence diagrams tied to a chapter-2 number, what the pick keeps) → the pick's mechanism
 - [ ] Versions V2, V3 … are deltas of one master layout (0 px shift); each container a challenge enters is shown as its whole component view once, and its zooms dim that same picture; no ad-hoc sketches, no PlantUML
 - [ ] Mechanisms, options and technology cards appear inside the challenge that needs them; no separate theory chapter or technology tour (the §3.7 primer teaches only a leaned-on concept)

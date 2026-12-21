@@ -59,14 +59,14 @@ Here is the hook, as one picture. At ten oh two, a task in a private project is 
 | **Requirements** | “Sync everything”, one freshness | Asks what fits on a phone, how fresh, how long offline, what revocation means |
 | **Correctness** | Stops sending updates on revoke; whole-row last write wins | Eviction pushed to the device; no lost edit; one order per workspace |
 | **Trade-offs** | Full replica, or REST polling | Partial sync by query; fan-out by key, not by re-query; a stated conflict policy |
-| **Depth** | Stops at “WebSockets and Kafka” | Fingerprints, cursors, rebase, scope tombstones |
+| **Depth** | Stops at “WebSockets and Kafka” | Held versions, cursors, the partition key, rebase, scope evictions |
 | **Operations** | Socket uptime | Deploys without storms, lag SLOs, divergence audits, revocation canaries |
 
 > [!IMPORTANT]
 > **Coach · what is graded here.** Losing access is a write. It has to reach the device like any other.
 
 > [!IMPORTANT]
-> **Coach:** What this question grades. Requirements: what fits on a phone, how fresh it must be, how long a device can be offline, and what it means to lose access. Correctness: an eviction pushed to the device, no edit lost silently, and one order that every client agrees on. Trade-offs: partial sync by query instead of a full replica, fan-out by key instead of re-running queries, and a conflict policy you state out loud. Depth: fingerprints, cursors, rebase, and tombstones by scope. Operations: deploying the tier that holds two million sockets, and knowing a client is wrong before its user does.
+> **Coach:** What this question grades. Requirements: what fits on a phone, how fresh it must be, how long a device can be offline, and what it means to lose access. Correctness: an eviction pushed to the device, no edit lost silently, and one order that every client agrees on. Trade-offs: partial sync by query instead of a full replica, fan-out by key instead of re-running queries, and a conflict policy you state out loud. Depth: what the server knows each device holds, cursors, why the log is keyed the way it is, rebase, and evictions by scope. Operations: deploying the tier that holds two million sockets, and knowing a client is wrong before its user does.
 
 And the rule I'll keep all round: losing access is a write. It has to reach the device like any other.
 
@@ -158,12 +158,12 @@ Liveness. `[L1-live-in-500ms]`: a remote edit reaches every open view of it with
 
 <sub>Requirements · scope</sub>
 
-- **In scope.** The client store and mutation queue, subscriptions, the change feed, invalidation, deltas, revocation, offline, deploys.
+- **In scope.** The client store and mutation queue, subscriptions, the change feed, fan-out, deltas, revocation, offline, deploys.
 - **Out, on purpose.** Rich-text co-editing inside a description. Attachment bytes. Notifications. Defining the permission model. Reporting.
 
 A description is one field here; character-level merging is a different question.
 
-In scope: the client store and its mutation queue, subscriptions, the change feed, invalidation, deltas, revocation, offline, and how this all deploys. Out, on purpose: rich-text co-editing inside a description, attachment bytes, notifications, defining who may see what, and reporting. Memberships are data I sync; I don't design the policy. One of those I'd say aloud: a description is one field here. Merging characters inside it is a different question, with different answers.
+In scope: the client store and its mutation queue, subscriptions, the change feed, fan-out, deltas, revocation, offline, and how this all deploys. Out, on purpose: rich-text co-editing inside a description, attachment bytes, notifications, defining who may see what, and reporting. Memberships are data I sync; I don't design the policy. One of those I'd say aloud: a description is one field here. Merging characters inside it is a different question, with different answers.
 
 #### The system in its context, before any boxes inside it
 
@@ -187,13 +187,13 @@ Before any boxes inside it, the system in its context. The member, on web, mobil
 
 Before the numbers, the one piece of background this design leans on: local-first sync. Ink and Switch's essay on local-first software is the classic statement of the idea. A member marks task seventy-seven done. The UI doesn't call a server. It appends a mutation to a pending queue on the device: number forty-two, set status, task seventy-seven, done. What the screen shows is the server's rows with the pending mutations applied on top. An overlay. So the change is visible in the same frame. The queue pushes mutation forty-two to the server when it can. The server commits it: task seventy-seven is now at version nine thousand and one. The change comes back as a delta, with an acknowledgement of forty-two. And forty-two leaves the queue, because the server's state now says the same thing. The overlay is empty again.
 
-#### One ordered feed, followed by a cursor
+#### One order per workspace, followed by a cursor
 
 <sub>Background · local-first sync 2 of 3</sub>
 
-![An ordered feed per workspace and a cursor: catch-up is 'everything after N'](video/svg/primer-cursor.svg)
+![One order per workspace and a cursor: catch-up is 'the rows changed after N'](video/svg/primer-cursor.svg)
 
-The second idea: one ordered feed per workspace. Every committed change in workspace w-one gets the next number: eight thousand nine hundred and ninety, and so on, up to nine thousand and one. The database already keeps such a log for its replicas; PostgreSQL's logical decoding, in its documentation, is how you read it as changes. A phone goes offline with its cursor at eight thousand nine hundred and ninety. When it's back it says: hello, my cursor is eight nine nine oh. The server reads the feed after that number, Finds eleven changes, And sends eleven patches in order. The cursor moves to nine thousand and one. And if a patch is sent twice, nothing breaks: a version never goes backwards.
+The second idea: one order per workspace. Every commit in workspace w-one takes the next number, eight thousand nine hundred and ninety, and so on. And every row keeps the number of the commit that last wrote it: its version. The database already keeps its changes in that order in its write-ahead log; PostgreSQL's logical decoding, in its documentation, is how you read that log as a stream of changes. A phone goes offline with its cursor at eight thousand nine hundred and ninety. When it's back it says: hello, my cursor is eight nine nine oh. The server asks for the rows in this phone's views with a version above that number. Eleven rows. Task seventy-seven changed three times while the phone was away, but it's one row, the newest. They go down in order, and the cursor moves to nine thousand and one. And if a row is sent twice, nothing breaks: a version never goes backwards.
 
 #### The words this video uses, and where
 
@@ -202,139 +202,130 @@ The second idea: one ordered feed per workspace. Every committed change in works
 | Term | Meaning | Used in |
 |---|---|---|
 | **local store** | the device's database of rows, each with its server version | FR1; chapter 3 |
-| **mutation** | a named, idempotent edit: `setStatus(t-77, done)`, not a row | FR2; challenge 3 |
-| **overlay · rebase** | pending mutations shown on top; re-applied on the newest server state | challenge 3 |
-| **sequence · cursor** | the workspace's commit order; the last one a client has | FR4; challenges 3, 4 |
-| **projection · subscription** | a named query a client asks for; the objects it holds because of it | chapter 3; challenge 2 |
-| **tombstone · eviction** | an order to delete what the client holds | challenge 1 |
+| **mutation** | a named, idempotent edit: `setStatus(t-77, done)`, not a row | FR2; V1 |
+| **overlay · rebase** | pending mutations shown on top; re-applied on the newest server state | V1 |
+| **sequence · cursor** | the workspace's commit order; the last one a client has | FR4; challenge 2 |
+| **projection · subscription** | a named query a client asks for; the objects it holds because of it | chapter 3; V1 |
+| **after-image · coalesce** | a row as the commit left it; keep only the newest per object in a window | V1 |
+| **held versions · eviction** | what the server knows each session holds; an order to delete some of it | V1; challenge 1 |
 
-Six terms, so nothing later is new vocabulary. The local store: the device's database of rows, each with the version the server gave it. A mutation: a named, idempotent edit, set status of task seventy-seven to done. Not a row. Challenge three depends on that. The overlay and the rebase: pending mutations shown on top, and re-applied on the newest server state when it arrives. The sequence and the cursor: the workspace's commit order, and the last number a client has. A projection is a named query a client asks for, like the board of a project. A subscription is that request, and the objects the client holds because of it. And a tombstone, or an eviction: an order to delete something the client holds. Challenge one is about it.
+Seven terms, so nothing later is new vocabulary. The local store: the device's database of rows, each with the version the server gave it. A mutation: a named, idempotent edit, set status of task seventy-seven to done. Not a row. V1 depends on that. The overlay and the rebase: pending mutations shown on top, and re-applied on the newest server state when it arrives. The sequence and the cursor: the workspace's commit order, and the last number a client has. A projection is a named query a client asks for, like the board of a project. A subscription is that request, and the objects the client holds because of it. An after-image is the row exactly as a commit left it: every column, not only the ones that changed. Change capture gives it to us for free. To coalesce is to keep only the newest after-image of each object over a short window: three changes to one task in fifty milliseconds become one. And held versions: for every open session, which objects it holds and at which version. Some people call this the session's fingerprint. An eviction is an order to delete some of what a session holds. Challenge one is about that.
 
 ## 2 · Estimates
 
-*Seven numbers, each one ending in a decision*
+*Two numbers decide this design; the rest get one line*
 
-Numbers next. For each one I'll say what it's compared with, what the obvious design is, how that design breaks at this number, and what it forces. Seven numbers, all from the scale line, all illustrative, not any company's real figures.
+Numbers next. In a real round I have time to work out one or two numbers carefully, so I pick the two that decide the shape of the design. Here they're the size of a workspace against a device, and the peak number of sessions against one server. Below both lines, a much simpler design is right; above them, it's the design in this video. I'll derive those two step by step, and give every other number one line. All of them are illustrative.
 
-#### The biggest workspace is 5 GB; a member's working set is 40 MB
+#### Does a workspace fit on a device?
 
-<sub>Estimates · 1 of 7 · what fits on a device</sub>
+<sub>Estimates · deciding number 1 of 2</sub>
 
-- **1 · Calculation.** 5 M objects × 1 KB = **5 GB**; at 10 Mbit/s ≈ **67 min**. A member: 20 projects × 2,000 = 40 k × 1 KB = **40 MB** ≈ 32 s
-- **2 · Threshold.** A phone app's local store: about **200 MB** is a comfortable budget *(illustrative)*
-- **3 · The naive design.** Sync the whole workspace: **25 ×** the budget, and an hour before the first screen
-- **4 · Forces.** **Partial sync by declarative projections**: the device holds what its member opens; search runs on the server
+| Given | Value | From |
+|---|---|---|
+| $N_{ws}$ | 5 × 10⁶ objects | scale line: the largest workspace |
+| $s$ | ≈ 1 KB per object | a task and its fields (illustrative) |
+| $N_{m}$ | 20 projects × 2,000 tasks | clarifying question 1: what a member opens |
+| $B$ | 10 Mbit/s | a phone on a mobile link (illustrative) |
+
+$$
+S_{ws} = N_{ws}\, s = 5\times10^{6} \times 1\,\mathrm{KB} \approx 5\,\mathrm{GB} \\quad (1)
+$$
+*the workspace, on one device*
+
+$$
+t_{ws} = \frac{8\,S_{ws}}{B} = \frac{4\times10^{10}\,\mathrm{bit}}{10^{7}\,\mathrm{bit/s}} \approx 67\,\mathrm{min} \\quad (2)
+$$
+*before the first screen*
+
+$$
+S_{m} = N_{m}\, s = 4\times10^{4} \times 1\,\mathrm{KB} = 40\,\mathrm{MB} \\quad (3)
+$$
+*what a member opens: about 32 s*
+
+$$
+N^{*} = \frac{t^{*} B}{8\,s} = \frac{40\,\mathrm{s} \times 10^{7}}{8\times10^{3}} = 5\times10^{4} \\quad (4)
+$$
+*the line: whole workspace below*
+
+The first deciding number: does a workspace fit on a device? What I'm given, each from the scale line or a clarifying answer. N w s, the largest workspace: five million objects. S, about a kilobyte per object: a task and its fields. Illustrative. N m, what a member actually opens: about twenty projects of two thousand tasks. And B, a phone on a mobile link: ten megabits a second, also illustrative. Equation one: the whole workspace is N w s times s, five million kilobytes: about five gigabytes on one device. Equation two: how long that takes to download. Eight bits a byte, so forty billion bits over ten million bits a second: about four thousand seconds, sixty-seven minutes before the first screen. Equation three: the member's working set instead. Forty thousand objects, forty megabytes: about thirty-two seconds the first time, then only changes. And equation four turns it around: if I accept about forty seconds for a first full download, t star, the largest workspace I can ship whole is t star times B over the size of one object in bits: about fifty thousand objects. That's the line I'll come back to in chapter five.
+
+#### A workspace is 25 × a phone's budget: sync what the member opens
+
+<sub>Estimates · deciding number 1 of 2</sub>
+
+- **1 · Calculation.** **5 GB** and **67 min** for the workspace; **40 MB** and 32 s for a member's working set; the line at **N* ≈ 50 k objects**
+- **2 · Threshold.** A phone app's local store is comfortable at about **200 MB**, and a first screen within a minute *(illustrative)*
+- **3 · The naive design.** Replicate the whole workspace to every device: **25 ×** the budget, an hour before the first screen
+- **4 · Forces.** **Partial sync by declarative projections**: a device holds what its member opens; search runs on the server. Below **50 k objects**, the whole workspace (chapter 5)
 
 *Used in:* V1 · Chapter 5
 
-The first number decides what a client even is. The largest workspace: five million objects at about a kilobyte each, five gigabytes. On a ten-megabit mobile link, sixty-seven minutes to download. A member's working set is about twenty projects of two thousand tasks: forty thousand objects, forty megabytes, about half a minute the first time. What do I compare it with? A phone app's local store is comfortable at around two hundred megabytes. That's illustrative; the order of magnitude is what matters. So the naive design, sync the whole workspace to every device, is twenty-five times the budget, and an hour before the first screen. That forces partial sync. The client asks for declarative projections, the board of project five, my tasks, and holds what its member opens. Anything beyond that, like full-text search, runs on the server. You'll see it in V1, and in chapter five as the crossover for the simple version.
+As a causal chain, briefly, because the derivation is on the previous slide. Five gigabytes and an hour, against forty megabytes and half a minute. A phone's store is comfortable around two hundred megabytes. So shipping the workspace is twenty-five times the budget. That forces partial sync: a device holds what its member opens, and search runs on the server. It shapes V1, and it's half of chapter five's line.
 
-#### 50 k writes a second become 400 k deliveries
+#### How many servers, and what does each change cost?
 
-<sub>Estimates · 2 of 7 · fan-out</sub>
+<sub>Estimates · deciding number 2 of 2</sub>
 
-- **1 · Calculation.** 50 k writes/s × ~**8** open sessions per changed object = **400 k deltas/s**
-- **2 · Threshold.** One PostgreSQL shard: about **10 k** projection queries a second *(illustrative)*
-- **3 · The naive design.** Re-run each affected subscription's query: **400 k queries/s**; one automation in a hot workspace: 10,000 × 5,000 = **50 M** on one shard
-- **4 · Forces.** **Invalidate by key**: the change's own after-image is the data; diff in memory, no query per delivery
-
-*Used in:* Challenge 2
-
-Second, fan-out. Fifty thousand writes a second at peak, and each changed object is open on about eight sessions: the people looking at that project. Four hundred thousand deliveries a second. The threshold: a PostgreSQL shard runs roughly ten thousand projection queries a second, illustrative. The naive design re-runs each affected subscription's query when something changes. Four hundred thousand queries a second. And one automation that edits ten thousand tasks in a workspace where five thousand people are online is fifty million queries, on the one shard that holds that workspace. So the change itself must be the data. The change feed carries the row's after-image; a server matches it to sessions by key and diffs in memory, with no query per delivery. That's challenge two.
-
-#### A board is 2 MB; the change is 100 bytes
-
-<sub>Estimates · 3 of 7 · what crosses the wire</sub>
-
-- **1 · Calculation.** A board: 2,000 tasks × 1 KB = **2 MB**; a status patch ≈ **100 B**, 20,000 × smaller. Fingerprints: 2 M sessions × 5 k objects × 16 B = **160 GB** = 40 × 4 GB
-- **2 · Threshold.** A phone at 10 Mbit/s: 2 MB is **1.6 s** per change, three times the whole 500 ms budget
-- **3 · The naive design.** Resend the query result: 400 k × 2 MB = **800 GB/s**, and 1.6 s on every phone for every change
-- **4 · Forces.** Per-session **fingerprints** (object → version) on the server; send only **changed fields**, and objects that **enter or leave**
-
-*Used in:* V1 · Challenge 4
-
-Third: what actually crosses the wire. A project board is two thousand tasks, two megabytes. A status change is about a hundred bytes: twenty thousand times smaller. To send only the change, the server must know what each session already has: an object ID and a version, sixteen bytes. Two million sessions holding five thousand live objects each is a hundred and sixty gigabytes, four gigabytes on each of forty servers. The threshold is a phone: two megabytes on ten megabits is a second and a half, three times the whole half-second budget. The naive design resends the query's result on every change. Eight hundred gigabytes a second across the fleet, and a second and a half on every phone. So the server keeps fingerprints per session, and sends only changed fields, plus objects that enter or leave the view. V1 does this from the start. Challenge four asks where those fingerprints live when a server restarts.
-
-#### One project made private: 4,950 messages, not 10 million
-
-<sub>Estimates · 4 of 7 · revocation</sub>
-
-- **1 · Calculation.** p7 made private, 5,000 sessions open, **4,950** lose it × ~2,000 tasks each = **9.9 M** per-object tombstones ≈ 400 MB. Resync instead: 4,950 × 40 MB ≈ **200 GB**
-- **2 · Threshold.** `[S1-revoked-means-gone]`: gone from the device within **1 s** online
-- **3 · The naive design.** A tombstone per object, or a full resync of every affected session: 400 MB or 200 GB, for one admin's click
-- **4 · Forces.** **One tombstone per lost scope** per session, on a **priority lane**; reach re-checked for each held object
-
-*Used in:* R2 · Challenge 1 · Challenge 2
-
-Fourth, the number behind the crux. An admin makes project seven private while five thousand people have it open. Four thousand nine hundred and fifty of them lose access, and each holds about two thousand of its tasks. One tombstone per object is nine point nine million messages, about four hundred megabytes. Resyncing those sessions instead is four thousand nine hundred and fifty times forty megabytes: two hundred gigabytes. The threshold is the property, `[S1-revoked-means-gone]`: gone within one second. So the naive answers, a tombstone per object or a full resync, cost four hundred megabytes or two hundred gigabytes for one click. That forces one tombstone per lost scope, per session: evict project seven. Sent on a lane that overtakes data. And the server re-checks reach for each held object, because a task can still be visible through another project. It's the number that breaks runner-up R2, it's challenge one's fix, and it comes back in challenge two.
-
-#### 40 servers; one naive restart reads 250 M rows
-
-<sub>Estimates · 5 of 7 · sockets and restarts</sub>
-
-- **1 · Calculation.** 2 M sessions ÷ ~50 k per server = **40**. Restart one that also loads data: 50 k sessions × 5 k rows = **250 M rows** in ~30 s ≈ **8 M rows/s**
-- **2 · Threshold.** The database fleet's spare read capacity: about **1 M rows/s** *(illustrative)*
-- **3 · The naive design.** Sync servers that hold sockets *and* run queries, rolled one at a time: **40 stampedes** per deploy
-- **4 · Forces.** Servers that hold sockets **apart from** loaders; **resumable cursors**; a slow, jittered drain: 2 M over 30 min ≈ **1,100/s**
-
-*Used in:* Challenge 4
-
-Fifth, connections. Two million sessions at about fifty thousand per server: forty servers. Now restart one that also loads data. Fifty thousand sessions reconnect elsewhere, each re-hydrating five thousand rows: two hundred and fifty million row reads in about thirty seconds. Eight million rows a second. The database fleet has maybe a million rows a second to spare, illustrative. So the naive design, one tier that holds sockets and runs queries, rolled one server at a time, is forty stampedes every deploy. It forces three things: the socket tier apart from the loading tier, cursors so a reconnect is a catch-up and not a reload, and a slow, jittered drain. Two million over thirty minutes is eleven hundred a second. Challenge four.
-
-#### 50 offline edits: ~12 collide on the object, ~1–2 on the field
-
-<sub>Estimates · 6 of 7 · conflicts after offline</sub>
-
-- **1 · Calculation.** 5 days offline, 50 queued edits; 5 % of a working set changes a day → 25 % → **~12** edits on changed objects; 15 fields, ~2 touched → 12 × 2/15 ≈ **1.6**
-- **2 · Threshold.** `[S2-no-lost-edit]`: no edit is lost silently
-- **3 · The naive design.** Last write wins on the **whole object**: ~12 edits silently lost, one side or the other
-- **4 · Forces.** **Field-level** order by the server; **named mutators** re-run on current rows (rebase); rejections shown
-
-*Used in:* Challenge 3
-
-Sixth, a contention estimate, because offline editing is a race with a long window. A phone is offline for five days with fifty queued edits. About five percent of a working set changes each day, so a quarter of it in five days: about twelve of the fifty edits touch an object someone else changed. A task has about fifteen fields and each side touches one or two, so same-field collisions are about one or two. The threshold is a property: `[S2-no-lost-edit]`. The naive design is last write wins on the whole object: twelve edits silently lost, one side or the other. It forces two things: order per field, decided by the server, which removes ten of the twelve; and named mutators that re-run against current rows, which handles the rest and the invariants. That's rebase. Challenge three.
-
-#### Why a push on a held socket, and no read on the way
-
-<sub>Estimates · 7 of 7 · the latency budget</sub>
-
-- **1 · Calculation.** 500 − 100 CDC − 80 invalidator (50 ms window) − 20 match and diff − 150 socket to a phone − 30 apply = **120 ms** spare
-- **2 · Threshold.** `[L1-live-in-500ms]`: a remote edit on an open view within **500 ms**, p95
-- **3 · The naive design.** Poll every 2 s: the wait alone averages **1 s**; a database read per delivery adds a queue on a busy shard
-- **4 · Forces.** **Push** on the open socket; the after-image travels, **no read** on the path; a window of at most 50 ms
-
-*Used in:* V1 · R1 · Challenge 1 · Challenge 2
-
-The last number is a derived budget. Start from five hundred milliseconds. Change capture to the log, a hundred. The invalidator, eighty, including a fifty-millisecond window to coalesce. Matching and diffing on the sync server, twenty. The socket to a phone, a hundred and fifty. Applying and rendering, thirty. A hundred and twenty milliseconds are spare. The threshold is the requirement: `[L1-live-in-500ms]`. The naive design polls every two seconds: the wait alone averages one second. And a database read per delivery puts a queue in the path exactly when a shard is busy. So it's a push on a socket that's already open, the after-image travels with the change, no read on the path, and any coalescing window stays under fifty milliseconds. V1 uses it; so does the revocation target, runner-up R1, and challenge two's lanes.
-
-#### 500 milliseconds, stage by stage, with the spare named
-
-<sub>Estimates · the budget as one bar</sub>
-
-*initial target · p95*
-
-![The freshness budget for a remote edit: 100 + 80 + 20 + 150 + 30 = 380 ms of 500; 120 ms spare](video/svg/budget.svg)
-
-The same budget as one bar: a hundred for change capture, eighty in the invalidator, twenty on the sync server, a hundred and fifty to the phone, thirty to apply, and a hundred and twenty spare, for a slow mobile network.
-
-#### Eight numbers and the decision each one made
-
-<sub>Estimates · summary</sub>
-
-| Number | Arithmetic | Decision it forced |
+| Given | Value | From |
 |---|---|---|
-| **5 GB → 40 MB** | 5 M × 1 KB · 40 k × 1 KB | partial sync by projection; search on the server |
-| **400 k deltas/s** | 50 k/s × ~8 sessions | invalidate by key; after-images; no re-query |
-| **2 MB → 100 B** | 2,000 × 1 KB; 160 GB of fingerprints | fingerprints; changed fields only |
-| **9.9 M → 4,950** | 4,950 sessions × 2,000 tasks | scope tombstones, priority lane |
-| **250 M rows a restart** | 50 k × 5 k rows in ~30 s | sockets apart from loaders; cursors; drain |
-| **~12 → ~1.6** | 50 × 25 %; × 2/15 | field-level order; named mutators; rebase |
-| **10 k vs 40 MB** | 5 days × 5 % × 40 k; 7-day log | catch up by cursor; reset past 7 days |
+| $C$ | 2 × 10⁶ open sessions | scale line: Monday 9 a.m. |
+| $\lambda_w$ | 5 × 10⁴ writes/s | scale line: the peak |
+| $h$ | ≈ 8 sessions hold a changed object | a team on one board (illustrative) |
+| $H$ | ≈ 5,000 objects held per session | a few open views (illustrative) |
 
-On one slide, as I'd leave it on the whiteboard. Five gigabytes down to forty megabytes: partial sync by projection, search on the server. Four hundred thousand deltas a second: invalidate by key, no re-query. Two megabytes down to a hundred bytes: fingerprints and changed fields. Nine point nine million down to four thousand nine hundred and fifty: tombstones by scope, on a priority lane. Two hundred and fifty million rows a restart: sockets apart from loaders, cursors, a drain. Twelve collisions down to one or two: order per field, and named mutators. And one more I haven't said: five days offline is about ten thousand patches, a megabyte, against a forty-megabyte reset. The log keeps seven days, about a terabyte, so I catch up by cursor, and reset past seven days.
+$$
+n = \frac{C}{5\times10^{4}\ \mathrm{sockets/server}} = \frac{2\times10^{6}}{5\times10^{4}} = 40 \\quad (1)
+$$
+*servers: a change must find its one*
+
+$$
+\lambda_d = \lambda_w\, h = 5\times10^{4} \times 8 = 4\times10^{5}\,/\mathrm{s} \\quad (2)
+$$
+*deliveries, each a decision*
+
+$$
+\frac{\lambda_d}{10^{4}\ \mathrm{queries/s\ per\ shard}} = 40\ \mathrm{shards} \\quad (3)
+$$
+*if each re-ran a query*
+
+$$
+M = C\,H \times 16\,\mathrm{B} = 160\,\mathrm{GB} \Rightarrow 4\,\mathrm{GB/server} \\quad (4)
+$$
+*held versions, in memory*
+
+The second deciding number: the peak number of sessions. What I'm given. C, two million open sessions on Monday at nine, from the scale line. Lambda w, fifty thousand writes a second at the same peak. H, how many open sessions hold a changed object: about eight, a team looking at the same board. Illustrative. And H, about five thousand objects held per session: a few open views. Equation one: at about fifty thousand sockets per server, two million sessions is forty servers. So this is a distributed system from day one, and a change has to find the server that holds its readers. Equation two: deliveries. Fifty thousand writes a second times eight holders: four hundred thousand a second, and each one is a decision: send the whole object, a patch, a delete, or nothing. Equation three: if each of those decisions re-ran the view's query, at about ten thousand projection queries a second per database shard, that's forty shards' worth of reads, on top of the writes. Equation four: so the decision has to be made in memory. Each server remembers, for each session, which objects it holds at which version: sixteen bytes per pair. Two million times five thousand times sixteen bytes is a hundred and sixty gigabytes, four gigabytes on each of forty servers. That fits.
+
+#### 40 servers, 400 k decisions a second: decide in memory
+
+<sub>Estimates · deciding number 2 of 2</sub>
+
+- **1 · Calculation.** **40** servers; **400 k** deliveries/s; **4 GB** of held versions per server
+- **2 · Threshold.** One server: about **50 k sockets**; one database shard: about **10 k projection queries/s** *(illustrative)*
+- **3 · The naive design.** One server that re-queries a view on every change: 2 M sockets on one box, **400 k queries/s**
+- **4 · Forces.** **Servers that own the log by workspace**; after-images matched against **held versions in memory**, no query per delivery. Below **50 k sessions**: one server (ch. 5)
+
+*Used in:* V1 · Challenge 2 · Chapter 5
+
+As a causal chain. Forty servers, four hundred thousand decisions a second, four gigabytes of held versions each. One server holds about fifty thousand sockets; one shard, about ten thousand projection queries a second. So one server that re-queries a view on every change fails twice: on sockets and on reads. That forces V1: servers that each own a slice of the log by workspace, after-images instead of queries, and the decision in memory. Challenge two restarts them. And fifty thousand sessions is the other half of chapter five's line.
+
+#### One line each: the number, and what it decides
+
+<sub>Estimates · the other numbers</sub>
+
+| Number | Arithmetic | What it decides | Used in |
+|---|---|---|---|
+| **2 deciding numbers** | 5 GB vs 40 MB per device · 2 M sessions ÷ 50 k = 40 servers | partial sync; push after-images, decide in memory | V1 |
+| **4,950 evictions, not 9.9 M** | p7 private: 4,950 sessions × 2,000 tasks = 9.9 M; a resync: × 40 MB ≈ 200 GB | one eviction per lost scope, ahead of data | R2 · Challenge 1 |
+| **~12 → ~1.6 collisions** | 50 offline edits × 25 % changed in 5 days ≈ 12; × 2 of 15 fields | field-level mutators in server order; rebase | V1 |
+| **500 ms → 150 spare** | 500 − 100 CDC − 50 window − 20 match − 150 socket − 30 apply | push on a held socket; no read on the path | V1 · R1 |
+| **256 partitions** | 50 k/s × 1 KB = 50 MB/s ÷ ~1 MB/s ≈ 50; × 5 headroom | one topic keyed by workspace; ~6 per server | V1 |
+| **250 M rows a restart** | 50 k sessions × 5 k rows in ~30 s ≈ 8 M rows/s vs ~1 M spare | sockets apart from loaders; cursors; a drain | Challenge 2 |
+
+Every other number gets one line. In the round I'd say them, not derive them. The two deciding numbers, once more. Revocation: four thousand nine hundred and fifty evictions by scope, not ten million deletes or two hundred gigabytes of resync. Challenge one. Conflicts: of fifty offline edits, about twelve touch a changed object, and one or two the same field. So field-level named mutators, and a rebase. The latency budget leaves a hundred and fifty milliseconds spare, if the push goes on an open socket with no database read on the way. The log: fifty megabytes a second needs about fifty partitions; two hundred and fifty-six leaves headroom, about six per server. And a restart: a server that also loads data sends fifty thousand sessions to reload five thousand rows each, two hundred and fifty million rows. Challenge two.
 
 > [!IMPORTANT]
-> **Coach:** Every row ends in a decision, not a number. That's what is graded in this chapter.
+> **Coach:** Notice the choice. Two numbers derived carefully, the rest stated with their consequence. Under time pressure, choosing which number to compute is the skill.
 
 ## 3 · API and data model
 
@@ -360,7 +351,7 @@ FR1 first: a member opens the board of project five. What does the client know? 
 <sub>3.1 · API for FR1</sub>
 
 ```http
-WS /v1/sync    (one socket per client)
+WS /v1/sync?ws=w1   (one per workspace)
 Authorization: Bearer <member>
 {"op": "subscribe", "sub": 7,
  "query": "project_board",
@@ -371,14 +362,14 @@ Authorization: Bearer <member>
 
 | Field | Needed by |
 |---|---|
-| `WS /v1/sync    (one socket per client)` | **FR1** `[S1-revoked-means-gone]` |
+| `WS /v1/sync?ws=w1   (one per workspace)` | **FR1** `[S1-revoked-means-gone]` |
 | `{"op": "subscribe", "sub": 7,` | **FR1** |
 | `"query": "project_board",` | **FR1** |
 | `"args": {"project": "p5"}}` | **FR1** |
 | `{"op": "rows", "sub": 7, "seq": 9000,` | **FR1** `[L1-live-in-500ms]` |
 | `"put": [{"id": "t-77", "v": 8990, …}]}` | **FR1** `[S2-no-lost-edit]` |
 
-The contract falls out of the journey, field by field. One WebSocket per client, not per view: half a second for everyone else's edits needs a connection that's already open. The member comes from the token on the upgrade, never from a message, so no client can subscribe as someone else. `[S1-revoked-means-gone]` starts there. Subscribe, with a subscription number the client picks, so later frames can say which view they're for. The query is a name: project board. A projection a product team declared, not SQL. The client can't ask for a table. And its arguments: project p5. The answer: rows for subscription seven, as of sequence nine thousand. That number is how a client will later say where it is, for `[L1-live-in-500ms]` and offline catch-up. And put: the objects, each with its version. The version is what makes a repeated message harmless and lets every copy converge: `[S2-no-lost-edit]`.
+The contract falls out of the journey, field by field. One WebSocket per client and workspace, not per view: half a second for everyone else's edits needs a connection that's already open, and the workspace in the address lets the edge route it, which V1 will need. The member comes from the token on the upgrade, never from a message, so no client can subscribe as someone else. `[S1-revoked-means-gone]` starts there. Subscribe, with a subscription number the client picks, so later frames can say which view they're for. The query is a name: project board. A projection a product team declared, not SQL. The client can't ask for a table. And its arguments: project p5. The answer: rows for subscription seven, as of sequence nine thousand. That number is how a client will later say where it is, for `[L1-live-in-500ms]` and offline catch-up. And put: the objects, each with its version. The version is what makes a repeated message harmless and lets every copy converge: `[S2-no-lost-edit]`.
 
 #### What is not in the protocol, and why I say it out loud
 
@@ -430,35 +421,39 @@ The contract. Push, on the same socket, because the order of one client's mutati
 
 <sub>3.1 · journey for FR3</sub>
 
-![Journey FR3: the feed in commit order; the server knows which session holds the object, and at which version](video/svg/j-live.svg)
+![Journey FR3: the change in commit order, read by the server that owns the workspace's partition, sent as a patch](video/svg/j-live.svg)
 
-FR3, live updates, from the other side. Task seventy-seven is committed at nine thousand and one. The row change goes into workspace w-one's feed, in order. The sync server reads w-one's feed. It knows who holds task seventy-seven: subscription seven on the colleague's phone, at version eight nine nine oh. So it sends a delta: subscription seven, sequence nine thousand and one, status is done. The phone patches the row and re-renders: about four tenths of a second after the tap.
+FR3, live updates, from the other side. Task seventy-seven is committed at nine thousand and one. Change capture puts the row change into the change log with the workspace as its key, so all of w-one lands in one partition, say seventeen, in commit order. Sync server twelve owns partition seventeen. It isn't asked; it's already reading it, all the time. It knows who holds task seventy-seven: subscription seven on the colleague's phone, at version eight nine nine oh. So it sends a delta: patch task seventy-seven from base eight nine nine oh to version nine thousand and one, status done. The phone patches the row and re-renders: about four tenths of a second after the tap.
 
-#### delta: a patch, never the whole result
+#### delta: put, patch or del, never the whole result
 
 <sub>3.1 · API for FR3</sub>
 
 ```http
 {"op": "delta", "sub": 7, "seq": 9001,
- "patch": [{"id": "t-77", "v": 9001,
-   "set": {"status": "done"}}]}
+ "patch": [{"id": "t-77", "base": 8990,
+   "v": 9001, "set": {"status": "done"}}],
+ "put": [], "del": [],
+ "catching_up": false}
 ```
 
 | Field | Needed by |
 |---|---|
 | `{"op": "delta", "sub": 7, "seq": 9001,` | **FR3** `[L1-live-in-500ms]` |
-| `"patch": [{"id": "t-77", "v": 9001,` | **FR3** `[S2-no-lost-edit]` |
-| `"set": {"status": "done"}}]}` | **FR3** |
+| `"patch": [{"id": "t-77", "base": 8990,` | **FR3** `[S2-no-lost-edit]` |
+| `"v": 9001, "set": {"status": "done"}}],` | **FR3** |
+| `"put": [], "del": [],` | **FR3** |
+| `"catching_up": false}` | `[L1-live-in-500ms]` |
 
-The frame. Delta, for subscription seven, at sequence nine thousand and one. The client's cursor moves to that number. Patch: the object and its new version. If the client already has nine thousand and one, it ignores it. And set: only the fields that changed. One field, a hundred bytes.
+The frame. Delta, for subscription seven, at sequence nine thousand and one. The client's cursor moves to that number. Patch: the object and the version it applies to, its base. The client applies it only if it holds exactly eight nine nine oh; otherwise it asks for the whole row. That's what makes a patch safe. The new version, and set: only the fields that changed. One field, a hundred bytes. The same frame can carry puts, whole objects that just entered the view, and dels, objects that left it. One frame per session, whatever changed. And catching up: true when this workspace is over its budget and frames are being batched more widely, so the screen can say updating instead of pretending to be live.
 
 #### A phone comes back after days
 
 <sub>3.1 · journey for FR4</sub>
 
-![Journey FR4: hello with a cursor; missed patches in order; pending mutations re-sent and applied once](video/svg/j-reconnect.svg)
+![Journey FR4: hello with a cursor; the rows changed since, in order; pending mutations re-sent and applied once](video/svg/j-reconnect.svg)
 
-FR4, offline and back. The phone knows its cursor, eight nine nine oh, and that mutations forty-three to forty-seven were never acknowledged. The first frame on a new socket is hello, with the client ID and the cursor. The server reads w-one after eight nine nine oh, And sends the missed patches, in order. The cursor moves to nine thousand four hundred. The phone pushes forty-three to forty-seven again: it can't know which ones arrived before the connection dropped. Acknowledged up to forty-seven, each one applied exactly once.
+FR4, offline and back. The phone knows its cursor, eight nine nine oh, and that mutations forty-three to forty-seven were never acknowledged. The first frame on a new socket is hello, with the client ID and the cursor. Nothing was kept for this phone while it was away: no server buffers frames for a device that isn't listening. The rows themselves are the buffer. The server asks for the rows in its views with a version above eight nine nine oh, and deleted ones too, which is why a delete leaves a tombstone row for thirty days. It sends them as puts and dels, in sequence order. The cursor moves to nine thousand four hundred. The phone pushes forty-three to forty-seven again: it can't know which ones arrived before the connection dropped. Acknowledged up to forty-seven, each one applied exactly once.
 
 #### hello: where I am, before anything else
 
@@ -474,7 +469,7 @@ FR4, offline and back. The phone knows its cursor, eight nine nine oh, and that 
 | `{"op": "hello", "client": "c-9f",` | **FR4** `[S2-no-lost-edit]` |
 | `"cursor": 8990}` | **FR4** |
 
-The contract is small. Hello, with the client ID, so the server can find this client's last applied mutation. And the cursor. Not a list of every object and its version: the cursor says all of that in eight bytes, as long as the log still covers it. How long that is was in chapter two's summary: seven days.
+The contract is small. Hello, with the client ID, so the server can find this client's last applied mutation. And the cursor. Not a list of every object and its version: the cursor says all of that in eight bytes, as long as tombstones still cover it. They're kept thirty days, the offline requirement.
 
 #### Search what is not on the device
 
@@ -508,11 +503,161 @@ The contract. GET search, with the workspace and the text. A plain request: it's
 |---|---|---|
 | `subscribe` → `rows` | FR1 | a named projection; the member from the token; versions; `seq` |
 | `push` → `ack` | FR2 | a mutation by name and number; one `last_mutation` |
-| `delta` | FR3 | changed fields with the object's new version |
+| `delta` | FR3 | put, patch (base → version, changed fields) or del |
 | `hello` | FR4 | the cursor: everything after N |
 | `GET /v1/search` | FR5 | ids and titles in scope; rows only by subscribing |
 
-All the interfaces on one slide. Subscribe and rows, for reading: a named projection, versions and a sequence. Push and ack, for editing: a mutation by name and number, acknowledged by one number. Delta, for live updates: changed fields with the new version. Hello, for offline: the cursor. And search, the one plain request: IDs in scope, rows only by subscribing.
+All the interfaces on one slide. Subscribe and rows, for reading: a named projection, versions and a sequence. Push and ack, for editing: a mutation by name and number, acknowledged by one number. Delta, for live updates: puts, patches from a base version, and dels. Hello, for offline: the cursor. And search, the one plain request: IDs in scope, rows only by subscribing.
+
+#### Which op the server sends, decided per session
+
+<sub>3.1 · put, patch, del</sub>
+
+| The session holds | After the change, the object | The server sends |
+|---|---|---|
+| nothing | matches the view | `put`: the whole object at version v |
+| version h < v | still matches | `patch`: base h, version v, changed fields |
+| version h < v | no longer matches, or is deleted | `del`: id and v |
+| version h ≥ v | anything | nothing: a duplicate |
+| a patch whose base is not what it holds | (the client's check) | the client asks for a `put` |
+
+Put, patch and del, precisely, because they're easy to blur. The server decides per session, from what that session holds. Holds nothing, and the object now matches the view: put, the whole object at its version. Holds an older version, and it still matches: patch, from that base to the new version, with only the changed fields. Holds it, but it no longer matches, because a filter changed or it was deleted: del. Already holds this version or newer: nothing. That's how a duplicate is harmless. And on the client: a patch whose base isn't what it holds is not applied; it asks for the whole row instead.
+
+#### A frame with all three ops, after three commits
+
+<sub>3.1 · one delta frame</sub>
+
+```json
+{"op": "delta", "sub": 7, "seq": 9003,
+ "put":   [{"id": "t-90", "v": 9002, "data": {...}}],
+ "patch": [{"id": "t-77", "base": 8990, "v": 9001,
+            "set": {"status": "done"}}],
+ "del":   [{"id": "t-12", "v": 9003}],
+ "catching_up": false}
+```
+
+One frame after three commits in the same window. Task ninety was created in project five: a put with the whole object. Task seventy-seven changed status: a patch from eight nine nine oh. Task twelve moved to another project and left this board: a del. One frame, one transaction on the device, one re-render.
+
+#### AsyncAPI 3.0: one channel, requests and their replies
+
+<sub>3.1 · the protocol, formally</sub>
+
+*AsyncAPI 3.0  ·  references abbreviated*
+
+```yaml
+asyncapi: 3.0.0
+info: {title: Object sync, version: '1'}
+channels:
+  sync: {address: '/v1/sync?ws={ws}'}  # per workspace
+operations:   # the server's view: receive = from client
+  hello:     {action: receive, channel: sync}
+  subscribe: {action: receive, channel: sync,
+              reply: {messages: [rows]}}
+  push:      {action: receive, channel: sync,
+              reply: {messages: [ack]}}
+  delta:     {action: send, channel: sync}  # unasked
+```
+
+The same contract, written the way a team would hand it to another team. A WebSocket protocol is described with AsyncAPI, version three; references are abbreviated so it fits. The version and a title, One channel, At slash v-one slash sync, with the workspace as a parameter: one socket per workspace. The operations, from the server's side: receive means a frame from the client. Hello, received, with no reply of its own: what follows it is catch-up. Subscribe, received, And its reply is rows. Push, received, And its reply is an ack. And delta, sent by the server whenever something changes, never asked for.
+
+#### Client frames: hello, subscribe, push
+
+<sub>3.1 · the protocol, formally</sub>
+
+*AsyncAPI 3.0  ·  components.messages payloads*
+
+```yaml
+Hello:                       # first frame, always
+  client: {type: string}     # one per app install
+  cursor: {type: integer}    # the last seq applied
+Subscribe:
+  sub:   {type: integer}     # chosen by the client
+  query: {type: string}      # a declared projection
+  args:  {type: object}
+Push:
+  client:    {type: string}
+  mutations: {type: array, items: Mutation}
+Mutation: {id: integer, name: string, args: object}
+```
+
+The client's frames, as schemas. Hello always comes first, With the client ID, one per app install, And the cursor, the last sequence applied. Subscribe: A subscription number the client picks, The name of a declared projection, And its arguments. Push: The client, And its mutations, Each one an ID that only grows, a name and arguments.
+
+#### Server frames: rows, delta, ack, and the three ops
+
+<sub>3.1 · the protocol, formally</sub>
+
+*AsyncAPI 3.0  ·  components.messages payloads*
+
+```yaml
+Rows:  {sub: integer, seq: integer, put: [Put]}
+Delta: {sub: integer, seq: integer,
+        put: [Put], patch: [Patch], del: [Del],
+        catching_up: boolean}
+Ack:   {last_mutation: integer}
+Put:   {id: string, v: integer, data: object}
+Patch: {id: string, base: integer, v: integer,
+        set: object}      # only the changed fields
+Del:   {id: string, v: integer}  # left the view
+```
+
+The server's frames. Rows answers a subscribe: the subscription, the sequence it's as of, and puts. Delta: Any mix of put, patch and del, And the catching up flag. Ack: one number, the last mutation applied. And the three ops. Put: the whole object at a version. Patch: an object, the base it applies to, the new version, And only the changed fields. Del: an object that left the view, at a version.
+
+#### subscribe → rows, on the wire
+
+<sub>3.1 · request and response</sub>
+
+```json
+{"op": "subscribe", "sub": 7,
+ "query": "project_board",
+ "args": {"project": "p5"}}
+```
+
+```json
+{"op": "rows", "sub": 7, "seq": 9000,
+ "put": [{"id": "t-77", "v": 8990,
+          "data": {"title": "Vendor contract",
+                   "status": "open"}},
+         … 1,999 more]}
+```
+
+Request and response on the wire. The client subscribes to the board of project five, And the server answers with rows as of nine thousand: two thousand puts, each the whole object with its version.
+
+#### push → ack, on the wire
+
+<sub>3.1 · request and response</sub>
+
+```json
+{"op": "push", "client": "c-9f",
+ "mutations": [{"id": 42, "name": "setStatus",
+   "args": {"task": "t-77", "status": "done"}}]}
+```
+
+```json
+{"op": "ack", "last_mutation": 42}
+```
+
+An edit: push, mutation forty-two, set status on task seventy-seven, And the ack: one number. The change itself comes back to every holder, this device included, as a delta.
+
+#### OpenAPI 3.1: search
+
+<sub>3.1 · the one plain request</sub>
+
+*OpenAPI 3.1  ·  abridged*
+
+```yaml
+openapi: 3.1.0
+paths:
+  /v1/search:
+    get:
+      parameters:
+        - {name: ws, in: query, required: true}
+        - {name: q,  in: query, required: true}
+      responses:
+        '200': {description: ids and titles in scope}
+        '403': {description: not a member of ws}
+```
+
+And search, the one plain request, in OpenAPI. Version three point one, One path, Slash v-one slash search, A get, With two parameters: The workspace, And the text. Two responses: Two hundred, IDs and titles inside the member's scope, And four-oh-three for someone who isn't in the workspace.
 
 ### 3.2 · Entities and names
 
@@ -562,38 +707,46 @@ The server tables first, from the FR2 and FR3 journeys. Workspace, with a sequen
 
 Now everything access needs, on the same picture. Task home: workspace, project, task. A task in three projects is three rows here. This is the table the design hinges on: reach is a path through it. Project, with its visibility. And member: project and user. Access is data, a row like any other, so a change to it travels through the same feed, in the same order as the tasks it governs.
 
-#### On the device and in the server's memory
+#### The copy, the cursor and the queue
 
-<sub>3.3 · physical · copies and fingerprints</sub>
+<sub>3.3 · physical · on the device</sub>
 
-![Physical model, step 3: local_row and local_meta on the device; session_object in the server's memory](video/svg/erd-3c.svg)
+![Physical model, step 3: local_row, local_meta and pending_mutation on the device](video/svg/erd-3c.svg)
 
-And the two places a copy lives. On the device: local row, the object's ID, its version and its data. Local meta, with the cursor: the last sequence this device has, for FR4. And on the sync server, in memory: session object. Which session holds which object, at which version. Those are the fingerprints chapter two sized at four gigabytes a server.
+Now the device, from the FR2 and FR4 journeys. Local row: the object's ID, its version and its data. Local meta, with the cursor: the last sequence this device has, for FR4. And pending mutation: the queue of edits not yet acknowledged, by ID, name and arguments. It's written before the screen changes, so a crash loses nothing.
+
+#### Held versions, the last applied edit, tombstones
+
+<sub>3.3 · physical · on the server</sub>
+
+![Physical model, step 4: session_object (held versions), client_state, and the task's tombstone](video/svg/erd-3d.svg)
+
+And the server side of the same journeys. Session object, in the sync server's memory: which session holds which object, at which version. These are the held versions chapter two sized at four gigabytes a server. Client state: the last mutation applied per client. It's what makes a resend harmless, and it's written in the same transaction as the mutation. And deleted at on the task: a delete leaves a tombstone row for thirty days, so a phone that was offline still hears about it.
 
 #### What the FRs need a device's copy to be
 
 <sub>3.3 · a copy's lifecycle</sub>
 
-![The lifecycle of an object on a device: absent, synced at a version, pending local edits](video/svg/state-object-v1.svg)
+![The lifecycle of an object on a device, stage 1: absent, synced at a version, pending local edits](video/svg/state-copy-3.svg)
 
-The lifecycle of one object on a device, from the requirements alone. It starts absent. A put makes it synced, at the server's version. A local edit makes it pending: the version, plus edits on top. An acknowledgement, after the rebase, makes it synced again. And a delete makes it absent.
+The lifecycle of one object on a device, from the requirements alone. It starts absent. A put makes it synced, at the server's version. A local edit makes it pending: the version, plus my queued edits on top. An acknowledgement that covers my edits makes it synced again. And a del makes it absent.
 
 > [!IMPORTANT]
-> **Coach:** Notice what isn't here: no eviction, no rejected edit, no schema version. Each answers a failure we haven't met yet. They arrive in the challenge that needs them.
+> **Coach:** This is not the final lifecycle. V1 adds the rebase, challenge one an eviction, challenge two a reset; each time you'll see this picture again with the new parts marked, and the recap shows it whole.
 
 ## 4 · Design, driven by challenges
 
-*V1 is the C4 container view; every challenge changes it*
+*V1 carries what the two numbers forced; three challenges change it*
 
-The design. I start with the container view, version one: the simplest thing that is correct for the happy path. Then the interviewer breaks it, five times, and each fix is a change to this one picture, or a zoom into one of its boxes.
+The design. Version one is not a toy: it already carries what chapter two's two numbers forced, partial sync, many servers that decide in memory, and edits that survive days offline. I'll build it in three parts: the containers, how a change reaches a screen, and how an edit survives offline. Then the interviewer breaks it three times.
 
-#### V1 · The simplest correct design: replica, feed, push
+#### V1: a replica, a log keyed by workspace, push
 
 <sub>C4 level 2 · containers</sub>
 
-![V1: the C4 container view: a replica on the client, one sync server, the database's change feed](video/svg/v1.svg)
+![V1: the C4 container view: a replica on the client, sync servers that own the log's partitions, the database's change feed](video/svg/v1.svg)
 
-Version one, in the order an edit travels. The member, on any device. The client SDK: a local store, IndexedDB on the web, SQLite on mobile and desktop, and a durable queue of pending mutations. Chapter two's first estimate says it holds the member's working set, about forty megabytes, never the workspace. One WebSocket to the sync server. It accepts subscriptions and pushes, runs mutators, and keeps the fingerprints: which session holds which object, at which version. Chapter two sized those at four gigabytes a server. The work graph database, PostgreSQL, sharded by workspace: the system of record, with a sequence per workspace. Change capture from its write-ahead log into a change log, Kafka, partitioned by workspace, so each workspace has one order. The sync server reads it back, and pushes only changed fields: the latency budget had no room for a read on the way. Automations send bulk mutations over HTTPS, through the same mutators. And search stays a separate service, fed by events, for what isn't on the device.
+Version one, in the order an edit travels. The member, on any device. The client SDK: a local store, a durable queue of pending mutations, and a rebaser, holding about forty megabytes. One WebSocket to a sync server: forty of them, each owning a slice of the change log, with sockets routed to the owner of their workspace. It runs mutators, loads snapshots and keeps held versions. The work graph database, PostgreSQL, sharded by workspace: the system of record, with a sequence per workspace. Change capture from its write-ahead log into one Kafka topic, keyed by workspace. Each sync server reads the partitions it owns. Search's indexer is the topic's other reader, outside this system. Automations send bulk mutations over HTTPS, through the same mutators. And search stays a separate service, for what isn't on the device.
 
 #### An edit on one device, live on another
 
@@ -601,7 +754,7 @@ Version one, in the order an edit travels. The member, on any device. The client
 
 ![V1 happy path: local apply, push, commit, change log, patch to every holder](video/svg/flow-v1.svg)
 
-The happy path, numbered, once. One: the member edits; the client applies it locally. Two: the mutation goes up the socket. Three: the sync server runs the mutator in a transaction. Four: the commit lands in the change log, in the workspace's order. Five: the sync server reads it, finds the sessions holding that object, and pushes a patch. FR2 and FR3, end to end.
+The happy path, numbered, once. One: the edit applies locally. Two: the mutation goes up the socket. Three: a transaction runs the mutator. Four: the commit lands in the workspace's partition. Five: the owning server reads it and patches every holder.
 
 #### IndexedDB on the web, SQLite on phones and desktop, one SDK API
 
@@ -619,21 +772,285 @@ Background: design-room theory, chapter 14 (local-first sync) and chapter 9 (rea
 
 Server rows live in a local table with their version; pending mutations sit in a durable queue, applied on top as an overlay. Live queries re-run on the changed keys only. Why: The UI reads and writes a local database inside one frame, works offline for days, and every platform speaks the same sync protocol. Rejected: An HTTP cache or a service-worker cache of API responses. Responses are screens, not rows. Replicating the whole server database to the device. A 5 M-object workspace is 5 GB.
 
-#### The database's own log, ordered per workspace
+#### The database's own log, one order per workspace
 
 <sub>Technology · change log</sub>
 
-- **How it is built.** Each transaction bumps its workspace's sequence and stamps the rows it writes with it. A connector per shard reads the write-ahead log and produces each row change keyed by workspace, so one workspace is one ordered stream. Seven days are kept: that is the catch-up window.
+- **How it is built.** Each transaction bumps its workspace's sequence and stamps its rows with it. The connector routes every table into one topic keyed by workspace: tasks, homes and memberships in commit order.
 
 | Option | Why it is chosen, or why not |
 |---|---|
-| **PostgreSQL logical decoding (via Debezium) into Kafka, keyed by workspace** | Every committed change, in commit order per workspace, with before and after images, without touching the write path. |
+| **PostgreSQL logical decoding (Debezium, one connector per shard) into one topic, ws.changes, keyed by ws_id** | Every committed change, in commit order per workspace, with its after-image, without touching the write path. |
 | Dual writes from the application | A commit that reaches the database but not the second system is a client that never hears of it. |
 | LISTEN/NOTIFY or polling updated_at | Not durable and not replayable: a reconnecting client has nothing to catch up from. |
 
 Background: design-room theory, chapter 6 (messaging and streams: logs, ordering, change capture)
 
-Each transaction bumps its workspace's sequence and stamps the rows it writes with it. A connector per shard reads the write-ahead log and produces each row change keyed by workspace, so one workspace is one ordered stream. Seven days are kept: that is the catch-up window. Why: Every committed change, in commit order per workspace, with before and after images, without touching the write path. Rejected: Dual writes from the application. A commit that reaches the database but not the second system is a client that never hears of it. LISTEN/NOTIFY or polling updated_at. Not durable and not replayable.
+Each transaction bumps its workspace's sequence and stamps its rows with it. The connector routes every table into one topic keyed by workspace: tasks, homes and memberships in commit order. Why: Every committed change, in commit order per workspace, with its after-image, without touching the write path. Rejected: Dual writes from the application. A commit that reaches the database but not the second system is a client that never hears of it. LISTEN/NOTIFY or polling updated_at. Not durable and not replayable.
+
+#### One topic, keyed by workspace, 256 partitions
+
+<sub>V1 · the change log, configured</sub>
+
+| Topic | Producer | Key | Partitions | Retention | Consumers |
+|---|---|---|---|---|---|
+| `ws.changes` | Debezium, 1 connector per shard | `ws_id` | 256 | 3 days | sync servers: each reads only the partitions it owns (assigned, no group rebalance) · search indexer: group `search` |
+
+- **Why the key is ws_id.** The order the design needs is per workspace: a task, its homes and the membership that governs it must arrive in commit order, and a cursor is one number only inside one ordered stream. A mutator never spans workspaces, so nothing needs an order across them.
+- **Why 256 partitions.** 50 k changes/s × ~1 KB = 50 MB/s at peak; at ~1 MB/s per partition with headroom (illustrative) that is ≥ 50. 256 leaves 5× room and gives 40 sync servers ~6 partitions each to own and hand over.
+
+How the change log is configured, because an interviewer will ask. One topic, ws dot changes, fed by one Debezium connector per shard, keyed by workspace, two hundred and fifty-six partitions, three days kept. Each sync server reads the partitions assigned to it, not through a consumer group, so a rebalance never moves sockets. The search indexer is an ordinary consumer group. The key is the workspace because the order this design needs is per workspace: a task, its homes and its membership in commit order, with a cursor that is one number. No mutator spans workspaces. Two hundred and fifty-six partitions: about fifty for the peak, five times headroom, six per server.
+
+#### Why not task_id or project_id
+
+<sub>V1 · keys I'd reject</sub>
+
+| Key | What breaks |
+|---|---|
+| `task_id` | spreads a hot workspace, but a membership change and the task it hides land on different partitions, and a cursor becomes 256 offsets |
+| `project_id` | a task in three projects has no single key, and moving it changes the key: its changes reorder |
+| one topic per table (Debezium's default) | a membership change and the task changes it governs arrive on different topics, in no shared order |
+
+And the keys I'd reject, said aloud. Task ID spreads a hot workspace nicely, but a membership change and the task it hides land on different partitions, so an eviction can overtake or trail the data it governs. And a cursor becomes two hundred and fifty-six offsets. Project ID: a task in three projects has no single key, and moving it changes its key, so its changes can reorder. And Debezium's default, a topic per table: the membership table and the task table would have no shared order at all. So the connector routes every table into one topic.
+
+#### Inside the sync server, as V1 has it
+
+<sub>C4 level 3 · the sync server</sub>
+
+![C4 component view: the sync server in V1, from the handshake to the send lanes](video/svg/comp-sync-v1.svg)
+
+How a change reaches a screen, one level down: the sync server's components. The handshake checks the token and the client's cursor. The subscription registry keeps each session's projections. The feed reader reads the partitions this server owns, from the change log. A scope tracker keeps what each member may reach. It matters in challenge one. And the delta builder: it compares each change with the held versions, what each session has, and hands put, patch or del to the send lanes, which write frames to the sockets.
+
+#### Ten thousand changes, one frame per session
+
+<sub>V1 · a change, end to end</sub>
+
+![Fan-out in V1: the owning server reads its partition, coalesces per object, matches in memory, one frame per session](video/svg/seq-fanout.svg)
+
+As a sequence, with the worst case: an automation at nine. Ten thousand changes for w-one, all into partition seventeen, in order. Server twelve owns partition seventeen and reads it, always; nobody asks it to. It coalesces: for fifty milliseconds, one entry per object, the newest after-image. Task five changed three times: one entry, with the union of the changed fields. Every fifty milliseconds the window goes to the delta builder, in order. Two indexes: object to the sessions holding it, project to subscriptions. Per session: put, patch, del or nothing. One frame per session per window, One transaction and one re-render on the device. No query ran.
+
+#### The feed reader keeps the newest version of each object
+
+<sub>V1 · coalesce, exactly</sub>
+
+```text
+on record r from an owned partition:
+  if r.table in ACCESS: on_access(r); continue
+  w = window[r.ws]           # one per workspace
+  e = w.get(r.id)
+  if e is None or r.v > e.v:
+    w[r.id] = (after=r.after, v=r.v,
+               fields=(e.fields if e) | r.changed)
+every 50 ms per workspace:  # 2 s over its budget
+  route(sorted(w.values(), by v)); w.clear()
+  commit the partition's offset
+```
+
+Coalescing, exactly, because it's easy to hand-wave. For each record from an owned partition: an access change, a membership row, is never coalesced; it goes straight on. That's line two, and challenge one. Everything else goes into a window per workspace, keyed by object. If the object isn't there, or this version is newer, keep the newest after-image, and remember the union of the fields that changed across the window, so a patch still carries every one of them. Every fifty milliseconds, the window is routed in version order and cleared, and only then is the partition's offset committed. If the server dies before that, it re-reads from the last commit; versions make the repeat harmless. And a workspace over its budget gets a two-second window instead, with catching up set in its frames, so one noisy workspace slows only itself.
+
+#### Decide per session from held versions, in memory
+
+<sub>V1 · route one change</sub>
+
+```text
+route(e):           # e: newest after-image
+  for s in held_by[e.id]:          # it is held
+    h = s.version[e.id]
+    if h >= e.v: continue          # a duplicate
+    if not s.matches(e.after): send(s, del)
+    else: send(s, patch(h, e.v, e.fields))
+  for sub in subs_of[e.after.homes]:  # may enter
+    if e.id not in sub.s.version \
+       and sub.matches(e.after):
+      send(sub.s, put(e.after))
+flush: one frame per session
+```
+
+And the delta builder's decision, which is chapter three's table as code. For every session that holds the object: if it already has this version, nothing. If the new row no longer matches that session's view, a del. Otherwise a patch from the version it holds, with the changed fields. The after-image is what makes the match possible without a query: the whole row is in hand. Then the subscriptions that could take a new object, found by its projects: if the session doesn't hold it and it matches, a put of the whole row. And at the end of the window, one frame per session.
+
+#### Match in memory; batch per session
+
+<sub>V1 · the fan-out, one level down</sub>
+
+![C4 component zoom: the feed reader and the delta builder](video/svg/fanout-fix.svg)
+
+The same thing on the component view. The feed reader. And the delta builder.
+
+#### Match in memory; batch per session
+
+<sub>V1 · the fan-out, one level down</sub>
+
+- **Mechanism.** Feed reader: owned partitions only; one entry per object per 50 ms window. Delta builder: held version < new → patch the changed fields; enters the view → put; leaves → del. One frame per session per window.
+- **Covers, and does not.** 400 k deliveries a second become memory lookups; a burst costs one frame per session per window. Not access: a membership change is never coalesced (challenge 1).
+- **Rejected:** **Re-running every affected subscription's query per change**: 10,000 changes × 5,000 sessions = 50 M queries on the one shard that holds the workspace.
+
+The feed reader reads only its own partitions and keeps one entry per object per window. The delta builder compares versions and sends put, patch or del, one frame per session per window. Four hundred thousand deliveries a second become memory lookups. What it doesn't do: coalesce access. A membership change goes straight through, and challenge one is why. Rejected: re-running each affected subscription's query on every change. Ten thousand changes times five thousand sessions is fifty million queries on one shard.
+
+#### Subscribe: a snapshot, then the tail
+
+<sub>V1 · when the feed reader is used</sub>
+
+![A subscription: a snapshot as of a sequence, then the changes above it from the feed reader that is already running](video/svg/seq-subscribe.svg)
+
+So when is the feed reader involved? Not when a client subscribes: a subscription never starts a Kafka consumer. It's a row in the registry's memory. Here's the hand-over. The phone subscribes to the board of project five. The registry marks subscription seven as loading, and from this moment holds on to any change for project five that the feed reader routes to it. It reads the board's rows in Lena's scope, and the workspace's sequence, in one database read. Two thousand rows, as of nine thousand. They go down as puts, at sequence nine thousand. The changes it held on to: anything at or below nine thousand is already in the snapshot and dropped; anything above is kept. And from nine thousand and one on, subscription seven is live, fed by the same feed reader as everything else.
+
+#### Nothing is buffered for a device that isn't listening
+
+<sub>V1 · what a server keeps, and what it doesn't</sub>
+
+- **Always.** The feed reader reads every record of its owned partitions, whether or not anyone holds the object; an unheld object costs one hash lookup and is dropped.
+- **Per open session.** Its subscriptions and held versions (object → version): about 4 GB per server. Rebuilt from a snapshot when a session arrives.
+- **For a disconnected device.** Nothing. When the socket closes, its state is dropped. The rows in the database, with their versions and 30 days of tombstones, are the buffer.
+- **On reconnect.** hello with the cursor: the rows of its views changed since, as puts and dels, in sequence order. Then the tail, live.
+
+Two questions an interviewer will ask. Does the server read every event? Every event of its partitions; an object nobody here holds costs one hash lookup. Per open session: subscriptions and held versions, rebuilt from a snapshot. For an offline device: nothing. No queue of changes waits for it; the rows, their versions and thirty days of tombstones are the buffer. On return, hello carries the cursor: the rows changed since, then the live tail.
+
+#### One socket per client and workspace: held versions, reach, frames
+
+<sub>Technology · sync server</sub>
+
+- **How it is built.** Each server owns ~6 partitions of ws.changes; the edge routes a socket by hash(ws_id) to the owner. Its feed reader coalesces each object over 50 ms and the delta builder matches it against held versions in memory.
+
+| Option | Why it is chosen, or why not |
+|---|---|
+| **A Go service holding WebSockets, about 50 k sessions per instance, routed by workspace** | 500 ms needs a held connection; routing every session of a workspace to the server that owns its partition means one server sees all of that workspace's changes and nobody else reads them. |
+| HTTP long-polling | a request per change: auth and routing at 400 k deliveries a second |
+| A managed pub/sub topic per project | no per-session decision: it can't withhold a frame from a member who just lost access |
+
+Background: design-room theory, chapter 9 (real-time and connections: held connections, fan-out)
+
+Each server owns ~6 partitions of ws.changes; the edge routes a socket by hash(ws_id) to the owner. Its feed reader coalesces each object over 50 ms and the delta builder matches it against held versions in memory. Why: 500 ms needs a held connection. Rejected: HTTP long-polling. a request per change. A managed pub/sub topic per project. no per-session decision.
+
+#### Inside the client SDK
+
+<sub>C4 level 3 · the client SDK</sub>
+
+![C4 component view: the client SDK, from a tap to the socket](video/svg/comp-client.svg)
+
+How an edit survives days offline, one level down into the client SDK. Live queries re-render only the keys that changed. The local store keeps the server's rows with their versions. The mutation queue keeps pending edits, durable, by ID. The rebaser rebuilds what the screen shows: the server's rows plus what's pending. The sync connection carries frames in and pushes out. In a browser only one tab holds it, the leader; other tabs send their edits through it. The tab bus tells the other tabs to re-read, and a schema migrator owns the local schema, for challenge two.
+
+#### Five policies; the contention number picks one
+
+<sub>V1 · the conflict policy</sub>
+
+| Policy | Keeps `[S2-no-lost-edit]` | Fails when |
+|---|---|---|
+| A · last write wins, per object | no | ~12 of 50 offline edits silently lost |
+| B · last write wins, per field | mostly | a move or a subtask that breaks an invariant still applies |
+| C · a CRDT for every object | converges | invariants and permissions can't be merged; for text, it's the right tool |
+| D · locks while editing | yes | offline for 30 days: nobody can hold a lock |
+| **E · named mutators, server order, client rebase** | yes | a mutation can be rejected: shown, not silent |
+
+First the policy, because rebase only makes sense once you've picked it. A, last write wins per object: about twelve of fifty offline edits lost. B, per field: most survive, but a broken invariant still applies. C, a CRDT for every object: it converges, but can't merge an invariant or a permission. Right for description text, which is out of scope. D, locks: nobody holds a lock for thirty days offline. E, which I pick: named mutators, ordered by the server, rebased on the client. A mutation can be rejected, but never silently.
+
+#### Named mutators in the server's order; the client rebases
+
+<sub>V1 · mechanism: rebase</sub>
+
+- **Protects.** `[S2-no-lost-edit]` and `[L2-instant-local]`
+- **How it works.** Queue mutations by name. The server runs each on current rows, in order, once per (client, id); the client re-runs pending ones on the server's rows.
+- **Rules out.** A lost edit, a double apply, a broken invariant, a device clock picking the winner.
+- **Costs.** Mutators written twice; a rejection must be shown.
+
+The mechanism: rebase on named mutators. It protects `[S2-no-lost-edit]`, and `[L2-instant-local]`: the screen never waits for the server. The client queues mutations by name, never rows. The server runs each on current rows, in order, once per client and ID. The client shows the server's rows with pending mutations re-run on top, whenever those rows move: the rebase, like rebasing local commits onto a new upstream. It rules out a lost edit, a double apply, a broken invariant and a device clock picking the winner. It costs mutators written twice, and rejections that must be shown.
+
+#### Throw away the overlay, move the base, re-run my edits
+
+<sub>V1 · rebase on the client</sub>
+
+![Client rebase: the delta moves the base; the overlay is rebuilt by re-running the pending mutations](video/svg/seq-rebase-client.svg)
+
+Rebase on the client, step by step. Two edits pending: a title on task thirty, a subtask under task twelve. The screen shows server rows at eight nine nine oh, with both on top. A delta: task thirty is done, task twelve moved to project nine. It's applied to the server rows only; the base moves to nine thousand four hundred. The old overlay is thrown away, never patched in place. Both pending mutations re-run on the new base. The screen shows done with the new title, and the subtask in project nine. Later the ack for fifty-seven arrives, And both leave the queue: the server's rows now say what they said.
+
+#### Server rows first, then my pending edits, every time
+
+<sub>V1 · rebase, as code</sub>
+
+```text
+on frame f:                       # delta or ack
+  tx:
+    base.apply(f.put, f.patch, f.del)  # server rows
+    queue.drop(id <= f.last_mutation)
+    for r in f.rejected: queue.drop(r.id); toast(r)
+    keys = f.keys | queue.keys
+    view = base.read(keys)            # discard overlay
+    for m in queue (ascending id):
+      view = CLIENT_MUTATORS[m.name](view, m.args)
+  render(changed(keys))
+```
+
+The client side as code, key lines marked. Line three: the frame changes the server rows, and only them. Line seven: the view is rebuilt from those rows, so the old optimistic result is thrown away. Line nine: every pending mutation is re-run, in order, by name. Acked mutations leave the queue first, rejected ones leave with a message on screen, and only the keys that changed re-render.
+
+#### Each intention re-run on current rows, once
+
+<sub>V1 · rebase on the server</sub>
+
+![Server rebase: named mutations re-run on current rows; different fields both survive, invariants are re-checked, a dead target is rejected](video/svg/seq-rebase-server.svg)
+
+The server's side, with three edits made offline. Wednesday: a colleague closes thirty, moves twelve, deletes forty-four. Friday: hello, the rows since the cursor, and a client rebase. Then three mutations by name: title on thirty, subtask under twelve, due date on forty-four. Each runs on current rows, in order, once per ID. Set title writes only the title. The colleague's status survives: two edits to different fields both win. Add subtask re-checks its invariant: task twelve is in project nine now, so the subtask is homed in project nine. Set due date finds task forty-four deleted: rejected, with a reason. The ack says sixty-one, with sixty-one rejected, and the phone shows why.
+
+#### Idempotent by (client, mutation), ordered by the workspace
+
+<sub>V1 · the server's mutator, as code</sub>
+
+```text
+push(client, muts):  -- ascending id
+  for m in muts:
+    if m.id <= last_mutation[client]: skip
+    tx: rows = read(m.args)    -- current
+      if !allowed(member, rows): reject
+      ok = MUTATORS[m.name](rows, m.args)
+      ok ? write(rows, seq = ws.next())
+         : reject(m.id, reason)
+      last_mutation[client] = m.id
+  ack(last_mutation[client])
+```
+
+The server side, key lines marked. Line three: anything at or below the client's last applied ID is skipped, so a replay after a reconnect is harmless. Line six: the named mutator runs on the current rows, after a permission check, and either writes with the next sequence number or rejects with a reason. Line nine: the last applied ID moves in the same transaction, so applied and recorded can't disagree.
+
+#### The conflict cases, and what decides each
+
+<sub>V1 · who wins, case by case</sub>
+
+| Case | Example | Outcome |
+|---|---|---|
+| different fields of one object | my title, their status | both kept: a mutator writes only its fields |
+| the same field | both set the due date | the one the server applies later; never a device clock |
+| an invariant | a subtask under a task that moved | the mutator re-checks and adapts, or rejects |
+| the target is gone | edit a deleted task | rejected, with a reason on screen |
+| a replay | the same mutation sent twice | skipped: its id ≤ last_mutation |
+
+So, who wins, case by case. Different fields of one object: both. A mutator writes only its own fields. The same field: whichever the server applies later. Arriving after five days offline, that's usually the phone's, and that's a product decision I'd state; a mutator that must not overwrite can carry the version it expects and be rejected instead. An invariant: the mutator re-checks it on current rows, and adapts or rejects. A deleted target: rejected, with a reason on screen. And a replay: skipped, by ID.
+
+#### Rebase adds two transitions
+
+<sub>V1 · the copy's lifecycle, updated</sub>
+
+![The lifecycle of a copy, stage 2: a delta while pending rebases; a rejection rolls back](video/svg/state-copy-v1.svg)
+
+And the copy's lifecycle from chapter three, with what rebase adds, marked new. While pending, a delta doesn't end the state: the base moves and my edits are re-run on top. It stays pending. And a rejection rolls the copy back to the server's version, synced, with the reason shown.
+
+#### PostgreSQL: one workspace on one shard, mutators in transactions
+
+<sub>Technology · work graph database</sub>
+
+- **How it is built.** Every mutator runs as one transaction: it checks the invariant against current rows, writes them, bumps the workspace's sequence and records the client's last applied mutation. Logical decoding publishes the result.
+
+| Option | Why it is chosen, or why not |
+|---|---|
+| **PostgreSQL, sharded by workspace; the largest workspaces on their own shards** | A move across projects is several rows that must change together; one workspace on one shard makes every mutator a local transaction with one sequence. |
+| A document store, one document per task | No transaction across a task, its homes and the sequence: a move can be half applied. |
+| A globally replicated SQL database | Each workspace is homed in one region; paying cross-region consensus on every write buys nothing here. |
+
+Background: design-room theory, chapter 3 (partitioning) and chapter 7 (correctness under failure)
+
+Every mutator runs as one transaction: it checks the invariant against current rows, writes them, bumps the workspace's sequence and records the client's last applied mutation. Logical decoding publishes the result. Why: A move across projects is several rows that must change together. Rejected: A document store, one document per task. No transaction across a task, its homes and the sequence. A globally replicated SQL database. Each workspace is homed in one region.
+
+> [!TIP]
+> **If asked, I'd say:** Each device holds only what its member opens, and every commit flows through one log keyed by workspace, so each workspace has one order and one sync server that owns it. That server coalesces each object over fifty milliseconds and decides put, patch or delete against held versions in memory, one frame per session, with no query per delivery. Edits are named mutators applied once, in the server's order; the client shows the server's rows with its pending edits re-run on top, and a rejection is shown, never silent.
+
+> [!IMPORTANT]
+> **Coach:** That's a mature V1. Now the interviewer breaks it, starting with the crux: taking back what was already sent.
 
 ### 4.1 · Challenge 1: Removed, but still on the laptop
 
@@ -644,40 +1061,32 @@ Each transaction bumps its workspace's sequence and stamps the rows it writes wi
 
 #### Removed at 10:02, still readable tonight
 
-<sub>Challenge 1 of 5 · the trace</sub>
+<sub>Challenge 1 of 3 · the trace</sub>
 
 ![Challenge 1 trace: access removed, nothing sent, the rows stay on the device](video/svg/seq-c1-leak.svg)
 
-Trace what V1 does. Lena's laptop holds the board of project seven, the M and A project: two thousand tasks on disk. At ten oh two the admin removes her. The sync server deletes the membership row. V1 re-runs Lena's subscription, and zero rows match. Zero rows means nothing to send. No delta, no message. Five seconds later the board still shows project seven, from disk, And tonight, offline, it's still readable and searchable. `[S1-revoked-means-gone]` broken, with every server healthy.
+Trace what V1 does. Lena's laptop holds the board of project seven, the M and A project: two thousand tasks on disk. At ten oh two the admin removes her. The sync server deletes the membership row. V1 routes it like any change: who holds this member row? No session does. And no task changed, so there's no put, no patch, no del. Five seconds later the board still shows project seven, from disk, And tonight, offline, it's still readable and searchable. `[S1-revoked-means-gone]` broken, with every server healthy.
 
-#### Inside the sync server, as V1 has it
+#### The delta builder only knows about changed objects
 
-<sub>C4 level 3 · the sync server</sub>
-
-![C4 component view: the sync server in V1, from the handshake to the send lanes](video/svg/comp-sync-v1.svg)
-
-Before the fix, one level down: the sync server's components, as V1 has them. The handshake checks the token and the client's cursor. The subscription registry keeps each session's projections; a scope tracker keeps what each member may reach. The feed reader reads the workspace's changes from the log. The delta builder compares a change with the fingerprints, what each session holds, and hands put, patch or evict to the send lanes, which write frames to the socket.
-
-#### The delta builder only knows how to add
-
-<sub>Challenge 1 of 5 · the break</sub>
+<sub>Challenge 1 of 3 · the break</sub>
 
 ![C4 component zoom: the delta builder emits nothing for a lost scope](video/svg/revoke-break.svg)
 
-The same picture, with the feed reader, the delta builder and the fingerprints in play. The delta builder is marked.
+The same component view, with the feed reader, the delta builder and the held versions in play. The delta builder is marked.
 
-#### The delta builder only knows how to add
+#### The delta builder only knows about changed objects
 
-<sub>Challenge 1 of 5 · the break</sub>
+<sub>Challenge 1 of 3 · the break</sub>
 
 - **Naive answer.** “When access is removed, the next query returns nothing, so the client stops getting updates.”
-- **Break.** The delta builder diffs results going forward: an empty result produces no frame, and nothing tells the device to delete.
+- **Break.** The delta builder reacts to objects that changed. Losing access changes no task, so it produces no frame, and nothing tells the device to delete.
 
-The naive answer: when access is removed, the next query returns nothing, so the client stops getting updates. But the delta builder only sends what changed in a result. An empty result produces no frame. Stopping the updates leaves every row already sent exactly where it was.
+The naive answer: when access is removed, the next query returns nothing, so the client stops getting updates. But the delta builder reacts to objects that changed, and losing access changes no task. No frame. Stopping the updates leaves every row already sent exactly where it was.
 
 #### Five ways to take data back, before picking one
 
-<sub>Challenge 1 of 5 · the options</sub>
+<sub>Challenge 1 of 3 · the options</sub>
 
 | Approach | Keeps `[S1-revoked-means-gone]` | Fails when |
 |---|---|---|
@@ -744,7 +1153,7 @@ How it works. The admin removes Lena from project seven. The server sees that Le
 
 ![Runner-up R2 breaks: 4,950 sessions × a 40 MB working set ≈ 200 GB re-read and re-sent; a multi-homed task disappears and comes back (chapter 2)](video/svg/seq-ru2-breaks.svg)
 
-Where does it break? At ten oh two the admin makes project seven private, with five thousand people looking at it. Four thousand nine hundred and fifty sessions are reset. Each re-reads forty megabytes: about two hundred gigabytes, from the one shard that holds the workspace. That's chapter two's revocation estimate. Two hundred gigabytes re-sent, to remove two thousand tasks from each device. And task five-oh-one is also in project one, so it vanishes from four thousand screens and comes back. And all of that again, for every membership change in the workspace today. R2 fails on a number, not on correctness.
+Where does it break? At ten oh two the admin makes project seven private, with five thousand people looking at it. Four thousand nine hundred and fifty sessions are reset. Each re-reads forty megabytes: about two hundred gigabytes, from the one shard that holds the workspace. That's chapter two's revocation line. Two hundred gigabytes re-sent, to remove two thousand tasks from each device. And task five-oh-one is also in project one, so it vanishes from four thousand screens and comes back. And all of that again, for every membership change in the workspace today. R2 fails on a number, not on correctness.
 
 #### What the pick keeps from R2, and what it adds
 
@@ -753,18 +1162,18 @@ Where does it break? At ten oh two the admin makes project seven private, with f
 - **Keeps.** Correctness by **recomputing reach** from current access, never trusting what was sent before.
 - **Adds.** Only the **difference**: one tombstone per lost scope, objects still reachable through another home **kept**, on a lane that overtakes data.
 
-What does the pick keep from R2? Correctness by recomputing reach from current access, never trusting what was sent before. What it adds: only the difference. One tombstone per lost scope, objects still reachable through another home kept, on a lane that overtakes data.
+What does the pick keep from R2? Correctness by recomputing reach from current access, never trusting what was sent before. What it adds: only the difference. One eviction per lost scope, objects still reachable through another home kept, on a lane that overtakes data.
 
 #### Access as data, evicted by scope
 
-<sub>Mechanism · 1 of 5</sub>
+<sub>Mechanism · 1 of 3</sub>
 
 - **Protects.** `[S1-revoked-means-gone]`
-- **How it works.** Memberships are rows in the same ordered feed. On an access change, recompute reach for held objects; send one eviction per lost scope, minus what is still reachable, ahead of data.
+- **How it works.** Memberships are rows in the same ordered feed, never coalesced. On an access change, recompute reach for held objects; send one eviction per lost scope, minus what is still reachable, ahead of queued data.
 - **Rules out.** A revoked object kept on a device; an update sent after its eviction; a multi-homed task wrongly removed.
-- **Costs.** A homes index per held object in memory; a priority lane.
+- **Costs.** A homes index per held object in memory; a priority lane; a scope version per member.
 
-Now the mechanism, earned: access as data, evicted by scope. It protects `[S1-revoked-means-gone]`. Memberships are rows, and their changes travel in the same ordered feed as the tasks they govern. On an access change, the server recomputes reach for the objects each affected session holds, through any of their homes. It sends one eviction per lost scope, minus what's still reachable, on a lane ahead of data. And it checks reach again just before sending anything. It rules out a revoked object kept on a device, an update sent after its eviction, and a multi-homed task removed by mistake. It costs a homes index per held object in the server's memory, a priority lane, and access changes in the hot path.
+Now the mechanism, earned: access as data, evicted by scope. It protects `[S1-revoked-means-gone]`. Memberships are rows, and their changes travel in the same partition, in the same order, as the tasks they govern; the feed reader never coalesces them. On an access change, the server recomputes reach for the objects each affected session holds, through any of their homes. It sends one eviction per lost scope, minus what's still reachable, on a lane ahead of queued data. And it checks reach again just before sending anything. It rules out a revoked object kept on a device, an update sent after its eviction, and a multi-homed task removed by mistake. It costs a homes index per held object in the server's memory, a priority lane, and a scope version per member.
 
 #### One membership row, one eviction
 
@@ -772,11 +1181,11 @@ Now the mechanism, earned: access as data, evicted by scope. It protects `[S1-re
 
 ![Eviction as a sequence: the membership change travels in order; one frame removes a scope, keeping multi-homed objects](video/svg/seq-evict.svg)
 
-As a sequence. At ten oh two the admin deletes Lena's membership: sequence nine thousand one hundred and twenty. It's a row change like any other, in workspace w-one's order. The sync server reads it: an access change for Lena, project seven. It finds Lena's held objects whose homes no longer meet her scope. Task five-oh-one is also in project one: still reachable, so it's kept. It sends one frame, on the priority lane: evict scope p7, keep task five-oh-one, at sequence nine one two oh. Four tenths of a second later, the rows are deleted and the views re-render.
+As a sequence. At ten oh two the admin deletes Lena's membership. The same transaction bumps her scope version to forty-two: sequence nine thousand one hundred and twenty. It's a row change like any other, in w-one's partition, in order. The feed reader sees a member row: an access change, handled at once, never coalesced. It finds Lena's held objects whose homes no longer meet her projects. Task five-oh-one is also in project one: still reachable, so it's kept. It sends one frame, on the priority lane: evict scope p7, keep task five-oh-one, at sequence nine one two oh. During a burst, it overtakes the patches already queued for her. Four tenths of a second later, the rows are deleted and the views re-render.
 
 #### Reach tracked per held object; evictions first
 
-<sub>Challenge 1 of 5 · the fix</sub>
+<sub>Challenge 1 of 3 · the fix</sub>
 
 ![C4 component zoom: the scope tracker and the send lanes](video/svg/revoke-fix.svg)
 
@@ -784,7 +1193,7 @@ The fix, on the same zoom. The scope tracker. And the send lanes.
 
 #### Reach tracked per held object; evictions first
 
-<sub>Challenge 1 of 5 · the fix</sub>
+<sub>Challenge 1 of 3 · the fix</sub>
 
 - **Mechanism.** session_object.homes ∩ member's projects = ∅ → evict. One frame per lost scope with a keep list; the lane drains evictions before patches; reach re-checked at send time.
 - **Covers, and does not.** Online removal within 1 s, multi-homed tasks kept. Not a screenshot or a copy the member already made: that is policy, not sync.
@@ -792,33 +1201,17 @@ The fix, on the same zoom. The scope tracker. And the send lanes.
 
 One level down: each held object carries its homes, and if none of them meets the member's projects any more, it's evicted. One frame per lost scope, with a keep list. The lane drains evictions before any patch, and reach is re-checked at send time, so a patch queued before the eviction is dropped. It covers removal within a second online, with multi-homed tasks kept. It doesn't cover a screenshot or a copy the member already made. That's policy, not sync, and I'd say so. Rejected: stop sending updates and let the copy go stale. The rows the member lost stay on the device, readable offline, for as long as it keeps them.
 
-#### One socket per client: subscriptions, fingerprints, reach
+#### Homes per held object; a scope version per member
 
-<sub>Technology · sync server</sub>
+<sub>Challenge 1 of 3 · the data delta</sub>
 
-- **How it is built.** A session registers subscriptions (a projection and its arguments); the server records which objects and versions the session holds and through which homes each reaches it. It reads the change feed, decides per session put, patch or evict, and writes frames on two lanes, evictions first.
+![Data delta, challenge 1: session_object.homes, member_scope, and local_meta.scope_v](video/svg/erd-c1.svg)
 
-| Option | Why it is chosen, or why not |
-|---|---|
-| **A Go service holding WebSockets, about 50 k sessions per instance** | 500 ms needs a held connection; Go keeps tens of thousands of sockets per instance at a few kilobytes each, plus each session's fingerprints. |
-| HTTP long-polling | A new request per change: per-request auth and routing at 400 k deltas a second, and ordering across requests is the client's problem. |
-| A managed pub/sub topic per project | Fan-out without a per-session decision: a message published to a project topic cannot be withheld from a member who just lost access. |
-
-Background: design-room theory, chapter 9 (real-time and connections: held connections, fan-out)
-
-A session registers subscriptions (a projection and its arguments); the server records which objects and versions the session holds and through which homes each reaches it. It reads the change feed, decides per session put, patch or evict, and writes frames on two lanes, evictions first. Why: 500 ms needs a held connection. Rejected: HTTP long-polling. A new request per change. A managed pub/sub topic per project. Fan-out without a per-session decision.
-
-#### Homes per held object, a scope version per device
-
-<sub>Challenge 1 of 5 · the data delta</sub>
-
-![Data delta, challenge 1: session_object.homes and local_meta.scope_v](video/svg/erd-c1.svg)
-
-That needs two columns chapter three didn't have, marked new. Homes, on each held object in the server's memory: the projects through which this session reaches it. And scope version, on the device: the version of the member's access it last applied. It matters in a moment.
+That needs columns chapter three didn't have, marked new. Homes, on each held object in the server's memory: the projects through which this session reaches it. Member scope on the server: a scope version per member, bumped in the same transaction as any change to their access. And scope version on the device: the last one it applied. It matters in a moment.
 
 #### evict: a scope, a keep list, a place in the order
 
-<sub>Challenge 1 of 5 · the API delta</sub>
+<sub>Challenge 1 of 3 · the API delta</sub>
 
 ```http
 {"op": "evict", "scope": "p7",
@@ -833,21 +1226,21 @@ That needs two columns chapter three didn't have, marked new. Homes, on each hel
 | `"keep": ["t-501"], "seq": 9120}` | `[S1-revoked-means-gone]` **FR4** **NEW** |
 | `"cursor": 8990, "scope_v": 41}` | `[S1-revoked-means-gone]` **FR4** **NEW** |
 
-The contract gains one frame and one field, marked new. Evict, by scope: one message instead of two thousand. That's `[S1-revoked-means-gone]` at chapter two's price. With a keep list and a sequence, so the eviction sits in the same order as the data around it. And hello, unchanged so far, gains the scope version. You'll see why now.
+The contract gains one frame and one field, marked new. Evict, by scope: one message instead of two thousand. That's `[S1-revoked-means-gone]` at chapter two's price. With a keep list and a sequence, so the eviction sits in the same order as the data around it. And hello gains the scope version. You'll see why now.
 
 > **Interviewer:** Lena's laptop was offline since Monday. She was removed on Tuesday. She opens it on Friday, on a plane, with no network. What does she see?
 
 #### Purge before render
 
-<sub>Challenge 1 of 5 · one level deeper</sub>
+<sub>Challenge 1 of 3 · one level deeper</sub>
 
 ![Reconnect after a removal: the scope check runs first, and the client purges before it renders](video/svg/seq-purge.svg)
 
-This is the hard half of the crux. The laptop has been offline since Monday, with project seven on disk and scope version forty-one. On Tuesday, Lena was removed: the server's scope version for her is forty-two. On Friday, with a network, hello carries cursor eight nine nine oh and scope version forty-one. Forty-one isn't forty-two, so the server computes what she lost before anything else. The eviction is the first frame. The client purges, and only then renders. Project seven is never painted. Then the missed patches, in order.
+This is the hard half of the crux. The laptop has been offline since Monday, with project seven on disk and scope version forty-one. On Tuesday, Lena was removed: her member scope on the server became forty-two. On Friday, with a network, hello carries cursor eight nine nine oh and scope version forty-one. Forty-one isn't forty-two, so the server works out which projects she lost, before anything else. The eviction is the first frame. The client purges, and only then renders. Project seven is never painted. Then the rows changed since eight nine nine oh, in order.
 
 #### The handshake checks scope before any data
 
-<sub>Challenge 1 of 5 · the second fix</sub>
+<sub>Challenge 1 of 3 · the second fix</sub>
 
 ![C4 component zoom: the handshake checks the scope version first](video/svg/purge-fix.svg)
 
@@ -855,405 +1248,76 @@ The second fix, on the zoom. The handshake.
 
 #### The handshake checks scope before any data
 
-<sub>Challenge 1 of 5 · the second fix</sub>
+<sub>Challenge 1 of 3 · the second fix</sub>
 
-- **Mechanism.** hello carries scope_v; a mismatch sends evictions before any data and the client renders nothing until they are applied. Rows are encrypted with a key the server re-issues per session.
-The honest limit
-Fully offline, the device can't learn anything. A key with a lifetime (days, by policy) bounds how long the rows stay readable; remote wipe is the device-management team's.
+- **Mechanism.** hello carries scope_v; a mismatch sends evictions before any data, and the client renders nothing until they are applied. Rows on disk are encrypted with a key the server re-issues per session.
+- **The honest limit.** Fully offline, the device can't learn anything. A key with a lifetime (days, by policy) bounds how long the rows stay readable; remote wipe is the device-management team's.
 
 Hello carries the scope version. A mismatch sends evictions before any data, and the client renders nothing from the store until they're applied. The rows on disk are encrypted with a key the server re-issues each session. And the honest limit, which I'd say out loud: on the plane, fully offline, the device can't learn anything. A key with a lifetime, days, by policy, bounds how long those rows stay readable; wiping a lost device is the device-management team's job. Sync can only promise before render on reconnect.
 
-> [!TIP]
-> **If asked, I'd say:** Memberships are rows in the same ordered feed as the tasks, so an access change reaches the server in order with the data it governs. The server recomputes reach for what each session holds and sends one eviction per lost scope, keeping what is still reachable through another project, on a lane that overtakes data. On reconnect the scope version is checked first and the client purges before it renders; fully offline, a key with a lifetime is the bound, and I'd say so.
+#### Eviction adds a state
 
-> [!IMPORTANT]
-> **Coach:** That fix creates the next question: every change now goes through per-session work on the sync server. What happens when ten thousand of them arrive at once?
+<sub>Challenge 1 of 3 · the copy's lifecycle, updated</sub>
 
-### 4.2 · Challenge 2: 10,000 tasks, 5,000 screens
+![The lifecycle of a copy, stage 3: evicted by scope, purged before anything is painted](video/svg/state-copy-c1.svg)
 
-> [!IMPORTANT]
-> **Coach:** Challenge two is fan-out, and the crux comes back: whatever you batch, an eviction must not wait behind it.
-
-> **Interviewer:** Monday at nine. An automation sets the due date on ten thousand tasks in a workspace where five thousand people are online. Where does that land?
-
-#### One automation, fifty million queries
-
-<sub>Challenge 2 of 5 · the trace</sub>
-
-![Challenge 2 trace: re-running every subscription per change, on the shard that holds the workspace](video/svg/seq-c2-storm.svg)
-
-The trace. At nine, an automation sets the due date on ten thousand tasks. Ten thousand row changes reach the sync servers through the log. V1, per change, re-runs every affected subscription, Ten thousand times five thousand: fifty million projection queries. On one shard that runs about ten thousand a second: five thousand seconds of work. Every other edit in the workspace waits behind it, And updates arrive minutes late. `[L1-live-in-500ms]` broken for everyone in the workspace.
-
-#### V1 re-queries per change, per session
-
-<sub>Challenge 2 of 5 · the break</sub>
-
-![V1: the sync server and the database under fan-out](video/svg/v1-break.svg)
-
-Version one, with the problem marked. The sync server does a query's worth of work per change per session, And the database pays for it.
-
-#### Four ways to fan out, one picked
-
-<sub>Challenge 2 of 5 · the options</sub>
-
-| Approach | Work per change | Fails when |
-|---|---|---|
-| A · re-run each subscription's query (V1) | one query per session | 50 M queries for one automation |
-| B · poll every N seconds | one query per session per N | the wait alone breaks 500 ms |
-| C · send each change to every session in the workspace | a frame per session | 5,000 × 10,000 frames; and to sessions that can't see it |
-| **D · invalidate by key, after-images, in-memory match** | a lookup per holder | a hot workspace still needs a budget: next |
-
-The change is the data. Never read to find out what changed.
-
-Four ways to fan out. A is V1: re-run each subscription's query. Fifty million queries. B, poll every few seconds. Fewer queries, and the wait alone breaks the half-second. C, broadcast every change to every session in the workspace. No queries, but fifty million frames, and frames to people who can't see the task. D, which I pick: invalidate by key. The change carries its after-image, the server matches it to the sessions holding that key, in memory.
+The copy's lifecycle again, with what challenge one adds, marked new. Evicted: an eviction by scope takes a synced copy out. If it had pending edits, they're rejected locally, with no access as the reason. An evicted copy's rows are purged before the next render, And it's absent.
 
 > [!TIP]
-> **If asked, I'd say:** The change is the data. Never read to find out what changed.
-
-#### Invalidate by key, coalesce, patch fields
-
-<sub>Mechanism · 2 of 5</sub>
-
-- **Protects.** `[L1-live-in-500ms]` at peak, without giving up `[S1-revoked-means-gone]`
-- **How it works.** An invalidator reads the log once, coalesces each object over 50 ms and routes after-images to the instances holding the workspace; each matches them to sessions in memory and sends field patches, one frame per session.
-- **Rules out.** A query per delivery; a frame per change; a session told about an object it can't reach.
-- **Costs.** An index by project in memory; 50 ms on the path.
-
-The mechanism: invalidate by key, coalesce, patch fields. It protects `[L1-live-in-500ms]` at the peak, without giving up `[S1-revoked-means-gone]`. A separate invalidator reads the change log once, keeps only the newest version of each object over a fifty-millisecond window, and routes the after-images to the sync servers holding that workspace. Each server looks them up by project and object in memory, compares versions with what each session holds, and sends field patches, one batched frame per session. It rules out a query per delivery, a frame per change, and a session told about an object it can't reach. It costs memory for an index by project, fifty milliseconds on the path, already in the budget, and versions that must be respected or patches go missing.
-
-#### V2 · An invalidator between the log and the servers
-
-<sub>Challenge 2 of 5 · the fix</sub>
-
-![V2: the invalidator added; V1's boxes do not move](video/svg/v2.svg)
-
-Version two. Everything from version one stays where it was. New: an invalidator, reading the change log once and routing coalesced changes to the sync servers that hold each workspace. The sync servers stop reading the whole log.
-
-#### Ten thousand changes, one frame per session
-
-<sub>Mechanism 2 · as a sequence</sub>
-
-![Fan-out as a sequence: coalesce once, route by workspace, match by key in memory, batch per session](video/svg/seq-fanout.svg)
-
-As a sequence, on one sync server. Ten thousand row changes for w-one leave the database with their after-images. The invalidator keeps the newest version of each object over fifty milliseconds. It routes ten thousand invalidations once, only to the instances holding w-one. Sync server twelve reads them. Its index by project says: project five, nine hundred sessions here. For each session: is the held version older than the new one, and is the object still reachable? One batched frame per session, two thousand field patches, Applied on the device in one transaction, one re-render.
-
-#### Match in memory; batch per session
-
-<sub>Challenge 2 of 5 · the fix, one level down</sub>
-
-![C4 component zoom: the feed reader and the delta builder](video/svg/fanout-fix.svg)
-
-One level down, inside the sync server. The feed reader. And the delta builder.
-
-#### Match in memory; batch per session
-
-<sub>Challenge 2 of 5 · the fix, one level down</sub>
-
-- **Mechanism.** Feed reader: changes for this instance's workspaces, by project → sessions. Delta builder: held version < new → patch the changed fields; enters the view → put; leaves → evict. One frame per session per window.
-- **Covers, and does not.** 50 M queries become 0, and 400 k deltas/s are lookups. Not a workspace whose burst is bigger than its budget: the lanes' job.
-- **Rejected:** **Re-running every affected subscription's query per change**: 10,000 changes × 5,000 sessions = 50 M queries on the one shard that holds the workspace.
-
-The feed reader takes only the workspaces this instance holds, indexed by project to sessions. The delta builder compares versions: older held version, patch the changed fields; an object entering a view, put; leaving it, evict. One frame per session per window. Fifty million queries become zero, and four hundred thousand deltas a second are memory lookups. It doesn't help a workspace whose burst is bigger than its whole budget. That's next. Rejected: re-running every affected subscription's query per change. Fifty million queries on the one shard that holds the workspace.
-
-#### Coalesce changes per object, route them to the instances that care
-
-<sub>Technology · invalidator</sub>
-
-- **How it is built.** Within a 50 ms window per workspace it keeps only the newest version of each object, joins the object's homes, and publishes one invalidation (id, version, changed fields, homes, lane) per object to the topic of each sync instance that holds that workspace.
-
-| Option | Why it is chosen, or why not |
-|---|---|
-| **A Go consumer group on the change log, partitioned by workspace** | Turns raw row changes into compact invalidations once per change, not once per subscriber, and is the one place that can slow a noisy workspace down. |
-| Re-running every affected subscription's query | 400 k queries a second, and 50 M on one shard for one automation: the database becomes the fan-out. |
-| Database triggers that notify each session | The fan-out runs inside the write transaction: a bulk edit holds locks while it notifies thousands of sessions. |
-
-Background: design-room theory, chapter 11 (feeds and fan-out) and chapter 6 (streams)
-
-Within a 50 ms window per workspace it keeps only the newest version of each object, joins the object's homes, and publishes one invalidation (id, version, changed fields, homes, lane) per object to the topic of each sync instance that holds that workspace. Why: Turns raw row changes into compact invalidations once per change, not once per subscriber, and is the one place that can slow a noisy workspace down. Rejected: Re-running every affected subscription's query. 400 k queries a second, and 50 M on one shard for one automation. Database triggers that notify each session. The fan-out runs inside the write transaction.
-
-#### The client is told when it is behind
-
-<sub>Challenge 2 of 5 · the API delta</sub>
-
-```http
-{"op": "delta", "sub": 7, "seq": 9400,
- "patch": [...],
- "catching_up": true}
-```
-
-| Field | Needed by |
-|---|---|
-| `"catching_up": true}` | `[L1-live-in-500ms]` **NEW** |
-
-The contract gains one field, marked new. A delta, as before, with its patches, And catching up: true while this workspace is over its budget, so the board can say updating instead of pretending it's live. That keeps `[L1-live-in-500ms]` honest.
-
-> **Interviewer:** At 9:00:01, during that same burst, an admin makes project seven private. Does Lena's eviction wait behind 10,000 patches?
-
-#### Two lanes: access never waits
-
-<sub>Challenge 2 of 5 · one level deeper</sub>
-
-![Priority lanes: access changes overtake data; a workspace over budget widens only its own window](video/svg/seq-lanes.svg)
-
-This is where batching would break the crux. At nine, ten thousand changes in w-one, on the data lane. A second later, project seven goes private, on the access lane. The access lane is read first, and never coalesced away. The access change reaches the sync server, And Lena's eviction goes out ahead of two thousand queued patches. A later patch for a project-seven task is checked for reach at send time, and dropped. And w-one, over its budget, gets a two-second window, labelled, so one workspace's burst doesn't slow the others.
-
-#### Lanes, budgets and a shed order
-
-<sub>Challenge 2 of 5 · the second fix</sub>
-
-![C4 component zoom: the send lanes](video/svg/lanes-fix.svg)
-
-The second fix. The send lanes.
-
-#### Lanes, budgets and a shed order
-
-<sub>Challenge 2 of 5 · the second fix</sub>
-
-- **Mechanism.** Two lanes: access before data, never coalesced. A per-workspace budget; over it, its window widens from 50 ms to 2 s and deltas say catching_up.
-Shed order
-First: presence and cursors. Then: field patches become one put per object. Never: evictions, or acks of a member's own edits.
-
-Two lanes: access before data, never coalesced. Each workspace has a budget; past it, only its window widens, from fifty milliseconds to two seconds, and its deltas say catching up. And the shed order, decided in advance. First presence and cursors. Then field patches collapse into one put per object. Never evictions, and never the acknowledgement of a member's own edit.
-
-> [!TIP]
-> **If asked, I'd say:** Changes carry their after-images, and an invalidator routes them by workspace, so each server matches them to sessions by key in memory, with no query per delivery. Each object's changes are coalesced over fifty milliseconds, and each session gets one batched frame of field patches. Access changes have their own lane that is never batched away, each workspace has a budget, and I've decided in advance what gets shed first.
+> **If asked, I'd say:** Memberships are rows in the same partition as the tasks, so an access change reaches the server in order with the data it governs, and it's never coalesced. The server recomputes reach for what each session holds and sends one eviction per lost scope, keeping what is still reachable through another project, on a lane that overtakes queued data. On reconnect the scope version is checked first and the client purges before it renders; fully offline, a key with a lifetime is the bound, and I'd say so.
 
 > [!IMPORTANT]
-> **Coach:** That fix creates the next question: the server's order is now fast. What happens to a device that wasn't listening for five days?
+> **Coach:** That fix creates the next question: every server now holds sockets, held versions and scope for fifty thousand sessions. What happens when we deploy it?
 
-### 4.3 · Challenge 3: Five days offline, fifty edits
+### 4.2 · Challenge 2: Deploy at 10 a.m.
 
 > [!IMPORTANT]
-> **Coach:** Challenge three is conflicts. Not which algorithm is famous; which edits survive, and who decides.
-
-> **Interviewer:** A PM's phone was offline all week with fifty queued edits. Meanwhile a colleague moved one of those tasks into another project. The phone comes back. What happens?
-
-#### Fifty rows pushed back whole
-
-<sub>Challenge 3 of 5 · the trace</sub>
-
-![Challenge 3 trace: whole rows pushed back after five days](video/svg/seq-c3-offline.svg)
-
-The trace. Monday to Friday offline: fifty edits queued, cursor eight nine nine oh. On Wednesday a colleague moves task twelve into project nine, and sets the status of task thirty. On Friday the phone comes back. The naive client pushes each queued row, whole. Task thirty is overwritten with Monday's copy, And the colleague's status is gone, silently. Then: add a subtask under task twelve in project five. But task twelve is in project nine now. Either the invariant breaks, or the edit vanishes. `[S2-no-lost-edit]`, broken twice.
-
-#### Inside the client SDK
-
-<sub>C4 level 3 · the client SDK</sub>
-
-![C4 component view: the client SDK, from a tap to the socket](video/svg/comp-client.svg)
-
-Before the fix, one level down: the client SDK's components. Live queries re-render only the keys that changed. The local store keeps rows with their versions. The mutation queue keeps pending edits, durable, by ID. The rebaser rebuilds what the screen shows: server state plus what's pending. The sync connection carries deltas in and pushes out. A tab bus tells other tabs to re-read, and a schema migrator owns the local schema. Both matter later.
-
-#### The queue holds rows, not intentions
-
-<sub>Challenge 3 of 5 · the break</sub>
-
-![C4 component zoom: the rebaser has rows, not intentions](video/svg/rebase-break.svg)
-
-The same picture, with the queue, the rebaser and the store in play. The rebaser is marked.
-
-#### The queue holds rows, not intentions
-
-<sub>Challenge 3 of 5 · the break</sub>
-
-- **Naive answer.** “Last write wins: push the queued rows; the newest timestamp wins.”
-- **Break.** A row is a snapshot: pushing it overwrites fields the user never touched, and a phone's clock picks the winner.
-
-The naive answer: last write wins. Push the queued rows; the newest timestamp wins. But a queued row is a snapshot. Pushing it overwrites every field the user never touched, and a phone's clock, which can be hours wrong, picks the winner.
-
-#### Five conflict policies, one picked
-
-<sub>Challenge 3 of 5 · the options</sub>
-
-| Policy | Keeps `[S2-no-lost-edit]` | Fails when |
-|---|---|---|
-| A · last write wins, per object | no | ~12 of 50 edits silently lost |
-| B · last write wins, per field | mostly | a move or a subtask that breaks an invariant still applies |
-| C · a CRDT for every object | converges | invariants and permissions can't be merged; for text, it's the right tool |
-| D · locks while editing | yes | offline for 30 days: nobody can hold a lock |
-| **E · named mutators, server order, client rebase** | yes | a mutation can be rejected: shown, not silent |
-
-Five conflict policies. A, last write wins per object: chapter two said about twelve of fifty edits lost. B, last write wins per field: most of those survive, but a move or a subtask that breaks an invariant still applies. C, a CRDT for every object. It converges, but a CRDT can't merge an invariant, like a task's parent being in the same project, or a permission. For the text of a description it's the right tool, and that's out of scope. D, locks. Nobody holds a lock for thirty days offline. E, which I pick: named mutators, ordered by the server, rebased on the client. A mutation can be rejected, but never silently.
-
-#### Named mutators, server order, rebase
-
-<sub>Mechanism · 3 of 5</sub>
-
-- **Protects.** `[S2-no-lost-edit]`
-- **How it works.** The client queues mutations by name and ID, not rows. The server runs each one against current rows, in the workspace's order, once per (client, mutation ID). The client shows server state plus pending mutations, re-applied on every new server state.
-- **Rules out.** An edit lost to a stale row; an edit applied twice; an invariant broken by an old intention.
-- **Costs.** Mutators exist twice, on client and server; a rejection must be shown and explained.
-
-The mechanism: named mutators, server order, rebase. It protects `[S2-no-lost-edit]`. The client queues mutations by name and ID, never rows. The server runs each one against the current rows, in the workspace's order, exactly once per client and mutation ID. The client shows the server's state plus its pending mutations, re-applied on every new server state. It rules out an edit lost to a stale row, an edit applied twice, and an invariant broken by an old intention. It costs mutators written twice, on the client and the server, and a rejection that must be shown and explained.
-
-#### Catch up, rebase, push by name
-
-<sub>Mechanism 3 · as a sequence</sub>
-
-![Rebase as a sequence: the server's state first, then each named mutation re-run once](video/svg/seq-rebase.svg)
-
-As a sequence. Hello, cursor eight nine nine oh. Patches up to nine thousand four hundred, including task thirty's status and task twelve's move. The client rebases: server rows, plus pending mutations forty-three to ninety-two re-applied. It pushes them by name: set title on task thirty, add subtask under task twelve. The server runs each mutator on the current rows, once per ID. Set title touches only the title. The colleague's status survives. Add subtask re-checks its invariant: task twelve is in project nine now, so the subtask goes there. Acknowledged up to ninety-two; fifty-seven rejected, because its task was deleted, and the phone shows why.
-
-#### The queue holds intentions; the rebaser re-applies them
-
-<sub>Challenge 3 of 5 · the fix</sub>
-
-![C4 component zoom: the mutation queue and the rebaser](video/svg/rebase-fix.svg)
-
-The fix, on the zoom. The mutation queue. And the rebaser.
-
-#### The queue holds intentions; the rebaser re-applies them
-
-<sub>Challenge 3 of 5 · the fix</sub>
-
-- **Mechanism.** Queue: (client_id, mutation_id, name, args), durable before the UI updates. Rebaser: on each delta, rows = server rows; then re-run every pending mutation's client version.
-- **Covers, and does not.** Concurrent edits to different fields, moves, invariants, replays. Not two people typing in one description: a text CRDT's job, out of scope.
-- **Rejected:** **Last write wins on the whole object**: about 12 of 50 offline edits silently lost, and a move that breaks an invariant still applied.
-
-The queue stores client ID, mutation ID, name and arguments, on disk before the UI updates. On every delta, the rebaser sets rows to the server's, then re-runs each pending mutation's client version on top. It covers concurrent edits to different fields, moves, invariants and replays. Not two people typing in the same description: that's a text CRDT's job, and out of scope. Rejected: last write wins on the whole object. About twelve of fifty offline edits silently lost, and a move that breaks an invariant still applied.
-
-#### Idempotent by (client, mutation), ordered by the workspace
-
-<sub>Mechanism 3 · the server's mutator, as pseudocode</sub>
-
-```text
-push(client, muts):  -- ascending id
-  for m in muts:
-    if m.id <= last_mutation[client]: skip
-    tx: rows = read(m.args)    -- current
-      if !allowed(member, rows): reject
-      ok = MUTATORS[m.name](rows, m.args)
-      ok ? write(rows, seq = ws.next())
-         : reject(m.id, reason)
-      last_mutation[client] = m.id
-  ack(last_mutation[client])
-```
-
-The server side, as pseudocode, key lines marked. Line three: anything at or below the client's last applied ID is skipped, so a replay after a reconnect is harmless. Line six: the named mutator runs on the current rows, after a permission check, and either writes with the next sequence number or rejects with a reason. Line nine: the last applied ID moves in the same transaction, so applied and recorded can't disagree.
-
-#### Queued, sent, applied or rejected; never lost
-
-<sub>Challenge 3 of 5 · the life of one mutation</sub>
-
-![The lifecycle of a mutation: queued on disk, sent, applied once, or rejected and shown](video/svg/state-mutation.svg)
-
-As a lifecycle, because this is where an edit gets lost if it's going to. A mutation starts queued, on disk, by ID. Pushing it makes it sent: maybe applied, maybe not. If the socket drops, it goes back to queued, and is sent again. The ID makes that safe. An acknowledgement at or above its ID: applied. Or an invariant fails, and it's rejected: rolled back on screen, with a reason shown. Never silently dropped.
-
-#### PostgreSQL: one workspace on one shard, mutators in transactions
-
-<sub>Technology · work graph database</sub>
-
-- **How it is built.** Every mutator runs as one transaction: it checks the invariant against current rows, writes them, bumps the workspace's sequence and records the client's last applied mutation. Logical decoding publishes the result.
-
-| Option | Why it is chosen, or why not |
-|---|---|
-| **PostgreSQL, sharded by workspace; the largest workspaces on their own shards** | A move across projects is several rows that must change together; one workspace on one shard makes every mutator a local transaction with one sequence. |
-| A document store, one document per task | No transaction across a task, its homes and the sequence: a move can be half applied. |
-| A globally replicated SQL database | Each workspace is homed in one region; paying cross-region consensus on every write buys nothing here. |
-
-Background: design-room theory, chapter 3 (partitioning) and chapter 7 (correctness under failure)
-
-Every mutator runs as one transaction: it checks the invariant against current rows, writes them, bumps the workspace's sequence and records the client's last applied mutation. Logical decoding publishes the result. Why: A move across projects is several rows that must change together. Rejected: A document store, one document per task. No transaction across a task, its homes and the sequence. A globally replicated SQL database. Each workspace is homed in one region.
-
-#### Pending mutations on the device; the last applied on the server
-
-<sub>Challenge 3 of 5 · the data delta</sub>
-
-![Data delta, challenge 3: pending_mutation on the device, client_state on the server](video/svg/erd-c3.svg)
-
-The data delta, marked new. Pending mutation, on the device: ID, name, arguments. And client state on the server: the last mutation applied per client. It's what makes a resend harmless.
-
-#### The acknowledgement can say no
-
-<sub>Challenge 3 of 5 · the API delta</sub>
-
-```http
-{"op": "ack", "last_mutation": 92,
- "rejected": [{"id": 57,
-   "reason": "task_deleted"}]}
-```
-
-| Field | Needed by |
-|---|---|
-| `"rejected": [{"id": 57,` | `[S2-no-lost-edit]` **NEW** |
-| `"reason": "task_deleted"}]}` | `[S2-no-lost-edit]` **NEW** |
-
-The acknowledgement gains a field, marked new. Still the last mutation applied, And a list of rejected ones, by ID, With a reason the UI can show. A rejected edit is visible, which is what `[S2-no-lost-edit]` asks for.
-
-> **Interviewer:** She has the app open in six browser tabs. Six queues, six sockets, six copies of the database?
-
-#### One leader tab per device
-
-<sub>Challenge 3 of 5 · one level deeper</sub>
-
-![C4 component zoom: the sync connection and the tab bus](video/svg/tabs-fix.svg)
-
-Six tabs is six clients by accident. The sync connection is held by one tab. And the tab bus tells the others.
-
-#### One leader tab per device
-
-<sub>Challenge 3 of 5 · one level deeper</sub>
-
-- **Mechanism.** One tab holds the socket and writes the store, elected with the Web Locks API; others send mutations to it and re-read changed keys on a BroadcastChannel signal.
-- **Covers, and does not.** One queue, one cursor, one socket per device; a closed leader is replaced in milliseconds. Not two devices: those are two clients, by design.
-
-One leader tab, elected with the browser's Web Locks API, holds the socket and writes the store. The other tabs hand their mutations to it, and re-read changed keys when it signals on a BroadcastChannel. One queue, one cursor and one socket per device, and if the leader closes, another tab takes the lock in milliseconds. Two devices stay two clients, on purpose.
-
-> [!TIP]
-> **If asked, I'd say:** The client queues named mutations with an ID, not rows, and shows the server's state with its pending mutations re-applied on top. The server runs each mutator once, on current rows, in the workspace's order, so concurrent edits to different fields both survive and invariants are re-checked. A rejection comes back with a reason and is shown, and the browser keeps one leader tab, so a device is one client.
-
-> [!IMPORTANT]
-> **Coach:** That fix creates the next question: every device now keeps a cursor and a socket. What happens when we deploy the servers holding two million of them?
-
-### 4.4 · Challenge 4: Deploy at 10 a.m.
-
-> [!IMPORTANT]
-> **Coach:** Challenge four is operations: the tier that holds the sockets is the one you can't restart casually.
+> **Coach:** Challenge two is operations: the tier that holds the sockets is the one you can't restart casually.
 
 > **Interviewer:** It's ten in the morning and we need to ship a fix to the sync servers. Two million sockets are open. Walk me through the deploy.
 
 #### One restart, 250 million row reads
 
-<sub>Challenge 4 of 5 · the trace</sub>
+<sub>Challenge 2 of 3 · the trace</sub>
 
-![Challenge 4 trace: a rolling restart of a tier that holds sockets and loads data](video/svg/seq-c4-deploy.svg)
+![Challenge 2 trace: a rolling restart of a tier that holds sockets and loads data](video/svg/seq-c2-deploy.svg)
 
-The trace. At ten, the deploy restarts sync server seven. Fifty thousand sockets close at once. Fifty thousand reconnects land on the other servers, in two seconds. Their caches are cold for those workspaces. Re-hydrating: fifty thousand sessions times five thousand rows, two hundred and fifty million row reads. Eight million rows a second for thirty seconds, against a million spare. Edits slow everywhere. Thirty seconds later, server eight restarts: again. Forty servers, forty storms, every deploy.
+The trace. At ten, the deploy restarts sync server seven. Fifty thousand sockets close at once. Fifty thousand reconnects land on the other servers, in two seconds. Nothing is held for those sessions there, so each one needs a snapshot again. Re-hydrating: fifty thousand sessions times five thousand rows, two hundred and fifty million row reads. Eight million rows a second for thirty seconds, against a million spare. Edits slow everywhere. Thirty seconds later, server eight restarts: again. Forty servers, forty storms, every deploy.
 
 #### One tier holds sockets and loads rows
 
-<sub>Challenge 4 of 5 · the break</sub>
+<sub>Challenge 2 of 3 · the break</sub>
 
-![V2: the sync server holds sockets and loads data](video/svg/v2-break.svg)
+![V1: the sync server holds sockets and loads data](video/svg/v1-break.svg)
 
-Version two, with the problem marked. The sync server holds two million sockets and also loads every row from the database. Restarting it is both a reconnect and a reload.
+Version one, with the problem marked. The sync server holds fifty thousand sockets each and also loads every snapshot and runs every mutator against the database. Restarting it is both a reconnect and a reload, and every product team's projection change is a restart of it.
 
 #### Brokers apart from loaders; resume by cursor
 
-<sub>Mechanism · 4 of 5</sub>
+<sub>Mechanism · 2 of 3</sub>
 
 - **Protects.** `[L1-live-in-500ms]` and `[L2-instant-local]` through a deploy
-- **How it works.** Split the sync server: brokers hold sockets, fingerprints and lanes; stateless loaders run queries and mutators behind an object cache keyed by version. Reconnects resume from the cursor; a drain tells clients when to come back.
-- **Rules out.** A deploy of query code moving a socket; a reconnect that reloads 5,000 rows; 50 k clients arriving in the same second.
-- **Costs.** A second tier and a gRPC hop; a cache to size; drains take 30 minutes per broker.
+- **How it works.** Brokers hold sockets and partitions; stateless loaders run snapshots and mutators behind a cache keyed by version. Reconnects resume from the cursor; a drain hands partitions over.
+- **Rules out.** A query-code deploy moving sockets; a reconnect reloading 5,000 rows; 50 k clients in one second.
+- **Costs.** A second tier, a gRPC hop, a cache, 30-minute drains.
 
-The mechanism: brokers apart from loaders, and resume by cursor. It protects `[L1-live-in-500ms]` and `[L2-instant-local]` through a deploy. Split the sync server. Brokers hold sockets, fingerprints and lanes, and change rarely. Stateless loaders run queries and mutators, behind an object cache keyed by object and version. A reconnect resumes from the client's cursor, and a drain tells clients when to come back. It rules out a change to query code moving a single socket, a reconnect that reloads five thousand rows, and fifty thousand clients arriving in the same second. It costs a second tier and a gRPC hop, a cache to size, and drains that take thirty minutes per broker.
+The mechanism: brokers apart from loaders, and resume by cursor. It protects `[L1-live-in-500ms]` and `[L2-instant-local]` through a deploy. Split the sync server. Brokers hold sockets, held versions, their partitions and the lanes, and change rarely. Stateless loaders run snapshots and mutators, behind an object cache keyed by object and version. A reconnect resumes from the client's cursor, and a drain hands the broker's partitions to others and tells its clients when to come back. It rules out a change to query code moving a single socket, a reconnect that reloads five thousand rows, and fifty thousand clients arriving in the same second. It costs a second tier and a gRPC hop, a cache to size, and drains that take thirty minutes per broker.
 
-#### V3 · Loaders and an object cache behind the brokers
+#### V2 · Loaders and an object cache behind the brokers
 
-<sub>Challenge 4 of 5 · the fix</sub>
+<sub>Challenge 2 of 3 · the fix</sub>
 
-![V3: loaders and an object cache added; the broker no longer reads the database](video/svg/v3.svg)
+![V2: loaders and an object cache added; the broker no longer reads the database](video/svg/v2.svg)
 
-Version three. The sync server keeps its place, now only a broker; its direct line to the database is gone. New: object loaders, stateless, which run projections and mutators against the database, And an object cache, Redis, keyed by object and version, so a reconnect wave reads memory, not the database.
+Version two. The sync server keeps its place, now only a broker; its direct line to the database is gone. New: object loaders, stateless, which run snapshots and mutators against the database, And an object cache, Redis, keyed by object and version, so a reconnect wave reads memory, not the database.
 
 #### Deploy loaders freely; drain brokers slowly
 
-<sub>Mechanism 4 · as a sequence</sub>
+<sub>Mechanism 2 · as a sequence</sub>
 
-![Deploys as a sequence: loaders roll freely; a broker drains over 30 minutes; reconnects resume by cursor](video/svg/seq-drain.svg)
+![Deploys as a sequence: loaders roll freely; a broker hands over its partitions and drains over 30 minutes; reconnects resume by cursor](video/svg/seq-drain.svg)
 
-As a sequence. At ten, loaders are deployed. Not one socket moves. At ten oh five, sync server seven starts a thirty-minute drain. It tells each client: reconnect after this many milliseconds, spread over thirty minutes, jittered. About twenty-eight a second arrive elsewhere, with hello, a cursor and their subscriptions. The new broker asks the loaders for rows changed since the cursor: cache hits. Seconds of patches, not five thousand rows each. At ten thirty-five server seven is empty, and restarts.
+As a sequence. At ten, loaders are deployed. Not one socket moves. At ten oh five, broker seven starts a thirty-minute drain. The routing table gives its six partitions to three other brokers, which start reading them too; broker seven keeps reading them for the clients it still holds. Manual assignment allows two readers. It tells each client: reconnect after this many milliseconds, spread over thirty minutes, jittered. About twenty-eight a second arrive, routed by workspace to the new owners, with hello and a cursor. The new broker asks the loaders for the rows changed since the cursor: cache hits. Seconds of rows, not five thousand each. At ten thirty-five broker seven is empty; it stops reading and restarts.
 
 #### Stateless loaders: hydrate subscriptions, run mutators
 
@@ -1275,7 +1339,7 @@ A sync server asks a loader to hydrate a subscription (a projection and its argu
 
 <sub>Technology · object cache</sub>
 
-- **How it is built.** Keys are the object ID and its version, so an entry is never stale, only superseded; the invalidator writes after-images, loaders read through. Misses for one key are coalesced.
+- **How it is built.** Keys are the object ID and its version, so an entry is never stale, only superseded; loaders read through and fill it. Misses for one key are coalesced.
 
 | Option | Why it is chosen, or why not |
 |---|---|
@@ -1285,11 +1349,11 @@ A sync server asks a loader to hydrate a subscription (a projection and its argu
 
 Background: design-room theory, chapter 5 (caching: keys, stampedes)
 
-Keys are the object ID and its version, so an entry is never stale, only superseded; the invalidator writes after-images, loaders read through. Misses for one key are coalesced. Why: Hydration after a reconnect reads rows that someone else read seconds ago. Rejected: Only an in-process cache in each instance. Cold after every restart. A CDN in front of the loaders. Rows are filtered per member.
+Keys are the object ID and its version, so an entry is never stale, only superseded; loaders read through and fill it. Misses for one key are coalesced. Why: Hydration after a reconnect reads rows that someone else read seconds ago. Rejected: Only an in-process cache in each instance. Cold after every restart. A CDN in front of the loaders. Rows are filtered per member.
 
 #### The server can say when to come back
 
-<sub>Challenge 4 of 5 · the API delta</sub>
+<sub>Challenge 2 of 3 · the API delta</sub>
 
 ```http
 {"op": "reconnect",
@@ -1307,7 +1371,7 @@ The contract gains one frame, marked new. Reconnect: a broker is going away. Aft
 
 #### Two schema versions back, then a reset
 
-<sub>Challenge 4 of 5 · one level deeper</sub>
+<sub>Challenge 2 of 3 · one level deeper</sub>
 
 ![C4 component zoom: the schema migrator](video/svg/mig-fix.svg)
 
@@ -1315,53 +1379,45 @@ Version skew is a deploy problem too. The schema migrator.
 
 #### Two schema versions back, then a reset
 
-<sub>Challenge 4 of 5 · one level deeper</sub>
+<sub>Challenge 2 of 3 · one level deeper</sub>
 
-- **Mechanism.** hello carries schema_v. Servers speak N and N−2: projections translate rows down. Older than N−2, or a cursor older than the 7-day log: reset that subscription, keep the pending queue, rebase.
+- **Mechanism.** hello carries schema_v. Servers speak N and N−2: projections translate rows down. Older than N−2, or a cursor older than 30 days of tombstones: reset that subscription, keep the pending queue, rebase.
 - **Covers, and does not.** Old apps keep working for two releases; a reset is a reload, never a lost edit. Not a new mutator an old client doesn't know: it can't send it.
 
-Hello carries the schema version. Servers speak the current version and the two before it, translating rows down in the projection. Older than that, or a cursor older than the seven-day log: reset that subscription, keep the pending queue, and rebase on top. Old apps keep working for two releases, and a reset is a reload, never a lost edit. An old client can't send a mutator it doesn't know, which is fine.
+Hello carries the schema version. Servers speak the current version and the two before it, translating rows down in the projection. Older than that, or a cursor older than thirty days of tombstones: reset that subscription, keep the pending queue, and rebase on top. Old apps keep working for two releases, and a reset is a reload, never a lost edit. An old client can't send a mutator it doesn't know, which is fine.
 
 #### The device records its schema
 
-<sub>Challenge 4 of 5 · the data delta</sub>
+<sub>Challenge 2 of 3 · the data delta</sub>
 
-![Data delta, challenge 4: local_meta.schema_v](video/svg/erd-c4.svg)
+![Data delta, challenge 2: local_meta.schema_v](video/svg/erd-c2.svg)
 
-The data delta, one column. Schema version, on the device. The handshake sends it.
+The data delta, one column. Schema version, on the device. Hello now carries it, next to the cursor and the scope version.
 
-#### hello says which schema it speaks
+#### A reset path, that keeps my edits
 
-<sub>Challenge 4 of 5 · the API delta for skew</sub>
+<sub>Challenge 2 of 3 · the copy's lifecycle, updated</sub>
 
-```http
-{"op": "hello", "client": "c-9f",
- "cursor": 8990, "scope_v": 41,
- "schema": 14}
-```
+![The lifecycle of a copy, stage 4: a reset when the cursor or the schema is too old, with the queue kept](video/svg/state-copy-c2.svg)
 
-| Field | Needed by |
-|---|---|
-| `"schema": 14}` | **FR4** **NEW** |
-
-And hello, one last time: the client, the cursor, and the scope version from challenge one, And the schema version, new.
+The copy's lifecycle, with what challenge two adds, marked new. Resetting: when the cursor is older than thirty days of tombstones, or the schema older than two versions, the copy is reloaded, And when the reload lands, the pending queue is re-applied on top, and it's synced. A reset is a reload, never a lost edit.
 
 > [!TIP]
-> **If asked, I'd say:** I split the brokers, which hold sockets and fingerprints and rarely change, from stateless loaders behind an object cache, so most deploys move no socket at all. A broker deploy is a thirty-minute jittered drain, and every reconnect resumes from the client's cursor instead of reloading. Servers speak two schema versions back; older clients reset a subscription but keep their pending edits.
+> **If asked, I'd say:** I split the brokers, which hold sockets, held versions and their partitions and rarely change, from stateless loaders behind an object cache, so most deploys move no socket at all. A broker deploy hands its partitions over and drains its clients over thirty minutes, jittered, and every reconnect resumes from the client's cursor instead of reloading. Servers speak two schema versions back; older clients reset a subscription but keep their pending edits.
 
 > [!IMPORTANT]
 > **Coach:** That fix creates the last question. Every part now claims to be correct. How would you know a client isn't?
 
-### 4.5 · Challenge 5: How would you know a client is wrong?
+### 4.3 · Challenge 3: How would you know a client is wrong?
 
 > [!IMPORTANT]
-> **Coach:** Challenge five is observability, and here the failure is a confident, wrong screen.
+> **Coach:** Challenge three is observability, and here the failure is a confident, wrong screen.
 
 > **Interviewer:** A customer says: “a task someone closed yesterday still shows open on my phone.” Everything is green. How would you have known first?
 
 #### A missed patch, and a week of green
 
-<sub>Challenge 5 of 5 · the trace</sub>
+<sub>Challenge 3 of 3 · the trace</sub>
 
 | When | What happens |
 |---|---|
@@ -1376,15 +1432,15 @@ The trace. A release drops patches for one field when a projection's filter chan
 
 #### A checker that compares copies, not machines
 
-<sub>Challenge 5 of 5 · the fix</sub>
+<sub>Challenge 3 of 3 · the fix</sub>
 
 ![C4 component zoom: the audit checker](video/svg/audit-fix.svg)
 
-The fix is a component in the sync server, because that's where the server knows what each client should hold: the audit checker.
+The fix is a component in the broker, because that's where the server knows what each client should hold, its held versions: the audit checker.
 
 #### A checker that compares copies, not machines
 
-<sub>Challenge 5 of 5 · the fix</sub>
+<sub>Challenge 3 of 3 · the fix</sub>
 
 - **Rejected:** **Socket uptime and error-rate dashboards**: a client missing one update, or holding a revoked row, reports nothing: only checks with known answers see it.
 
@@ -1392,18 +1448,18 @@ Rejected: socket uptime and error-rate dashboards. A client missing one update, 
 
 #### Four checks with known answers
 
-<sub>Challenge 5 of 5 · the fix, one level down</sub>
+<sub>Challenge 3 of 3 · the fix, one level down</sub>
 
-- **Divergence audit.** Clients send a hash of each subscription's (id, version) pairs every few minutes; the server compares it with the fingerprints. A mismatch: a resync of that subscription, and a counter.
+- **Divergence audit.** Clients send a hash of each subscription's (id, version) pairs every few minutes; the broker compares it with its held versions. A mismatch: a resync of that subscription, and a counter.
 - **Revocation canaries.** Synthetic members removed from synthetic projects every minute, in every region: the eviction must arrive within 1 s.
 - **Lag SLOs, end to end.** Commit to apply, measured on devices: p95 < 500 ms; catch-up by cursor; reset rate.
 - **Rebase health.** Rejection rate per mutator; queue age on devices; replays skipped.
 
-One level down, four checks with known answers. A divergence audit: every few minutes a client sends a hash of each subscription's IDs and versions. The server compares it with its fingerprints. A mismatch resyncs that subscription and counts. That release would have shown up as a step change within the hour. Revocation canaries: every minute, in every region, a synthetic member is removed from a synthetic project, and the eviction must arrive within a second. Lag measured end to end, on devices: commit to apply, ninety-fifth percentile under five hundred milliseconds, plus catch-up and reset rates. And rebase health: the rejection rate per mutator, the age of queues on devices, and replays skipped.
+One level down, four checks with known answers. A divergence audit: every few minutes a client sends a hash of each subscription's IDs and versions. The broker compares it with its held versions. A mismatch resyncs that subscription and counts. That release would have shown up as a step change within the hour. Revocation canaries: every minute, in every region, a synthetic member is removed from a synthetic project, and the eviction must arrive within a second. Lag measured end to end, on devices: commit to apply, ninety-fifth percentile under five hundred milliseconds, plus catch-up and reset rates. And rebase health: the rejection rate per mutator, the age of queues on devices, and replays skipped.
 
 #### The client reports what it holds, as a hash
 
-<sub>Challenge 5 of 5 · the API delta</sub>
+<sub>Challenge 3 of 3 · the API delta</sub>
 
 ```http
 {"op": "audit", "sub": 7,
@@ -1417,25 +1473,11 @@ One level down, four checks with known answers. A divergence audit: every few mi
 
 The contract gains one frame, marked new. Audit, for one subscription, With a hash of what it holds, as of a sequence number. Sixteen bytes that check `[S1-revoked-means-gone]` and `[S2-no-lost-edit]` on the device itself.
 
-#### Symptoms in pairs: what each one means
-
-<sub>Challenge 5 of 5 · reading the signals</sub>
-
-| Symptom | Paired with | Means |
-|---|---|---|
-| Audit mismatches up | one release, one projection | a delta bug: roll back, resync that projection |
-| Audit mismatches up | one broker only | fingerprints lost on that broker: drain it |
-| Revocation canary late | access lane depth up | the lane is starved: page |
-| Lag p95 up | catching_up on one workspace | a burst within its budget: no action |
-| Rejections up | one mutator, one client version | client and server mutators disagree |
-
-Read symptoms in pairs; a number alone is not a diagnosis. Audit mismatches up, all from one release and one projection: a delta bug. Roll back and resync that projection. Audit mismatches up on one broker only: its fingerprints are wrong. Drain it. The revocation canary late, with the access lane's depth up: the lane is starved. That pages. Lag up, with one workspace catching up: a burst within its budget. No action. Rejections up for one mutator and one client version: the client and server versions of that mutator disagree.
-
 > **Interviewer:** And if the audit itself is wrong, or silently stops running?
 
 #### Check the checker
 
-<sub>Challenge 5 of 5 · one level deeper</sub>
+<sub>Challenge 3 of 3 · one level deeper</sub>
 
 - **Inside canaries must see theirs.** A canary member who keeps access must still hold every object: a broken canary fails loudly, not quietly.
 - **Silence is a failure.** No audit or canary result for 5 minutes pages: an alert that cannot fire is not an alert.
@@ -1443,7 +1485,7 @@ Read symptoms in pairs; a number alone is not a diagnosis. Audit mismatches up, 
 Canary members who keep their access must still hold every object. If the canary breaks, the inside check fails loudly, instead of the outside one passing quietly. And silence is a failure. No audit or canary result for five minutes pages too. An alert that cannot fire is not an alert.
 
 > [!TIP]
-> **If asked, I'd say:** Clients periodically send a hash of each subscription's IDs and versions, and the server compares it with what it believes they hold, so a missed patch shows up as a mismatch, not a complaint. Synthetic members are removed from synthetic projects every minute, in every region, and the eviction must arrive within a second. Lag is measured on devices from commit to apply, and a check that stops reporting pages like a check that fails.
+> **If asked, I'd say:** Clients periodically send a hash of each subscription's IDs and versions, and the broker compares it with the versions it believes they hold, so a missed patch shows up as a mismatch, not a complaint. Synthetic members are removed from synthetic projects every minute, in every region, and the eviction must arrive within a second. Lag is measured on devices from commit to apply, and a check that stops reporting pages like a check that fails.
 
 ## 5 · When you don't need all this
 
@@ -1457,7 +1499,7 @@ Before the recap: a much smaller design is correct for a smaller product, and I 
 
 ![The alternate: pull since a version, with a poke, and the whole workspace on the device](video/svg/alt.svg)
 
-The alternate path: no invalidator, no loaders, no fingerprints. The client keeps the whole workspace and, when the server pokes it, pulls everything since its version, marked alternate. Last write wins per object; any access change forces a full re-pull.
+The alternate path: one server, no owned partitions, no loaders, no held versions. The client keeps the whole workspace and, when the server pokes it, pulls everything since its version, marked alternate. Last write wins per object; any access change forces a full re-pull.
 
 #### Pull since a version, poked; the whole workspace on the device
 
@@ -1468,7 +1510,7 @@ The alternate path: no invalidator, no loaders, no fingerprints. The client keep
 
 It keeps what matters most: a local copy, a version per row, and one order per workspace. What it gives up, precisely: partial sync, field-level merging, evictions by scope and cheap reconnects. Every poke is a query per client, and every access change is a full reload.
 
-Where is the line? From chapter two, a device holds a whole workspace comfortably below about fifty thousand objects, fifty megabytes, and a query per poke is affordable below about fifty thousand sessions. Our largest workspace has five million objects and the peak is two million sessions: a hundred times past the first line and forty past the second.
+Where is the line? It's chapter two's two deciding numbers. Equation four said a whole workspace ships in under a minute below about fifty thousand objects. And one server, re-querying on every poke, holds about fifty thousand sessions. Our largest workspace has five million objects and the peak is two million sessions: a hundred times past the first line and forty past the second.
 
 > [!TIP]
 > **If asked, I'd say:** For a team product with small workspaces, I'd ship pull-since-a-version with a poke, and I'd say out loud the two numbers where I'd switch. Keeping versions and one order per workspace from day one is what makes the switch cheap.
@@ -1477,15 +1519,15 @@ Where is the line? From chapter two, a device holds a whole workspace comfortabl
 
 *The final design, the trade-offs, and what comes next*
 
-The recap. The final picture with the mechanisms on it, the inside of the two containers the challenges opened, the stack against its rivals, and the mistakes that cost most.
+The recap. The final picture with the mechanisms on it, the inside of the two containers the challenges opened, the copy's lifecycle whole, the stack against its rivals, and the mistakes that cost most.
 
-#### V3 · Where each mechanism ended up
+#### V2 · Where each mechanism ended up
 
 <sub>Recap · the final container view</sub>
 
 ![The final design with its mechanisms](video/svg/recap.svg)
 
-Version three, the final design: the same picture as version one, with three boxes more. The mechanisms go on one at a time. The client SDK shows server state plus its pending edits, and rebases. The sync server tracks reach per held object and sends evictions by scope. The invalidator matches by key and keeps access on its own lane. The loaders are stateless, so deploying them moves no socket. And the change log keeps one order per workspace, for data and access alike.
+Version two, the final design: the same picture as version one, with the loaders and the cache added. The mechanisms go on one at a time. The client SDK shows the server's rows plus its pending edits, and rebases. The sync server owns its partitions, coalesces, tracks reach and evicts by scope. The loaders are stateless, so deploying them moves no socket. And the change log is one topic keyed by workspace: one order for data and access alike.
 
 #### Where every frame is decided
 
@@ -1493,7 +1535,7 @@ Version three, the final design: the same picture as version one, with three box
 
 ![C4 component view of the sync server, with the mechanism each component carries](video/svg/recap-sync.svg)
 
-One level down, inside the sync server, now a broker. The handshake purges before render. The registry keeps held objects, not results. The feed reader keeps one lane per kind of change. The scope tracker computes reach through any home. The delta builder sends put, patch or evict. The fingerprints know the version each session holds. The lanes send evictions first. And the audit checker compares what clients hold with what they should.
+One level down, inside the sync server, now a broker. The handshake purges before render. The registry keeps held objects, not results. The feed reader coalesces each object over fifty milliseconds, and never an access change. The scope tracker computes reach through any home. The delta builder sends put, patch, del or evict. The held versions know the version each session holds. The lanes send evictions first. And the audit checker compares what clients hold with what they should.
 
 #### Where the latency is won
 
@@ -1509,7 +1551,15 @@ And inside the client SDK. Live queries re-render in one frame. The store keeps 
 
 ![The physical model, complete](video/svg/erd-physical.svg)
 
-And the whole data model, once. The workspace sequence, the task with a client-minted ID and a version, its homes, project visibility and membership from chapter three; the copies on the device and the fingerprints in memory; homes and a scope version from challenge one; pending mutations and the last applied ID from challenge three; and a schema version from challenge four. Task home is the table the design hinges on: reach is a path through it.
+And the whole data model, once: chapter three's tables on the server, on the device and in broker memory; homes and scope versions from challenge one; a schema version from challenge two. Task home is the table the design hinges on: reach is a path through it.
+
+#### Every state a device's copy can be in
+
+<sub>Recap · a copy's lifecycle, final</sub>
+
+![The lifecycle of a copy, final: absent, synced, pending, evicted, resetting](video/svg/state-copy.svg)
+
+And the lifecycle of a copy, final: what chapter three started and each stage added. Absent, synced and pending, from the requirements; a delta while pending rebases, and a rejection rolls back, from V1. Evicted, and purged before render, from challenge one. And resetting, when the cursor or schema is too old, keeping the queue, from challenge two. Five states; no transition loses an edit silently.
 
 #### The stack, against its rivals
 
@@ -1518,14 +1568,13 @@ And the whole data model, once. The workspace sequence, the task with a client-m
 | Container | Choice | Rejected | The deciding reason |
 |---|---|---|---|
 | Client SDK | IndexedDB · SQLite, one API | HTTP cache, full replica | rows, not screens; an overlay; partial by query |
-| Sync server | Go WebSocket, ~50 k sessions each | long-polling, a topic per project | a per-session decision on every frame |
-| Change log | logical decoding → Kafka, by workspace | dual writes, NOTIFY, polling | one durable order per workspace |
-| Invalidator | Go consumers, by workspace, 50 ms window | re-query per change, triggers | one invalidation per object, not per subscriber |
+| Sync server | Go WebSocket, ~50 k sessions, routed by workspace | long-polling, a topic per project | a per-session decision on every frame |
+| Change log | logical decoding → one topic, key ws_id | dual writes, NOTIFY, polling | one durable order per workspace |
 | Work graph DB | PostgreSQL, sharded by workspace | document store, global SQL | one transaction and one sequence per workspace |
 | Object loader | stateless Go, its own deploys | load in the socket tier, GraphQL subscriptions | deploys never drop a socket |
 | Object cache | Redis, object:version | in-process only, CDN | warm across deploys, never stale |
 
-The stack on one slide, as I would leave it on the whiteboard. Client SDK: IndexedDB · SQLite, one API. Not HTTP cache, full replica. Rows, not screens; an overlay; partial by query. Sync server: Go WebSocket, ~50 k sessions each. Not long-polling, a topic per project. A per-session decision on every frame. Change log: logical decoding to Kafka, by workspace. Not dual writes, NOTIFY, polling. One durable order per workspace. Invalidator: Go consumers, by workspace, 50 ms window. Not re-query per change, triggers. One invalidation per object, not per subscriber. Work graph DB: PostgreSQL, sharded by workspace. Not document store, global SQL. One transaction and one sequence per workspace. Object loader: stateless Go, its own deploys. Not load in the socket tier, GraphQL subscriptions. Deploys never drop a socket. Object cache: Redis, object:version. Not in-process only, CDN. Warm across deploys, never stale.
+The stack on one slide, as I would leave it on the whiteboard. Client SDK: IndexedDB · SQLite, one API. Not HTTP cache, full replica. Rows, not screens; an overlay; partial by query. Sync server: Go WebSocket, ~50 k sessions, routed by workspace. Not long-polling, a topic per project. A per-session decision on every frame. Change log: logical decoding to one topic, key ws_id. Not dual writes, NOTIFY, polling. One durable order per workspace. Work graph DB: PostgreSQL, sharded by workspace. Not document store, global SQL. One transaction and one sequence per workspace. Object loader: stateless Go, its own deploys. Not load in the socket tier, GraphQL subscriptions. Deploys never drop a socket. Object cache: Redis, object:version. Not in-process only, CDN. Warm across deploys, never stale.
 
 > [!IMPORTANT]
 > **Coach:** Naming a product is not the signal. Naming the property that rules out its rival is.
@@ -1538,13 +1587,13 @@ The stack on one slide, as I would leave it on the whiteboard. Client SDK: Index
 |---|---|
 | Sync the whole workspace to every device | query-shaped replicas; search on the server |
 | Revocation as “stop sending updates” | access as data; evictions by scope; purge before render |
-| Re-run every subscription's query per change | after-images, invalidation by key, in-memory match |
+| Re-run every subscription's query per change | after-images coalesced per object, matched in memory |
 | Last write wins on whole objects, by device clock | named mutators in the server's order; rebase |
 | One tier that holds sockets and loads data | brokers apart from loaders; resume by cursor; drain |
 | Socket uptime as the health signal | divergence audits and revocation canaries |
 
 > [!IMPORTANT]
-> **Coach:** The mistakes that cost most in this round. Syncing the whole workspace to every device. Instead, query-shaped replicas, and search on the server. Revocation as stop sending updates. Instead, access as data, evictions by scope, and purge before render. Re-running every subscription's query per change. Instead, after-images, invalidation by key, and matching in memory. Last write wins on whole objects, by the device's clock. Instead, named mutators in the server's order, and rebase. One tier that holds sockets and loads data. Instead, brokers apart from loaders, resume by cursor, and a drain. And socket uptime as the health signal. Instead, divergence audits and revocation canaries.
+> **Coach:** The mistakes that cost most in this round. Syncing the whole workspace to every device. Instead, query-shaped replicas, and search on the server. Revocation as stop sending updates. Instead, access as data, evictions by scope, and purge before render. Re-running every subscription's query per change. Instead, after-images, coalesced per object, and matched in memory against held versions. Last write wins on whole objects, by the device's clock. Instead, named mutators in the server's order, and rebase. One tier that holds sockets and loads data. Instead, brokers apart from loaders, resume by cursor, and a drain. And socket uptime as the health signal. Instead, divergence audits and revocation canaries.
 
 #### Questions you should be ready for next
 

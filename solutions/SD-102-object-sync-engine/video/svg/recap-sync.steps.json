@@ -22,5 +22,8 @@
   ],
   [
     "p:badge:audit"
+  ],
+  [
+    "p:badge:loader"
   ]
 ]

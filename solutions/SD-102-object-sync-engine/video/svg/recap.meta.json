@@ -21,7 +21,6 @@
     "e:sync",
     "e:db",
     "e:log",
-    "e:inval",
     "e:loader",
     "e:cache"
   ],
@@ -33,7 +32,6 @@
     "l:auto-sync",
     "l:db-log",
     "l:sync-log",
-    "l:inval-log",
     "l:sync-loader",
     "l:loader-db",
     "l:loader-cache"

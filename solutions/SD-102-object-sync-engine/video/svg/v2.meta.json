@@ -21,7 +21,8 @@
     "e:sync",
     "e:db",
     "e:log",
-    "e:inval"
+    "e:loader",
+    "e:cache"
   ],
   "edge_keys": [
     "l:member-search",
@@ -29,10 +30,11 @@
     "l:client-sync",
     "l:client-search",
     "l:auto-sync",
-    "l:sync-db",
     "l:db-log",
     "l:sync-log",
-    "l:inval-log"
+    "l:sync-loader",
+    "l:loader-db",
+    "l:loader-cache"
   ],
   "unknown_aliases": [],
   "canon": "c4:containers",
