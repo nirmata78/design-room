@@ -3,7 +3,7 @@ workspace "SD-102 · Reactive object sync engine" "Local-first state sync of a w
     # One workspace for every C4 picture of SD-102 (video and Markdown). Drawn by c4-diagrams (c4-diagrams@dev-standards;
     # placement is the "grid" of each view in views.json):
     #   render_c4.py --dsl workspace.dsl --spec views.json --out video/svg
-    # V1 … V3, flows, challenge break/fix views and the recap are derived in views.json from the one master container view,
+    # V1 → V2, flows, challenge break/fix views and the recap are derived in views.json from the one master container view,
     # so every box keeps its pixel position from V1 to the recap.
 
     !identifiers hierarchical
@@ -28,16 +28,15 @@ workspace "SD-102 · Reactive object sync engine" "Local-first state sync of a w
             sync = container "Sync server" "Sockets, deltas, reach." "Go" "App" {
                 hs    = component "Handshake" "Token, cursor, scope." "Go"
                 reg   = component "Subscription registry" "Projections by home." "Go"
-                feed  = component "Feed reader" "Changes by workspace." "Go"
+                feed  = component "Feed reader" "Owned partitions; coalesce." "Go"
                 scope = component "Scope tracker" "Reach per session." "Go"
                 diff  = component "Delta builder" "Put, patch, evict." "Go"
-                fp    = component "Fingerprints" "Versions each session has." "Go"
+                fp    = component "Held versions" "Object to version, per session." "Go"
                 lanes = component "Send lanes" "Evictions before data." "Go"
                 audit = component "Audit checker" "Compares client hashes." "Go"
             }
             db     = container "Work graph DB" "Objects, homes, members." "PostgreSQL" "Database"
-            log    = container "Change log" "Ordered per workspace." "Kafka" "Queue"
-            inval  = container "Invalidator" "Coalesces, routes changes." "Go" "App"
+            log    = container "Change log" "ws.changes, key ws_id." "Kafka" "Queue"
             loader = container "Object loader" "Loads rows, runs mutators." "Go" "App"
             cache  = container "Object cache" "Rows by version." "Redis" "Database"
         }
@@ -56,8 +55,7 @@ workspace "SD-102 · Reactive object sync engine" "Local-first state sync of a w
         auto -> eng.sync "Bulk mutations" "HTTPS"
         eng.sync -> eng.db "Queries, mutations" "SQL"
         eng.db -> eng.log "Row changes" "CDC"
-        eng.sync -> eng.log "Reads the feed" "Kafka"
-        eng.inval -> eng.log "Invalidations" "Kafka"
+        eng.sync -> eng.log "Reads owned partitions" "Kafka"
         eng.sync -> eng.loader "Load, mutate" "gRPC"
         eng.loader -> eng.db "Misses, mutators" "SQL"
         eng.loader -> eng.cache "Rows by version" "RESP"
@@ -70,7 +68,7 @@ workspace "SD-102 · Reactive object sync engine" "Local-first state sync of a w
         eng.sync.hs -> eng.sync.reg "Subscriptions"
         eng.sync.hs -> eng.sync.scope "Scope version"
         eng.sync.reg -> eng.loader "Load by key" "gRPC"
-        eng.sync.feed -> eng.log "Reads the feed" "Kafka"
+        eng.sync.feed -> eng.log "Owned partitions" "Kafka"
         eng.sync.feed -> eng.sync.reg "Match by home"
         eng.sync.feed -> eng.sync.scope "Access changes"
         eng.sync.feed -> eng.sync.diff "Changed objects"
@@ -101,7 +99,7 @@ workspace "SD-102 · Reactive object sync engine" "Local-first state sync of a w
         }
 
         container eng "containers" "Object sync engine — containers" {
-            include member auto search eng.client eng.sync eng.db eng.log eng.inval eng.loader eng.cache
+            include member auto search eng.client eng.sync eng.db eng.log eng.loader eng.cache
             exclude "relationship.tag==Alternate"
             autoLayout tb 80 30
         }

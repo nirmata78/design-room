@@ -18,6 +18,7 @@ needs. To read the gaps without changing anything: `python3 .claude/skills/refer
 - **spec 2.1** (2026-11-29, issue #17): two-sided A4 recap sheet; component views badged in the recap.
 - **spec 3.0** (2026-12-01..05, issue #18): derivation first, prerequisite primers, sheet v2 recall and ops, animated social card.
 - **engine 2.2** (2026-12-05, issue #21): build receipts, fleet audit, gap-driven upgrades, YouTube lifecycle.
+- **spec 3.1 · engine 2.3** (2026-12-21, SD-102 review): one or two deciding numbers derived with numbered LaTeX equations (`derive()`) and the rest in one table (`brief()`); the contract stated formally (`spec()`: OpenAPI / AsyncAPI / protobuf) with request/response pairs (`wire()`); a lifecycle that grows is one staged `States(stages=…)`, shown as deltas and final in the recap; a mature V1 and 3–4 challenges; every log or queue with its topology (`ST.topology()`). Kit: `strip()` accepts the colour names `red`/`grn`/`blu`/`amb` as aliases and refuses an unknown kind (an unknown kind rendered unstyled: SD-102's slide 83); `statesvg` stages, NEW marking and self-loops; the sheet holds 3 challenges.
 
 ## Skill Evolution Protocol
 
@@ -60,7 +61,7 @@ When feedback changes the standard, one commit does all of it:
 
 ### C03_CAUSAL_ESTIMATES
 
-**When it fails.** Fewer than 5 or more than 7 `estimate()` calls, no budget estimate, or a race without a contention estimate.
+**When it fails.** Spec 3.0: fewer than 5 or more than 7 `estimate()` calls; spec 3.1 (a `brief()` exists): more than 3. Either way: no budget estimate (an `estimate` or a `brief` row with `kind="budget"`), or a race without a contention estimate.
 
 **Files to read.** GUIDELINES §3.3, `kit/dsl.py` `estimate()`, SD-101 `video/src/ch2.py`.
 
@@ -192,6 +193,71 @@ When feedback changes the standard, one commit does all of it:
 **Procedure.** Link `SD-NN-<slug>/SD-NN_<Title>_Reference_Design.md` and remove the standalone link. In a parallel (`--isolated`) run, leave this to the coordinator, which runs `sync-indexes` and fixes the reported links once.
 
 **Verification.** `python3 .claude/skills/reference-solution/scripts/ref_solution.py sync-indexes SD-NN --dry-run && python3 .claude/skills/reference-solution/scripts/ref_solution.py audit SD-NN`
+
+### C15_DECIDING_NUMBERS
+
+**When it fails.** Chapter 2 has no `derive()` (or more than two), no `estimate(..., deciding=True)`, or no `brief()` table.
+
+**Files to read.** GUIDELINES §3.3 (spec 3.1), `kit/dsl.py` `derive()`, `estimate()`, `brief()`, SD-102 `video/src/ch2.py`.
+
+**Procedure.** Pick the one or two numbers that decide the shape (usually the line against chapter 5's simpler design). For
+each: `derive(kicker, title, givens=[(tex, value, source)…], steps=[(tex, gloss)…], say, ref)` with 2–5 numbered equations in
+LaTeX, then `estimate(..., ref=<same>, deciding=True)` with a short four-beat narration. Fold every other estimate into one
+`brief()` row (`number`, `calc`, `decides`, `used_in`, `ref`, `kind`), keeping `kind="budget"` and `kind="contention"`. Update
+`sheet.json` estimates and chapter 5's crossover to name the deciding numbers. Chapter 2 gets shorter: say the brief, do not
+derive it.
+
+**Verification.** `python3 .claude/skills/reference-solution/scripts/ref_solution.py author SD-NN && python3 .claude/skills/reference-solution/scripts/ref_solution.py audit SD-NN --recipes`
+
+### C16_FORMAL_API_SPEC
+
+**When it fails.** Chapter 3.1 has no `spec()` slide, or no `wire()` request/response pair.
+
+**Files to read.** GUIDELINES §3.4 step 6, `kit/dsl.py` `spec()` and `wire()`, SD-102 `video/src/ch3.py` (AsyncAPI 3.0 + OpenAPI 3.1).
+
+**Procedure.** After the interfaces table, add the contract in its standard notation (OpenAPI 3.1 for HTTP, AsyncAPI 3.0 for a
+socket or event protocol, protobuf for gRPC), split at 12 × 56; one `wire()` pair per core operation; when a response carries
+several kinds of change, a table of which one is sent, decided from what.
+
+**Verification.** `python3 .claude/skills/reference-solution/scripts/ref_solution.py author SD-NN && python3 .claude/skills/reference-solution/scripts/ref_solution.py audit SD-NN --recipes`
+
+### C17_LIFECYCLE_EVOLVES
+
+**When it fails.** Chapter 3 says its state machine is not final but no `States(..., stages=…)` exists, or a staged machine never appears whole in chapter 6.
+
+**Files to read.** GUIDELINES §3.5 item 5, `kit/statesvg.py` (`stages`, `since`, `save(upto, reveal)`), SD-102 `video/diagrams.py` (`state-copy*`).
+
+**Procedure.** Declare the lifecycle once with `stages=("3", "V1", "C1", …)` and `since=` on each later state and transition;
+save `upto="3"` for chapter 3, `upto=<stage>, reveal="new"` right after the mechanism that adds each stage, and `reveal="none"`
+for a recap slide. `deck` runs `lint_lifecycles`, which names any stage no slide shows.
+
+**Verification.** `python3 .claude/skills/reference-solution/scripts/ref_solution.py author SD-NN && python3 .claude/skills/reference-solution/scripts/ref_solution.py audit SD-NN --recipes`
+
+### C18_MATURE_V1_THREE_CHALLENGES
+
+**When it fails.** Chapter 4 has fewer than 3 or more than 4 `challenge()` calls, or their totals disagree.
+
+**Files to read.** GUIDELINES §3 (chapter 4 row) and §5 (spec 3.1), SD-102 `video/src/ch4.py`, `views.json`, `stack.json`.
+
+**Procedure.** Move into V1 every mechanism the happy path needs at the stated scale (fan-out, conflict handling and rebase,
+coalescing, the log's key), each explained one level down in V1 (component view, sequence, pseudocode, technology card).
+Keep 3–4 challenges that are failures of a sound design: the crux first, operations next, observability last. Renumber
+`stack.json` `challenges`, `sheet.json` challenges, the versions in `views.json` (drop views no slide uses), `social.json` legs,
+`publish/meta.json` and `video/README.md`.
+
+**Verification.** `python3 .claude/skills/reference-solution/scripts/ref_solution.py author SD-NN && python3 .claude/skills/reference-solution/scripts/ref_solution.py audit SD-NN --recipes`
+
+### C19_LOG_TOPOLOGY
+
+**When it fails.** A log or queue container in `stack.json` has no `topology`, or no slide shows `ST.topology(id)`.
+
+**Files to read.** GUIDELINES §4.4, `kit/stack.py` `topology()`, SD-102 `stack.json` (`log`) and `video/src/ch4.py` ("the change log, configured").
+
+**Procedure.** Add `topology` to the entry: `topics` (name, producer, key, partitions, retention, consumers and how each reads:
+a group, or partitions assigned by ownership), `key_why`, `partitions_why` (from a chapter-2 number), `keys_rejected`. Show it on
+a slide when the log first appears (`ST.topology(id)` returns header and rows), followed by the rejected keys.
+
+**Verification.** `python3 .claude/skills/reference-solution/scripts/ref_solution.py author SD-NN && python3 .claude/skills/reference-solution/scripts/ref_solution.py audit SD-NN --recipes`
 
 ### R01_PHASE1_ARTIFACTS_FRESH
 

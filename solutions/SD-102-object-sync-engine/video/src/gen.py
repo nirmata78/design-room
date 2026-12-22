@@ -10,13 +10,13 @@ sys.path.insert(0, str(HERE))
 import dsl  # noqa: E402
 
 dsl.META.update(
-    title="SD-102 object sync engine: slides", stem="object-sync-engine-reference", format="derivation-first",
+    title="SD-102 object sync engine: slides", stem="object-sync-engine-reference", format="derivation-first", spec_version="3.1",
     heading="# SD-102 Reactive multi-platform object sync engine: local-first state sync: reference solution (Staff L6/L7)",
     svg=str(ROOT / "video" / "svg"),
     say="API=A-P-I SDK=S-D-K HTTPS=H-T-T-P-S SQL=S-Q-L ID=I-D IDs=I-Ds "
         "WebSocket=Web-Socket WebSockets=Web-Sockets gRPC=G-R-P-C ULID=you-lid "
-        "IndexedDB=Indexed-D-B SQLite=S-Q-Lite BroadcastChannel=Broadcast-Channel "
-        "PostgreSQL=Post-gres-Q-L Kafka=Kahf-kah Redis=Reddis "
+        "IndexedDB=Indexed-D-B SQLite=S-Q-Lite "
+        "PostgreSQL=Post-gres-Q-L Kafka=Kahf-kah Redis=Reddis AsyncAPI=Async-A-P-I OpenAPI=Open-A-P-I Debezium=Deh-bee-zee-um "
         "",
     md=dict(title="SD-102 · Reactive multi-platform object sync engine — reference design",
             description="Syncing a work graph of workspaces, projects, tasks and memberships to local stores on web, mobile and "

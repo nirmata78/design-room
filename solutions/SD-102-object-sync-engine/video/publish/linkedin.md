@@ -2,19 +2,20 @@
 
 Post from a computer, after the YouTube video is public. The link is still pending: rerun with --youtube-url.
 
-**Post** (1211/3000; hook 126 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
+**Post** (1293/3000; hook 126 characters, before the "see more" fold): `pbcopy < linkedin-post.txt`
 
 ```text
 An admin removes someone from a private project. Your sync engine stops sending updates. The project is still on their laptop.
 
-I've published a 96-minute reference solution for a local-first object sync engine at the Staff bar, run like a real round: one C4 diagram that evolves through five interviewer challenges, on 161 numbered slides.
+I've published a 97-minute reference solution for a local-first object sync engine at the Staff bar, run like a real round: one C4 diagram that evolves through three interviewer challenges, on 150 numbered slides.
 
 The idea that unlocks it: sync rows, not screens. Every device holds a query-shaped replica; the server owns the order, the client owns the latency, and losing access is a write that must reach the device.
 
 What it goes into:
 → One eviction per lost scope instead of 9.9 M tombstones
+→ One Kafka topic keyed by workspace, and why not by task or project
 → 10,000 automated edits on 5,000 open screens with zero re-run queries
-→ Five days offline, fifty edits, none lost silently
+→ Five days offline, fifty edits, rebased and none lost silently
 → Deploying the tier that holds 2 M sockets
 
 Best on a second pass: pause after each question and answer it first.

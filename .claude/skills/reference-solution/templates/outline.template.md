@@ -29,14 +29,19 @@ Volume per month: · Total over the retention period: · Peak and its cause:
 
 ## 2 · Back-of-the-envelope — the causal chain (GUIDELINES §3.3)
 
-5–7 major numbers (write rate, read/request rate, memory, contention when the crux is a race, the derived latency budget, fan-out
-where relevant), each one `estimate()` slide. `Used in` names later anchors: V<n>, C<n> (challenge), R<n> (runner-up), ch<n>.
+Spec 3.1: **one or two deciding numbers** (the ones that draw the line against chapter 5's simpler design), each a `derive()`
+slide (givens with sources, 2–5 numbered LaTeX equations) then `estimate(..., deciding=True)`; **every other number one row of
+`brief()`** (contention when the crux is a race and the derived latency budget among them). `Used in` names later anchors:
+V<n>, C<n> (challenge), R<n> (runner-up), ch<n>.
+
+| Deciding ref | Givens (symbol · value · source) | Equations (LaTeX) | Result → what it decides |
+|---|---|---|---|
 
 | Ref | Number | From (scale line) | Arithmetic | Threshold (labelled) | Naive design and how it breaks | Forces | Used in |
 |---|---|---|---|---|---|---|---|
 
 Budget bar (latency or freshness): each stage justified by subtraction from the NFR, and the spare named.
-Summary table (the compact form the recap sheet reuses): number · arithmetic · decision.
+Brief table (the compact form the recap sheet reuses): number · arithmetic · decision · used in.
 
 ## 3 · API contracts and the data model, derived (GUIDELINES §3.4, §3.5)
 
@@ -62,7 +67,8 @@ Stages (`ERD(stages=…)`): `3a 3b … C1 C2 …`
 | Step | Slide / figure | Adds (≤ 3 columns or one table) | Because (use case, transition, idempotency rule, failure) |
 |---|---|---|---|
 
-Lifecycle (state machine) with only what the FRs need; the timers arrive in the challenge that needs them:
+Lifecycle (state machine) with only what the FRs need; one `States(stages=…)` when later stages add states (each addition a
+delta, the final machine in the recap):
 
 ## 4 · The design, driven by challenges
 
@@ -81,8 +87,7 @@ I'd say" · the bridge to the next. Mark the crux (and whether it is a race).
 #### Challenge 1 · <title>
 #### Challenge 2 · <title>
 #### Challenge 3 · <title>
-#### Challenge 4 · <title>
-#### Challenge 5 · <title>
+#### Challenge 4 · <title>   (optional: spec 3.1 has 3–4 on a mature V1)
 #### Challenge 6 · How would you know it is broken?   (observability, always last)
 
 ### Runner-ups (GUIDELINES §4.2: the crux, and any contested pick; ≤ 2 per challenge, ≤ 4 in all)

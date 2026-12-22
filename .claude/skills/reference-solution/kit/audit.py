@@ -179,14 +179,18 @@ def c02(x):
 @detector("C03_CAUSAL_ESTIMATES")
 def c03(x):
     est = x.called("estimate")
-    kinds = {bs.text_of(kwarg(c, "kind")) for c in est if kwarg(c, "kind") is not None}
+    rows = [c for c in x.called("dict") if kwarg(c, "kind") is not None]          # brief() rows: dict(number=…, kind=…)
+    kinds = {bs.text_of(kwarg(c, "kind")) for c in est + rows if kwarg(c, "kind") is not None}
     bad = []
-    if not 5 <= len(est) <= 7:
-        bad.append(f"{len(est)} estimate() calls (need 5–7)")
+    if x.called("brief"):                                                          # spec 3.1: deciding numbers + brief (C15)
+        if not 1 <= len(est) <= 3:
+            bad.append(f"{len(est)} estimate() calls (spec 3.1: 1–2 deciding, at most one more)")
+    elif not 5 <= len(est) <= 7:
+        bad.append(f"{len(est)} estimate() calls (need 5–7, or the spec-3.1 form: derive() + estimate(deciding=True) + brief())")
     if "budget" not in kinds:
-        bad.append("no estimate(kind='budget')")
+        bad.append("no estimate(kind='budget') or brief row with kind='budget'")
     if any(is_true(kwarg(c, "race")) for c in x.called("challenge")) and "contention" not in kinds:
-        bad.append("a challenge has race=True but no estimate(kind='contention')")
+        bad.append("a challenge has race=True but no estimate or brief row with kind='contention'")
     return "; ".join(bad) or None
 
 
@@ -372,6 +376,76 @@ def c14(x):
         if hits:
             bad.append(f"{rel} still links {', '.join(hits)}")
     return "; ".join(bad) or None
+
+
+# ── C15–C19: spec 3.1 (2026-12-21, SD-102 review) ─────────────────────────────────────────────────────────────────
+@detector("C15_DECIDING_NUMBERS")
+def c15(x):
+    der, est, brief = x.called("derive"), x.called("estimate"), x.called("brief")
+    deciding = [c for c in est if is_true(kwarg(c, "deciding"))]
+    bad = []
+    if not 1 <= len(der) <= 2:
+        bad.append(f"{len(der)} derive() slides (need 1–2: the numbers that decide the design, with LaTeX equations)")
+    if not 1 <= len(deciding) <= 2:
+        bad.append(f"{len(deciding)} estimate(deciding=True) (need 1–2)")
+    if not brief:
+        bad.append("no brief() table for the other numbers")
+    return "; ".join(bad) or None
+
+
+@detector("C16_FORMAL_API_SPEC")
+def c16(x):
+    files = {f for f, c in x.calls if bs.call_name(c) == "spec"}
+    bad = []
+    if "ch3.py" not in files:
+        bad.append("no spec() in ch3.py (OpenAPI / AsyncAPI / protobuf after the field-by-field build)")
+    if not x.called("wire"):
+        bad.append("no wire() request/response pair")
+    return "; ".join(bad) or None
+
+
+STATE_SAVE = re.compile(r"""\.save\(\s*OUT\s*/\s*f?["'](state-[\w-]+)\.svg""")
+UNFINISHED = re.compile(r"not (?:the )?final|arrive[s]? (?:later|in)|isn't here|is not here|comes? later", re.I)
+
+
+@detector("C17_LIFECYCLE_EVOLVES")
+def c17(x):
+    names = set(STATE_SAVE.findall(x.diagrams))
+    if not names:
+        return None
+    staged = bool(re.search(r"States\((?:[^()]|\([^()]*\))*\bstages\s*=", x.diagrams))   # box=(…) nests one level
+    ch3 = " ".join(x.src_strings.get("ch3.py", []))
+    recap = " ".join(x.src_strings.get("ch5_6.py", []))
+    shown3 = [n for n in names if n in ch3]
+    if shown3 and UNFINISHED.search(ch3) and not staged:
+        return ("chapter 3 says its lifecycle is not final, but no States(..., stages=…) shows it grow; stage it, show each "
+                "addition as a delta, and the final machine in the recap")
+    if staged and not any(n in recap for n in names):
+        return "a staged lifecycle is never shown final in the recap (save(..., reveal='none') on a chapter-6 slide)"
+
+
+@detector("C18_MATURE_V1_THREE_CHALLENGES")
+def c18(x):
+    totals = {bs.text_of(c.args[1]) for c in x.called("challenge") if len(c.args) > 1}
+    n = len(x.called("challenge"))
+    if not 3 <= n <= 4:
+        return f"{n} challenges (spec 3.1: a mature V1 and 3–4 challenges)"
+    if totals - {str(n), "T", None}:
+        return f"challenge() totals {sorted(t for t in totals if t)} disagree with {n} challenges"
+
+
+LOGISH = re.compile(r"\bKafka\b|Kinesis|Pub/?Sub|Pulsar|Event Hubs|\bqueue\b|change log|\bstream\b", re.I)
+
+
+@detector("C19_LOG_TOPOLOGY")
+def c19(x):
+    st = x.json("stack.json") or {}
+    logs = [s for s in st.get("stack", []) if isinstance(s, dict) and LOGISH.search(str(s.get("pick", "")) + " " + str(s.get("heading", "")))]
+    bad = [s.get("id", "?") for s in logs if not all(k in (s.get("topology") or {}) for k in ("topics", "key_why", "partitions_why"))]
+    if bad:
+        return "stack.json: " + ", ".join(bad) + " has no topology (topics, key_why, partitions_why, keys_rejected)"
+    if logs and not x.called("topology"):
+        return "no slide from ST.topology(id): the log's topics, key, partitions and consumers"
 
 
 # ── R01–R03: tracked outputs and the render ────────────────────────────────────────────────────────────────────────

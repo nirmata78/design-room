@@ -1,5 +1,5 @@
 {
- "_doc": "Every C4 picture of SD-102, drawn by c4-diagrams from workspace.dsl. Each exported view has a grid; derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view; before challenge 4 the loader (and the audit checker of challenge 5) are hidden.",
+ "_doc": "Every C4 picture of SD-102, drawn by c4-diagrams from workspace.dsl. Each exported view has a grid; derived views name their source with 'from' and keep its grid and canvas, so no box moves from V1 to the recap. Zooms dim the rest of the full component view; before challenge 2 the loader (and the audit checker of challenge 3) are hidden; after challenge 2 the sync server's direct database line is gone.",
  "views": {
   "c4-context": {
    "slot": "stage",
@@ -29,7 +29,7 @@
    "grid": [
     "member  search  auto    .    ",
     "client  sync    loader  cache",
-    "inval   log     db      .    "
+    ".       log     db      .    "
    ]
   },
   "alt": {
@@ -62,12 +62,14 @@
      "hs"
     ],
     [
-     "reg",
-     "scope"
+     "reg"
     ],
     [
      "feed",
      "log"
+    ],
+    [
+     "scope"
     ],
     [
      "diff",
@@ -95,12 +97,14 @@
      "hs"
     ],
     [
-     "reg",
-     "scope"
+     "reg"
     ],
     [
      "feed",
      "log"
+    ],
+    [
+     "scope"
     ],
     [
      "diff",
@@ -148,7 +152,6 @@
    "from": "containers",
    "slot": "stage",
    "hide": [
-    "inval",
     "loader",
     "cache"
    ],
@@ -166,7 +169,6 @@
    "from": "containers",
    "slot": "stage",
    "hide": [
-    "inval",
     "loader",
     "cache"
    ],
@@ -182,20 +184,17 @@
    "from": "containers",
    "slot": "stage",
    "hide": [
-    "inval",
     "loader",
     "cache"
    ],
    "breaks": [
-    "sync",
-    "db"
+    "sync"
    ]
   },
   "ru-lease": {
    "from": "containers",
    "slot": "stage",
    "hide": [
-    "inval",
     "loader",
     "cache"
    ],
@@ -219,7 +218,6 @@
    "from": "containers",
    "slot": "stage",
    "hide": [
-    "inval",
     "loader",
     "cache"
    ],
@@ -239,39 +237,6 @@
     "db"
    ]
   },
-  "v2": {
-   "from": "containers",
-   "slot": "stage",
-   "hide": [
-    "loader",
-    "cache"
-   ],
-   "new": [
-    "inval"
-   ]
-  },
-  "v2-break": {
-   "from": "containers",
-   "slot": "stage",
-   "hide": [
-    "loader",
-    "cache"
-   ],
-   "breaks": [
-    "sync"
-   ]
-  },
-  "v3": {
-   "from": "containers",
-   "slot": "stage",
-   "hide": [
-    "sync->db"
-   ],
-   "new": [
-    "loader",
-    "cache"
-   ]
-  },
   "recap": {
    "from": "containers",
    "slot": "stage",
@@ -279,11 +244,10 @@
     "sync->db"
    ],
    "badges": {
-    "client": "M3 overlay + rebase",
-    "sync": "M1 reach, tombstones",
-    "inval": "M2 by key, lanes",
-    "loader": "M4 stateless",
-    "log": "one order per workspace"
+    "client": "overlay + rebase",
+    "sync": "coalesce, reach, evict",
+    "loader": "stateless, drains apart",
+    "log": "key ws_id, 256 partitions"
    }
   },
   "recap-sync": {
@@ -291,13 +255,14 @@
    "slot": "stage",
    "badges": {
     "hs": "purge before render",
-    "reg": "held objects",
-    "feed": "one lane per kind",
+    "reg": "snapshot, then tail",
+    "feed": "coalesce 50 ms",
     "scope": "reach by home",
-    "diff": "put, patch, evict",
-    "fp": "versions held",
+    "diff": "put, patch, del, evict",
+    "fp": "held versions",
     "lanes": "evictions first",
-    "audit": "divergence audit"
+    "audit": "divergence audit",
+    "loader": "stateless"
    }
   },
   "recap-client": {
@@ -371,29 +336,12 @@
    ],
    "keep": [
     "feed",
-    "reg",
     "diff",
     "fp"
    ],
    "fix": [
     "feed",
     "diff"
-   ]
-  },
-  "lanes-fix": {
-   "from": "comp-sync",
-   "slot": "stage",
-   "hide": [
-    "loader",
-    "audit"
-   ],
-   "keep": [
-    "feed",
-    "diff",
-    "lanes"
-   ],
-   "fix": [
-    "lanes"
    ]
   },
   "audit-fix": {
@@ -406,18 +354,6 @@
    ],
    "fix": [
     "audit"
-   ]
-  },
-  "rebase-break": {
-   "from": "comp-client",
-   "slot": "stage",
-   "keep": [
-    "queue",
-    "rebase",
-    "store"
-   ],
-   "breaks": [
-    "rebase"
    ]
   },
   "rebase-fix": {
@@ -433,19 +369,6 @@
     "queue"
    ]
   },
-  "tabs-fix": {
-   "from": "comp-client",
-   "slot": "stage",
-   "keep": [
-    "conn",
-    "bus",
-    "store"
-   ],
-   "fix": [
-    "conn",
-    "bus"
-   ]
-  },
   "mig-fix": {
    "from": "comp-client",
    "slot": "stage",
@@ -456,6 +379,17 @@
    ],
    "fix": [
     "mig"
+   ]
+  },
+  "v2": {
+   "from": "containers",
+   "slot": "stage",
+   "hide": [
+    "sync->db"
+   ],
+   "new": [
+    "loader",
+    "cache"
    ]
   }
  }

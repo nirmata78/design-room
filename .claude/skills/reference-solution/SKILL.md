@@ -1,6 +1,6 @@
 ---
 name: reference-solution
-description: Build, rebuild, re-cut or plan the design-room reference solution for one question-bank ID — a candidate-led video in six chapters, 60–120 minutes typical (longer when warranted, hard limit 300), that teaches the derivation and not just the finished design (prompt + clarifying Q&A + C4 context, back-of-the-envelope as causal chains (number → threshold → naive design breaks → what it forces), API derived from one journey per requirement field by field, data model from entities and names to columns added one group at a time, the design as a C4 container view V1 that evolves V2 → V3 … through 4–6 interviewer challenges with the 1–2 closest runner-ups deep-dived before the pick, mechanisms, C4 component zooms, technology cards and ERD/API deltas introduced just in time, the alternate simpler path, recap with trade-offs and follow-ups), the Markdown reference design generated from the same source (GitHub Pages ready), a two-sided A4 recap sheet to print, every C4 picture from one C4 workspace (`workspace.dsl`) via `c4-diagrams@dev-standards`, and the YouTube/LinkedIn publish kit. One command does everything: it audits the solution, authors whatever is new or behind the current skill level, rebuilds stale outputs and renders the video in a detached background worker (ref_solution.py up), no questions about phases. Staged and deterministic (scripts/ref_solution.py, JSON status with remedies), so Claude CLI, Antigravity/Gemini and Grok run it the same way. Invoke as "/reference-solution SD-96" (new) or "/reference-solution SD-08" (re-cut an older solution); a title fragment also works. Use whenever the author asks to create, update, upgrade, regenerate, re-cut, re-render or publish a solution or its video, for an outline or script only, or to analyse a new reference video for the format. All output stays inside the repository.
+description: Build, rebuild, re-cut or plan the design-room reference solution for one question-bank ID — a candidate-led video in six chapters, 60–120 minutes typical (longer when warranted, hard limit 300), that teaches the derivation and not just the finished design (prompt + clarifying Q&A + C4 context, back-of-the-envelope as one or two derived deciding numbers (LaTeX equations, then number → threshold → naive design breaks → what it forces) and a brief of the rest, API derived from one journey per requirement field by field then written formally (OpenAPI/AsyncAPI), data model from entities and names to columns added one group at a time, the design as a C4 container view V1 that evolves V2 → V3 … from a mature V1 through 3–4 interviewer challenges with the 1–2 closest runner-ups deep-dived before the pick, mechanisms, C4 component zooms, technology cards and ERD/API deltas introduced just in time, the alternate simpler path, recap with trade-offs and follow-ups), the Markdown reference design generated from the same source (GitHub Pages ready), a two-sided A4 recap sheet to print, every C4 picture from one C4 workspace (`workspace.dsl`) via `c4-diagrams@dev-standards`, and the YouTube/LinkedIn publish kit. One command does everything: it audits the solution, authors whatever is new or behind the current skill level, rebuilds stale outputs and renders the video in a detached background worker (ref_solution.py up), no questions about phases. Staged and deterministic (scripts/ref_solution.py, JSON status with remedies), so Claude CLI, Antigravity/Gemini and Grok run it the same way. Invoke as "/reference-solution SD-96" (new) or "/reference-solution SD-08" (re-cut an older solution); a title fragment also works. Use whenever the author asks to create, update, upgrade, regenerate, re-cut, re-render or publish a solution or its video, for an outline or script only, or to analyse a new reference video for the format. All output stays inside the repository.
 ---
 
 # /reference-solution SD-NN — one question, from the prompt to the publish kit
@@ -22,7 +22,7 @@ confidentiality rules do: the repository is public, so write generic content onl
 ## The one command
 
 `/reference-solution SD-NN` (new or existing; `upgrade SD-NN` means the same) ends with the solution at the current skill
-level, video included. **Spec version: 3.0** (`VERSION.json`; recipes in `MIGRATIONS.md`). Do not ask which phase or tier
+level, video included. **Spec version: 3.1** (`VERSION.json`; recipes in `MIGRATIONS.md`). Do not ask which phase or tier
 is wanted: find out and do it.
 
 ```bash
@@ -109,11 +109,11 @@ tests/                                           deck gates: pdf-kit/.venv/bin/p
 ### 1 · Outline
 
 `$R outline SD-NN` creates `$V/OUTLINE.md` from the template if missing. Fill every section (GUIDELINES §3–§5): the thesis; the
-scale line; what this question grades; 4–6 clarifying answers; FRs, NFRs with numbers, properties with slugs; **5–7 estimates as
-causal chains** (GUIDELINES §3.3: arithmetic from the scale line, the labelled threshold, the naive design and how it breaks, what
+scale line; what this question grades; 4–6 clarifying answers; FRs, NFRs with numbers, properties with slugs; **one or two
+deciding numbers, derived, and the rest in one brief table** (spec 3.1; 5–7 causal chains at spec 3.0) (GUIDELINES §3.3: arithmetic from the scale line, the labelled threshold, the naive design and how it breaks, what
 it forces, where it is used), including a contention estimate when the crux is a race and the derived latency budget; **3.1
 journeys → API** with a field table (field · needed by · introduced in); **3.2 entities and names**; **3.3 the physical model** step
-by step with the stage of every later column; **V1 and the 4–6 challenges**, each with its break, mechanism, fix (C4 delta or
+by step with the stage of every later column; **a mature V1 and 3–4 challenges** (spec 3.1), each with its break, mechanism, fix (C4 delta or
 zoom), ERD and API deltas, technology card, push and second fix, and the version it produces; the **runner-ups** of the crux
 (and of any contested pick); the alternate path with its crossover number; recap and follow-ups; the canon check; the budget
 (minutes, words and slides per chapter). Recompute every number. `$R outline SD-NN` must then print `ok` (with the format flag
@@ -159,7 +159,12 @@ with the property that rules it out), `summary` (container · choice · rejected
 `ch1.py ch2.py ch3.py ch4.py ch5_6.py`, following `templates/script-grammar.md`. Each `S()` call is one logical slide with its
 narration; helpers: `title_slide()` (first, before chapter 1; without it `write()` builds one from `META`), `chapter()`, `qs()`, `key()` and `say_slide()` (pass a list of takeaways), `plain()`, `dia()`, `stage()`, `table()`, `cards()`, `strip()`,
 `trace()` (only for what has no messages: every step-by-step exchange is a `seqsvg` sequence shown with `stage()`), `tech(**ST.tech(id))`, `mech_slide()`, `challenge()`, `push()`, `rejl(*ST.rej(n))`, `code()`/`pseudo()`, `followups()`;
-the derivation helpers **`estimate()`** (one major number, four beats and `used_in`), **`api_build()`** (a contract field by field,
+the derivation helpers **`derive(kicker, title, givens, steps, say, ref)`** (spec 3.1: a deciding number's givens with sources and
+2–5 numbered LaTeX equations, rendered to MathML), **`estimate()`** (four beats and `used_in`; `deciding=True` after its `derive()`),
+**`brief(kicker, title, rows, say)`** (every other number, one row), **`spec(kicker, title, src, say, notation)`** (the contract in
+OpenAPI / AsyncAPI / protobuf) with **`wire()`** request/response pairs, `ST.topology(id)` (a log's topics, key, partitions and
+consumers from `stack.json`), `statesvg.States(..., stages=…)` with `save(upto=…, reveal="new"|"none")` (a lifecycle that grows,
+final in the recap), `strip()` kinds `case` `fixb` `whyb` `hedge` (or `red` `grn` `blu` `amb`; anything else is refused), **`api_build()`** (a contract field by field,
 every field tagged; `delta=True` in a challenge), **`runner_up(n, ST.runner(n, "R1"), say)`** (four slides, before the
 `mech_slide()`: drawn on the V1 whiteboard, how and breaks as sequences `how_seq`/`breaks_seq`), `challenge(..., crux=True, race=True)`, `dsl.frs()` / `dsl.consumers()` for the API tags, `code(..., reveal=True)`;
 and **`zoom(kicker, title, view, cards, say)`** for every C4 zoom with an explanation (the picture full frame, then the cards at

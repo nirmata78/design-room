@@ -139,3 +139,43 @@ def test_batch_finish_records_the_receipt_and_drops_stray_mp4s(tmp_path, monkeyp
     batch.finish(sol, type("A", (), {"keep_intermediates": True})(), row, inputs)
     assert row["removed_stray"] == ["old-mock.mp4", "old-mock.srt"] and bs.read(sol)["video"]["minutes"] == 2.1
     assert run(sol)["tier"] == "UP_TO_DATE"
+
+
+# ── spec 3.1 (2026-12-21, SD-102 review) ──────────────────────────────────────────────────────────────────────────
+def test_five_old_style_estimates_fail_deciding_numbers(tmp_path):
+    sol = fresh(tmp_path)
+    put(sol / "video/src/ch2.py", "".join(f'estimate("e{i}", kind={"budget" if i == 0 else None!r})\n' for i in range(5)))
+    r = run(sol)
+    assert "C15" in failing(r) and "C03" not in failing(r) and r["tier"] == "RECUT_AUTHOR"
+
+
+def test_missing_formal_spec_is_a_patch(tmp_path):
+    sol = fresh(tmp_path)
+    put(sol / "video/src/ch3.py", 'dsl.frs(FR1="Read")\napi_build("k", "t", "GET /x", [])\n')
+    r = run(sol)
+    assert failing(r) >= {"C16"} and "C15" not in failing(r)
+
+
+def test_lifecycle_promised_but_never_grown(tmp_path):
+    sol = fresh(tmp_path)
+    put(sol / "video/diagrams.py", 'import seqsvg, erdsvg\nerdsvg.Chen()\nerdsvg.ERD(stages=("3a",))\n'
+        'm = States(10, 10)\nm.save(OUT / "state-object.svg")\n')
+    put(sol / "video/src/ch3.py", 'dsl.frs(FR1="Read")\napi_build("k", "t", "GET /x", [])\nspec("k", "t", "x", [], "n")\n'
+        'wire("a", "b", "k", "t", [])\ndia("k", "t", "state-object", ["N: This is not the final lifecycle."])\n')
+    assert "C17" in failing(run(sol))
+
+
+def test_five_challenges_need_a_mature_v1(tmp_path):
+    sol = fresh(tmp_path)
+    put(sol / "video/src/ch4.py", "".join(f'challenge({i}, 5, "c{i}", "q")\n' for i in range(1, 6)))
+    r = run(sol)
+    assert "C18" in failing(r) and r["tier"] == "RECUT_AUTHOR"
+
+
+def test_a_log_without_topology(tmp_path):
+    sol = fresh(tmp_path)
+    edit_json(sol / "stack.json", lambda d: d.update(stack=[{"id": "log", "heading": "Change log", "pick": "Kafka, keyed by ws"}]))
+    assert "C19" in failing(run(sol))
+    edit_json(sol / "stack.json", lambda d: d["stack"][0].update(topology={"topics": [], "key_why": "k", "partitions_why": "p"}))
+    put(sol / "video/src/ch4.py", ch4() + 'S(table(*ST.topology("log")))\n')
+    assert "C19" not in failing(run(sol))

@@ -27,17 +27,24 @@ stage background ×2–4  Background · <concept> n of N: pictures first, one id
 key core              V: The core is <N> things: <…>.   N: <what was graded in this chapter>.
 
 ## 2 Estimates                                         chapter(2, …)
-estimate ×5–7         C: <the question this number answers>.  [+] C: <calculation from the scale line>.  [+] C: <the threshold,
+derive ×1–2           C: <which number decides the design, and why this one>.  [+] one given per [+]: symbol, value, source.
+                      [+] one numbered equation per [+], read aloud with its gloss; the last is the result.   (ref=…)
+estimate ×1–2         (deciding=True, same ref) the four beats, short: the derivation was the slide before.
+brief                 C: <every other number, one line each>.  [+] one row per [+]: number, its consequence, where it is used.
+                      (spec 3.0 instead: estimate ×5–7 and a summary table)
+estimate (3.0) ×5–7   C: <the question this number answers>.  [+] C: <calculation from the scale line>.  [+] C: <the threshold,
                       named and labelled; "not crossed" is allowed>.  [+] C: <the naive design and exactly how it breaks here>.
                       [+] C: <what it forces>.  [+] C: <where you will see it again>.   (ref=…, kind="contention" | "budget")
 dia budget            C: <the budget by subtraction from the NFR, and what the spare is for>.
-plain summary         one number · arithmetic · decision per [+]
+plain summary         one number · arithmetic · decision per [+]   (spec 3.0 only)
 
 ## 3 API and data model                                chapter(3, …)
 subchapter 3.1        N: one journey per functional requirement.
 stage journey (seq)   C: FR<n>: <the actor>.  [+] one message per step, saying what is known there and what must happen next.
 api_build             C: <why this method, path, sync or async: an NFR or a number>.  [+] one field group per step, with what
                       needs it (FR, property, consumer).  End on the response.
+spec ×2–4             C: <the same contract, the way a team hands it over>.  [+] one line per [+]: OpenAPI 3.1 / AsyncAPI 3.0 /
+                      protobuf, 12 × 56 per slide.   wire ×1–3: a request and its response, on the wire.
 plain / cards         a number that decides a contract choice (polling vs push); the field audit: one cut field per [+], said aloud
 plain table           the interfaces, one per [+]
 subchapter 3.2        N: which things, how they relate, why each is called what it is.

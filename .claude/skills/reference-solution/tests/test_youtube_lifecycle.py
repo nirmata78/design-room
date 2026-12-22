@@ -40,7 +40,7 @@ def test_lifecycle(tmp_path):
     r = fleet.record_upload(sol, URL2, uploaded_at="2026-12-07")
     assert r["status"] == "ok", r
     pub = r["published"]
-    assert pub["content_rev"] == 2 and pub["previous"] == [dict(url=URL, uploaded_at="2026-12-06", spec_version="3.0",
+    assert pub["content_rev"] == 2 and pub["previous"] == [dict(url=URL, uploaded_at="2026-12-06", spec_version=bs.versions()["spec_version"],
                                                                replaced_at="2026-12-07", disposition="unlisted_redirect")]
     assert run(sol)["youtube_status"] == "current"
 

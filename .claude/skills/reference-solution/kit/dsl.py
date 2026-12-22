@@ -101,8 +101,19 @@ def fig(name, cap=None):
     return f'<figure class="grow" data-f="{name}"><!--SVG:{name}-->{c}</figure>'
 def chips(*xs): return '<p class="chips">' + "<i>·</i>".join(xs) + "</p>"
 def tr(*pairs): return '<div class="tr">' + "".join(f'<span class="{c}">{e(t)}</span>' for c, t in pairs) + "</div>"
+# Strip kinds (2026-12-21): a strip card is styled only by one of these classes. The cards() colour names are accepted as
+# aliases, because authors reach for them ("amb" for an honest limit); an unknown kind used to render as bare run-on text
+# ("The honest limitFully offline…", SD-102 slide 83), so it now fails the build instead.
+STRIP_KINDS = {"case": "case", "red": "case", "fixb": "fixb", "grn": "fixb", "whyb": "whyb", "blu": "whyb", "": "whyb",
+               "amb": "hedge", "hedge": "hedge"}
 def strip(*cards, cols=""):
-    return f'<div class="strip {cols}">' + "".join(f'<div class="{c}"><b class="t">{t}</b>{x}</div>' for c, t, x in cards) + "</div>"
+    bad = [c for c, _, _ in cards if c not in STRIP_KINDS]
+    if bad:
+        raise SystemExit(f"{_where()}: strip kind(s) {bad} are not styled; use one of case (red: the naive answer, the break), "
+                         "fixb (green: the mechanism), whyb (blue: covers / does not), hedge (amber: an honest limit, a "
+                         "shed order) — or the cards() aliases red, grn, blu, amb")
+    return f'<div class="strip {cols}">' + "".join(f'<div class="{STRIP_KINDS[c]}"><b class="t">{t}</b>{x}</div>'
+                                                   for c, t, x in cards) + "</div>"
 def line(t, cls=""): return f'<div class="line {cls}">{t}</div>'
 def rejl(tool, why):
     """One line under a fix: the tool an interviewer will name, and the property that rules it out (one reveal unit)."""
@@ -275,7 +286,7 @@ def kind(s):
     return "plain"
 
 # ── reveal units ──
-UNIT_DIV = re.compile(r'<div class="(?:tk|cd|tile|prop|case|fixb|whyb|rejb|hedge|line|grade|ans|techhow|pro|con|pit|mchip|eb|usedin|apil)\b')
+UNIT_DIV = re.compile(r'<div class="(?:tk|cd|tile|prop|case|fixb|whyb|rejb|hedge|line|grade|ans|techhow|pro|con|pit|mchip|eb|usedin|apil|fx)\b')
 TOKENS = re.compile(r'<table[^>]*>|</table>|<tr\b|' + UNIT_DIV.pattern + r'|<span class="rv\b|<!--SVG:([\w.-]+)-->')
 
 def tag_units(h, svgdir):
@@ -491,6 +502,42 @@ def lint_recap(svgdir):
                          "(badge the components the fixes touched), and in chapter 6, after the final container view, a "
                          "stage(\"Recap · inside the <container>\", …) with one [+] line per badge.")
 
+def lint_lifecycles(svgdir):
+    """GUIDELINES §3.5 (2026-12-21): a lifecycle drawn in chapter 3 that grows later is one staged statesvg machine; every
+    stage it declares is shown (as a delta in the challenge that adds it), and the recap shows the final machine whole. A
+    chapter-3 lifecycle that promises "the rest arrives later" and never shows it was SD-102's slide 52."""
+    chap = lambda s: str(s["chapter"][0]).split(".")[0] if s["chapter"] else ""
+    seen, bad = {}, []
+    for s_ in SL:
+        for f in _FIG.findall(s_["html"]):
+            m = svgdir / f"{f}.meta.json"
+            if not m.exists(): continue
+            meta = json.loads(m.read_text())
+            if not str(meta.get("canon", "")).startswith("state:"): continue
+            seen.setdefault(meta["canon"], []).append((chap(s_), meta))
+    for canon, shows in seen.items():
+        stages = next((mt["stages"] for _, mt in shows if mt.get("stages")), None)
+        if not stages: continue
+        shown = {mt.get("stage") for _, mt in shows}
+        missing = [st for st in stages if st not in shown]
+        if missing:
+            bad.append(f"lifecycle {canon!r}: stage(s) {missing} are declared but no slide shows them (save a delta with "
+                       "upto=…, reveal=\"new\" in the challenge that adds them)")
+        if not any(c == "6" and mt.get("stage") == stages[-1] and mt.get("reveal") == "none" for c, mt in shows):
+            bad.append(f"lifecycle {canon!r}: the recap (chapter 6) must show the final machine whole "
+                       f"(save(..., reveal=\"none\") and a stage(\"Recap · …\") slide)")
+    if spec_at_least(3, 1):
+        # an unstaged lifecycle shown in chapter 3 and again later has grown without saying so: stage it
+        for canon, shows in seen.items():
+            if any(mt.get("stages") for _, mt in shows): continue
+            chs = {c for c, _ in shows}
+            if "3" in chs and chs & {"4", "5"}:
+                bad.append(f"lifecycle {canon!r}: shown in chapter 3 and again in a challenge without stages; declare "
+                           "States(..., stages=(…)) so each addition is marked and the recap shows it final (spec 3.1)")
+    if bad:
+        raise SystemExit("lifecycle gates failed:\n  " + "\n  ".join(bad))
+
+
 def write(outdir):
     out = pathlib.Path(outdir); svgdir = pathlib.Path(META["svg"] or out / "svg")
     for s in SL: s["html"] = _TR.sub(timeline, s["html"])
@@ -500,6 +547,7 @@ def write(outdir):
     lint_props()
     lint_recap(svgdir)
     lint_derivation(svgdir)
+    lint_lifecycles(svgdir)
     sl = list(SL)                                    # sl[0] is the title screen, slide 0
     sl[0]["chapter"] = next((s["chapter"] for s in sl[1:] if s["chapter"]), None)  # spoken inside chapter 1: it starts at 0:00
     plan = []
@@ -708,6 +756,7 @@ def challenge(n, total, title, question, intro=None, crux=False, race=False):
     race=True says its crux is a race, which needs a contention estimate in chapter 2 (GUIDELINES §3.3)."""
     subchapter(f"4.{n}", f"Challenge {n}: {title}", intro or [f"N: Challenge {n} of {total}."])
     anchor(f"C{n}")
+    CHALLENGES.append(n)
     if crux: CRUX.append(dict(n=n, race=race, at=len(SL)))
     qs(f"Interviewer · challenge {n} of {total}", f"“{question}”", [f"I: {question}", "[pause: 2.0]"])
 
@@ -750,6 +799,7 @@ def _text(n):
     """Inline Markdown of a node: bold, italics, code, property tags; whitespace collapsed."""
     if isinstance(n, str): return n.replace("|", "\\|")
     if n.tag in ("style", "svg", "svgref", "math"): return ""
+    if n.tag == "span" and n.attrs.get("data-tex"): return f"${_h.unescape(n.attrs['data-tex'])}$"
     if n.tag == "br": return " "
     inner = "".join(_text(k) for k in n.kids)
     if n.tag in ("b", "strong") and "pid" in n.cls: return f"`{inner.strip()}`"
@@ -805,6 +855,11 @@ def _body_md(n, figdir):
             lang = _LANG_MD.get(x.attrs.get("data-lang", ""), x.attrs.get("data-lang", ""))
             lines = [_plain(k) for k in x.kids if not isinstance(k, str) and "ln" in k.cls] or _plain(x).split("\n")
             out.extend(["", f"```{lang}"] + [l.rstrip() for l in lines] + ["```", ""]); return
+        if "fx" in c and x.tag == "div":
+            n_ = _first(x, lambda y: "fxn" in y.cls); m_ = _first(x, lambda y: "fxm" in y.cls); w_ = _first(x, lambda y: "fxw" in y.cls)
+            src = _h.unescape(m_.attrs.get("data-tex", "")) if m_ else ""
+            out.extend(["", "$$", src + (r" \qquad " + _clean(_plain(n_)) if n_ else ""), "$$",
+                        f"*{_clean(_text(w_))}*" if w_ else "", ""]); return
         if "fxone" in c:
             out.extend(["", "$$", _h.unescape(x.attrs.get("data-tex", "")), "$$", ""]); return
         if x.tag == "figure":
@@ -985,6 +1040,19 @@ FRS, CONSUMERS = {}, {}
 API_FIELDS = {}   # (endpoint, field) -> source line of the slide that introduced it
 APIS = []         # slide index of every api_build
 MAX_ESTIMATES, MAX_RUNNERS_PER_CHALLENGE, MAX_RUNNERS = 7, 2, 4
+DERIVED = {}      # ref -> slide index of its derive() formula slide (spec 3.1: the 1–2 deciding numbers)
+DECIDING = []     # refs of estimate(..., deciding=True)
+BRIEF = []        # slide index of every brief() table (spec 3.1: the other numbers, one row each)
+SPECS = []        # dict(at, chapter, notation): formal contract slides (spec 3.1, GUIDELINES §3.4)
+CHALLENGES = []   # challenge numbers opened with challenge()
+MAX_DECIDING, MIN_CHALLENGES, MAX_CHALLENGES, MAX_BRIEF_ROWS = 2, 3, 4, 6
+
+
+def spec_at_least(major, minor=0):
+    """True when the solution declares META["spec_version"] >= major.minor (the gates of a newer spec apply only to
+    solutions authored or re-cut to it, so older solutions keep building until /reference-solution SD-NN upgrades them)."""
+    v = [int(x) for x in re.findall(r"\d+", str(META.get("spec_version") or ""))[:2]]
+    return bool(v) and (v + [0])[:2] >= [major, minor]
 
 
 def derivation_first():
@@ -1019,13 +1087,20 @@ def _anchor_label(a):
     return a
 
 
-def estimate(kicker, title, calc, threshold, naive, forces, used_in, say, ref=None, kind=None, chip=None):
+def estimate(kicker, title, calc, threshold, naive, forces, used_in, say, ref=None, kind=None, chip=None, deciding=False):
     """One major number told as a causal chain (GUIDELINES §3.3), four blocks revealed one per [+], then the line that says
     where the number is used later: 1 calculation from the scale line · 2 the threshold it is compared with (named and
     labelled) · 3 the naive design and exactly how it breaks at this number · 4 the constraint it forces.
     A number that does not cross its threshold says so in block 3 and gives the consequence (that is a decision too).
     used_in: anchor ids defined LATER in the deck ("V1", "C4", "ch5", "R2"); ref: the id a runner-up's number_ref cites;
-    kind: "contention" or "budget" for the two estimates the derivation-first format requires."""
+    kind: "contention" or "budget" for the two estimates the derivation-first format requires.
+    deciding=True (spec 3.1): one of the 1–2 numbers that decide the design; derive(ref=…) must have shown its arithmetic
+    as formulas on the slide just before, so calc here is the boxed result in one line."""
+    if deciding:
+        if not ref or ref not in DERIVED:
+            raise SystemExit(f"{_where()}: deciding estimate {title!r}: call derive(..., ref={ref!r}) first, so the arithmetic "
+                             "is shown as formulas before the causal chain (GUIDELINES §3.3)")
+        DECIDING.append(ref)
     beats = dict(calculation=calc, threshold=threshold, naive=naive, forces=forces)
     empty = [k for k, v in beats.items() if not re.sub(r"<[^>]+>", "", v or "").strip()]
     if empty or not used_in:
@@ -1104,6 +1179,69 @@ def api_build(kicker, title, endpoint, lines, say, lang="http", delta=False, ext
     S(plain(kicker, title, f'<div class="apib" data-lang="{label or lang}" data-ep="{e(endpoint)}">' + "".join(rows) + "</div>" + extra),
       say, cls="apibuild", name=f"api {endpoint}")
     APIS.append(len(SL) - 1)
+
+
+def derive(kicker, title, givens, steps, say, ref):
+    """A deciding number worked out on screen (spec 3.1, GUIDELINES §3.3): the givens, each traced to the scale line, then a
+    short chain of LaTeX equations, numbered, the last one boxed as the result. One reveal unit per given row and per
+    equation. The causal chain follows on the next slide: estimate(..., ref=ref, deciding=True).
+    givens: [(symbol_tex, value, from)] — e.g. (r"N_{obj}", "5 × 10⁶ objects", "scale line: the largest workspace")
+    steps:  [(tex, note)] — note says what the line means in words ("a member's working set"); the last is the result."""
+    if not 2 <= len(steps) <= 5:
+        raise SystemExit(f"{_where()}: derive {ref!r}: {len(steps)} equations; show 2–5 (split a longer chain into two numbers)")
+    if len(givens) > 4:
+        raise SystemExit(f"{_where()}: derive {ref!r}: {len(givens)} givens; at most 4 fit above the equations")
+    rows = [[f'<span class="fxg" data-tex="{_h.escape(s)}">{tex_inline(s)}</span>', v, f] for s, v, f in givens]
+    eqs = "".join(f'<div class="fx{" res" if i == len(steps) else ""}"><span class="fxn">({i})</span>'
+                  f'<span class="fxm" data-tex="{_h.escape(src)}">{_tex_ml(src)}</span><span class="fxw">{note}</span></div>'
+                  for i, (src, note) in enumerate(steps, 1))
+    S(plain(kicker, title, table(["Given", "Value", "From"], rows, "bt xs fxgiv") + f'<div class="deriv">{eqs}</div>'),
+      say, cls="derive", name=f"derive {ref}")
+    if ref in DERIVED: raise SystemExit(f"{_where()}: derive ref {ref!r} declared twice")
+    DERIVED[ref] = len(SL) - 1
+
+
+def _tex_ml(src, display=True):
+    m = _node("tex.js", "tex.json", f"{1 if display else 0}|{src}", [src, display])
+    return m.replace(' display="block"', "")
+
+
+def tex_inline(src):
+    """An inline formula (a symbol in a table cell) as MathML."""
+    return _tex_ml(src, display=False)
+
+
+def brief(kicker, title, rows, say):
+    """The other numbers, one row each (spec 3.1, GUIDELINES §3.3): after the 1–2 deciding numbers, every other number a
+    candidate would mention gets one line — the number, its arithmetic from the scale line, what it decides, and where.
+    It is also the chapter's closing summary. rows: dict(number, calc, decides, used_in=[anchor ids], ref=None, kind=None);
+    kind "budget" or "contention" satisfies the format's two mandatory estimates here; ref lets a runner-up cite the row."""
+    if len(rows) > MAX_BRIEF_ROWS:
+        raise SystemExit(f"{_where()}: brief: {len(rows)} rows; at most {MAX_BRIEF_ROWS} (a number nobody uses is cut)")
+    trs = []
+    for r in rows:
+        if not r.get("used_in"):
+            raise SystemExit(f"{_where()}: brief row {r.get('number')!r}: used_in names where the number decides something")
+        trs.append([f"<b>{r['number']}</b>", r["calc"], r["decides"], " · ".join(_anchor_label(a) for a in r["used_in"])])
+    S(plain(kicker, title, table(["Number", "Arithmetic", "What it decides", "Used in"], trs, "bt xs mx")), say,
+      cls="brief", name="numbers brief")
+    at = len(SL) - 1
+    BRIEF.append(at)
+    for r in rows:
+        key = r.get("ref") or f"_{at}_{r['number']}"
+        if r.get("ref") and r["ref"] in ESTIMATES: raise SystemExit(f"{_where()}: estimate ref {r['ref']!r} declared twice")
+        ESTIMATES[key] = dict(at=at, kind=r.get("kind"), title=re.sub(r"<[^>]+>", "", r["number"]))
+        USED_IN.append((r.get("ref") or r["number"], at, list(r["used_in"]), SL[-1]["src"]))
+
+
+def spec(kicker, title, src, say, notation, lang="yaml", hl=(), reveal=True):
+    """A contract in a standard notation (spec 3.1, GUIDELINES §3.4): after the field-by-field derivation, chapter 3.1 states
+    the interface the way a team would write it down — OpenAPI 3.1 for HTTP, AsyncAPI 3.0 for a socket or event protocol,
+    protobuf for gRPC — 12 lines × 56 characters per slide (split a spec over several), revealed line by line by default.
+    Pair it with wire() slides: a request and its response, as they cross the wire."""
+    S(plain(kicker, title, f'<p class="chips">{notation}</p>' + code(src, lang, hl=hl, reveal=reveal)), say, cls="spec",
+      name=f"spec {title}")
+    SPECS.append(dict(at=len(SL) - 1, chapter=SL[-1]["chapter"], notation=notation))
 
 
 def runner_up(n, ru, say):
@@ -1187,10 +1325,27 @@ def lint_derivation(svgdir):
                 if k in intro and intro[k] != f:
                     bad.append(f"{s_['src']}: figure {f!r} introduces {k} again (first in {intro[k]!r}): show it as already drawn")
                 intro.setdefault(k, f)
-    if derivation_first():
+    if derivation_first() and spec_at_least(3, 1):
+        # spec 3.1 (2026-12-21): 1–2 deciding numbers derived as formulas, every other number one row of brief();
+        # 3–4 challenges on a V1 that already carries what the deciding numbers force; a formal contract in chapter 3.
+        if not 1 <= len(DECIDING) <= MAX_DECIDING:
+            bad.append(f"spec 3.1: {len(DECIDING)} deciding numbers; chapter 2 derives 1–{MAX_DECIDING} with derive() + "
+                       "estimate(..., deciding=True) and puts the rest in one brief() table (GUIDELINES §3.3)")
+        full = [r for r, at, *_ in USED_IN if r not in DECIDING and not any(at == b for b in BRIEF)]
+        if len(full) > 1:
+            bad.append(f"spec 3.1: {len(full)} non-deciding estimate() slides ({full[:3]}); give them one brief() row each "
+                       "(at most one extra full chain, for a contention number the crux needs)")
+        if not BRIEF: bad.append("spec 3.1: no brief() table of the other numbers (it is also chapter 2's summary)")
+        if not any(str((s["chapter"] or ["?"])[0]).startswith("3") for s in SPECS):
+            bad.append("spec 3.1: chapter 3.1 has no contract in a standard notation (spec(): OpenAPI, AsyncAPI or protobuf)")
+        if not MIN_CHALLENGES <= len(CHALLENGES) <= MAX_CHALLENGES:
+            bad.append(f"spec 3.1: {len(CHALLENGES)} challenges; use {MIN_CHALLENGES}–{MAX_CHALLENGES} and move what the "
+                       "deciding numbers already force into V1 (GUIDELINES §5)")
+    elif derivation_first():
         n_est = len(USED_IN)
         if n_est < 5: bad.append(f"derivation-first: {n_est} major estimates; chapter 2 needs at least 5 (GUIDELINES §3.3)")
         if n_est > MAX_ESTIMATES: bad.append(f"derivation-first: {n_est} major estimates; at most {MAX_ESTIMATES}, the rest go in the summary table")
+    if derivation_first():
         kinds = {v["kind"] for v in ESTIMATES.values()}
         if "budget" not in kinds: bad.append("derivation-first: no derived latency budget (estimate(..., kind=\"budget\"))")
         if any(c["race"] for c in CRUX) and "contention" not in kinds:

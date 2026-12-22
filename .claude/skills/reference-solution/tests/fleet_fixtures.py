@@ -15,12 +15,13 @@ def put(p: pathlib.Path, body):
 
 
 def gen_py(extra=""):
-    return ('import dsl\ndsl.META.update(title="demo", stem="%s", spec_version="3.0", say="API=A-P-I"%s)\n' % (STEM, extra))
+    return ('import dsl\ndsl.META.update(title="demo", stem="%s", spec_version="3.1", say="API=A-P-I"%s)\n' % (STEM, extra))
 
 
 def ch4(lines=60):
     spoken = ",\n".join(f' "C: Spoken line number {i} about the API design."' for i in range(lines))
-    return ('challenge(1, 4, "Hot key", "Where?", crux=True)\nrunner_up(1, R1, {})\nstage("t", "t", "comp-x", ["C: Look."])\n'
+    return ('challenge(1, 3, "Hot key", "Where?", crux=True)\nrunner_up(1, R1, {})\nstage("t", "t", "comp-x", ["C: Look."])\n'
+            'challenge(2, 3, "Deploy", "How?")\nchallenge(3, 3, "How would you know?", "Know?")\n'
             f'plain_say = [\n{spoken}]\n')
 
 
@@ -38,9 +39,10 @@ def make(root: pathlib.Path) -> pathlib.Path:
     put(v / "OUTLINE.md", "Format: derivation-first\n## Causal chain\n## 3.1 Journeys\n## 3.2 Entities\n## 3.3 Physical\n## Runner-ups\n")
     put(v / "src/gen.py", gen_py())
     put(v / "src/ch1.py", 'plain("Before you watch", "x")\n')
-    put(v / "src/ch2.py", "".join(f'estimate("e{i}", kind={"budget" if i == 0 else None!r})\n' for i in range(5)) +
-        'chapter(2, "Estimates", 1, "s", ["C: Numbers."])\n')
-    put(v / "src/ch3.py", 'dsl.frs(FR1="Read")\napi_build("k", "t", "GET /x", [])\n')
+    put(v / "src/ch2.py", 'derive("k", "t", [], [], [], ref="E1")\nestimate("e1", ref="E1", deciding=True)\n'
+        'brief("k", "t", [dict(number="1", kind="budget")], [])\nchapter(2, "Estimates", 1, "s", ["C: Numbers."])\n')
+    put(v / "src/ch3.py", 'dsl.frs(FR1="Read")\napi_build("k", "t", "GET /x", [])\nspec("k", "t", "openapi: 3.1.0", [], "OpenAPI 3.1")\n'
+        'wire("GET /x", "200", "k", "t", [])\n')
     put(v / "src/ch4.py", ch4())
     put(v / "diagrams.py", 'import seqsvg, erdsvg\nerdsvg.Chen()\nerdsvg.ERD(stages=("3a",))\n')
     for name in ("recap", "recap-x", "erd"):

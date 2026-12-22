@@ -62,18 +62,13 @@
  "estimates": [
   [
    "5 GB → 40 MB",
-   "5 M × 1 KB · 20 projects × 2,000 × 1 KB",
+   "5 M × 1 KB; 20 × 2,000 × 1 KB; line N* ≈ 50 k",
    "partial sync by projection"
   ],
   [
-   "400 k deltas/s",
-   "50 k writes/s × ~8 holders",
-   "invalidate by key; no re-query"
-  ],
-  [
-   "2 MB → 100 B",
-   "a board vs a patch; 160 GB fingerprints",
-   "send changed fields only"
+   "40 servers · 400 k/s",
+   "2 M ÷ 50 k sockets; 50 k/s × ~8 holders; 4 GB held each",
+   "own the log by ws; match in memory"
   ],
   [
    "9.9 M → 4,950",
@@ -81,19 +76,24 @@
    "one eviction per lost scope"
   ],
   [
-   "250 M rows",
-   "50 k sessions × 5 k rows per restart",
-   "brokers apart from loaders; drain"
-  ],
-  [
    "~12 → ~1.6",
    "50 offline edits × 25 %; × 2/15 fields",
-   "named mutators; field order; rebase"
+   "named mutators; server order; rebase"
   ],
   [
    "500 ms budget",
-   "500 − 100 − 80 − 20 − 150 − 30 = 120 spare",
+   "500 − 100 − 50 − 20 − 150 − 30 = 150 spare",
    "push on a held socket; no read"
+  ],
+  [
+   "256 partitions",
+   "50 MB/s ÷ ~1 MB/s ≈ 50; × 5 headroom",
+   "one topic keyed by ws_id"
+  ],
+  [
+   "250 M rows",
+   "50 k sessions × 5 k rows per restart",
+   "brokers apart from loaders; drain"
   ]
  ],
  "api": [
@@ -109,7 +109,7 @@
   ],
   [
    "delta · evict",
-   "changed fields + version · scope + keep list, ahead of data",
+   "put · patch{base, v, set} · del; scope + keep list, ahead of data",
    "FR3 S1"
   ],
   [
@@ -124,37 +124,25 @@
   ]
  ],
  "view": "recap",
- "v1": "Client SDK (local store + mutation queue) ↔ one sync server over WebSocket → PostgreSQL by workspace → CDC → Kafka → the server diffs fingerprints and pushes patches.",
+ "v1": "Client SDK (store, queue, rebaser) ↔ 40 sync servers, each owning ~6 partitions of ws.changes (CDC, key ws_id); coalesce, match held versions, push.",
  "challenges": [
   [
    "removed, still on the laptop",
-   "no rows means nothing sent",
+   "no task changed, so nothing is sent",
    "<b>access as data; one eviction per lost scope</b>; purge before render",
    "V1"
-  ],
-  [
-   "10,000 tasks, 5,000 screens",
-   "50 M re-run queries",
-   "<b>invalidate by key</b>, 50 ms coalescing, field patches; access lane first",
-   "V2"
-  ],
-  [
-   "five days offline",
-   "whole rows overwrite others' edits",
-   "<b>named mutators</b> in server order, applied once by ID; client rebase",
-   "V2"
   ],
   [
    "deploy at 10 a.m.",
    "a restart is a reconnect and a reload",
    "<b>brokers apart from loaders</b>; resume by cursor; 30-min jittered drain",
-   "V3"
+   "V2"
   ],
   [
    "how would you know?",
    "a missing frame raises no error",
    "<b>divergence audits</b>, revocation canaries, lag on devices",
-   "V3"
+   "V2"
   ]
  ],
  "back": {
@@ -171,17 +159,17 @@
     "{\"op\": \"push\", \"client\": \"c-9f\",\n \"mutations\": [{\"id\": 42, \"name\": \"setStatus\", …}]}\n{\"op\": \"ack\", \"last_mutation\": 42, \"rejected\": []}"
    ],
    [
-    "evict (M1): one frame per lost scope, ahead of data",
-    "{\"op\": \"evict\", \"scope\": \"p7\",\n \"keep\": [\"t-501\"], \"seq\": 9120}"
+    "delta (FR3): a patch applies only to its base",
+    "{\"op\": \"delta\", \"sub\": 7, \"seq\": 9001,\n \"patch\": [{\"id\": \"t-77\", \"base\": 8990, \"v\": 9001,\n            \"set\": {\"status\": \"done\"}}]}"
    ],
    [
-    "hello (FR4): scope checked before any data",
-    "{\"op\": \"hello\", \"client\": \"c-9f\", \"cursor\": 8990,\n \"scope_v\": 41, \"schema\": 14}"
+    "evict (S1): one frame per lost scope, ahead of data",
+    "{\"op\": \"evict\", \"scope\": \"p7\",\n \"keep\": [\"t-501\"], \"seq\": 9120}"
    ]
   ],
   "ops": {
    "sli": "<b>commit → apply</b> on devices p95 under 500 ms · <b>revocation canaries</b> ≤ 1 s, every minute · <b>divergence audit</b> mismatch rate (page on silence too)",
-   "cost": "broker memory for fingerprints (≈ 4 GB × 40) and the object cache; levers: coalescing window, projections that hold less, idle-socket shedding",
+   "cost": "broker memory for held versions (≈ 4 GB × 40) and the object cache; levers: coalescing window, projections that hold less, idle-socket shedding",
    "rollout": "loaders deploy freely; brokers drain over 30 min with jittered reconnect; servers speak schema N and N−2; canaries gate every deploy",
    "org": "three seams: <b>sync platform</b> (brokers, log, loaders) · <b>client SDK</b> · <b>feature teams</b> (projections, mutators); contract: the declarative schema"
   }
@@ -197,7 +185,7 @@
  ],
  "crux": {
   "estimates": [
-   4
+   3
   ],
   "challenges": [
    1

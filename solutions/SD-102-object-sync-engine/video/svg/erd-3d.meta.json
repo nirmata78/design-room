@@ -1,0 +1,1 @@
+{"canon": "erd-physical", "full": false, "stage": "3d", "introduces": ["c:tk.deleted_at", "c:so.session_id", "c:so.object_id", "c:so.version", "c:cs.client_id", "c:cs.last_mut"]}

@@ -1,5 +1,5 @@
 """SD-102: the pictures that are not C4 views -> ./svg/ (journeys, cases and mechanisms as sequences, the conceptual and the
-staged physical data model, two lifecycles, the hook figure and the budget bar). Every C4 view comes from ../workspace.dsl +
+staged physical data model, the staged lifecycle of a copy and a mutation's, the hook figure and the budget bar). Every C4 view comes from ../workspace.dsl +
 ../views.json through c4-diagrams; this file never draws a box of the architecture.
 Run by ref_solution.py diagrams (which renders the C4 views first, into the same folder); never clears svg/."""
 import json, pathlib, sys
@@ -41,14 +41,14 @@ seq("primer-overlay",
      ("n", "q", "st", "drop #42: the server state now says it", "green")], size=23)
 
 seq("primer-cursor",
-    [("ph", "Phone", "person"), ("s", "Server", "container"), ("lg", "Change feed (workspace w1)", "queue")],
-    [("n", "lg", "lg", "… 8,990 · 8,991 · … · 9,001: one order for w1", "blue"),
+    [("ph", "Phone", "person"), ("s", "Server", "container"), ("db", "Rows of workspace w1", "db")],
+    [("n", "db", "db", "every commit in w1 takes the next seq; a row keeps the seq that last wrote it", "blue"),
      ("n", "ph", "ph", "goes offline; cursor = 8,990", "amber"),
      ("m", "ph", "s", "back: hello, cursor 8,990"),
-     ("m", "s", "lg", "read w1 after 8,990"),
-     ("r", "lg", "s", "11 changes"),
-     ("r", "s", "ph", "11 patches, in order; cursor = 9,001", HL),
-     ("n", "ph", "ph", "replayed twice? a version never goes backwards", "green")], size=23)
+     ("m", "s", "db", "rows of w1 with version > 8,990, in my views"),
+     ("r", "db", "s", "11 rows (t-77 changed 3 times: 1 row, newest)"),
+     ("r", "s", "ph", "11 rows, in seq order; cursor = 9,001", HL),
+     ("n", "ph", "ph", "sent twice? a version never goes backwards", "green")], size=23)
 
 # ═════════ chapter 3.1 · one journey per functional requirement ═════════
 seq("j-open",
@@ -73,20 +73,20 @@ seq("j-edit",
      ("n", "c", "c", "drop #42 from the queue", "green")], size=23)
 
 seq("j-live",
-    [("b", "Colleague's phone", "person"), ("s", "Sync server", "container"), ("lg", "Change log", "queue"), ("db", "Work graph DB", "db")],
+    [("b", "Colleague's phone", "person"), ("s", "Sync server 12", "container"), ("lg", "ws.changes", "queue"), ("db", "Work graph DB", "db")],
     [("n", "db", "db", "t-77 committed at seq 9,001", "blue"),
-     ("m", "db", "lg", "row change, in w1's order", A),
-     ("m", "s", "lg", "read w1's feed"),
-     ("n", "s", "s", "who holds t-77? sub 7 on the phone, at version 8,990", "blue"),
-     ("r", "s", "b", "delta: sub 7, seq 9,001, t-77 status = done", HL),
-     ("n", "b", "b", "patch the row, re-render: 0.4 s after the tap", "green")], size=23)
+     ("m", "db", "lg", "row change, key w1 → partition 17", A),
+     ("m", "s", "lg", "server 12 owns partition 17: already reading it"),
+     ("n", "s", "s", "held versions: sub 7 on the phone has t-77 at 8,990", "blue"),
+     ("r", "s", "b", "delta: sub 7, patch t-77 base 8,990 → v 9,001, status done", HL),
+     ("n", "b", "b", "patch the row, re-render: 0.4 s after the tap", "green")], size=23, width=1640)
 
 seq("j-reconnect",
-    [("ph", "Phone", "person"), ("s", "Sync server", "container"), ("lg", "Change log", "queue")],
+    [("ph", "Phone", "person"), ("s", "Sync server", "container"), ("db", "Work graph DB", "db")],
     [("n", "ph", "ph", "known: cursor 8,990; mutations #43–#47 not acked", "blue"),
      ("m", "ph", "s", "hello: client c-9f, cursor 8,990"),
-     ("m", "s", "lg", "w1 after 8,990"),
-     ("r", "s", "ph", "missed patches, in order; cursor 9,400"),
+     ("m", "s", "db", "rows in my views with version > 8,990, tombstones too"),
+     ("r", "s", "ph", "puts and dels, in seq order; cursor 9,400"),
      ("m", "ph", "s", "push #43–#47 again"),
      ("r", "s", "ph", "ack 47: each applied once", HL)], size=23)
 
@@ -116,102 +116,136 @@ c.legend(1330, 470, size=18, rows=["rect", "dia", "key", "dbl"])
 c.save(OUT / "erd-concept.svg", order=["t", "p", "in", "m", "bt"])
 
 # ═════════ chapter 3.3 and the challenges: ONE physical model, built column group by column group ═════════
-STAGES = ("3a", "3b", "3c", "C1", "C3", "C4")
-e = er.ERD(1700, 660, size=22, stages=STAGES)
+STAGES = ("3a", "3b", "3c", "3d", "C1", "C2")
+e = er.ERD(1700, 790, size=22, stages=STAGES)
 e.entity("ws", 10, 24, 250, "workspace", [("ws_id", "uuid", "PK"), ("seq", "int64", "")], caption="one order per workspace")
 e.entity("tk", 296, 24, 320, "task", [
     ("ws_id", "uuid", "PK"), ("task_id", "ulid", "PK"), ("title", "text", ""), ("status", "enum", ""),
-    ("assignee_id", "uuid", ""), ("version", "int64", "")], caption="ids minted on the client")
+    ("assignee_id", "uuid", ""), ("version", "int64", ""), ("deleted_at", "ts", "", "3d")], caption="ids minted on the client")
 e.entity("th", 686, 24, 330, "task_home", [
     ("ws_id", "uuid", "PK"), ("project_id", "uuid", "PK"), ("task_id", "ulid", "PK")],
     kind="focus", since="3b", caption="a task in 3 projects: 3 rows")
-e.entity("pj", 1076, 24, 280, "project", [("project_id", "uuid", "PK"), ("visibility", "enum", "")], since="3b")
-e.entity("mb", 1410, 24, 280, "member", [("project_id", "uuid", "PK"), ("user_id", "uuid", "PK")], since="3b",
-         caption="access is data too")
+e.entity("pj", 1076, 24, 280, "project", [("ws_id", "uuid", "PK"), ("project_id", "uuid", "PK"), ("visibility", "enum", "")],
+         since="3b")
+e.entity("mb", 1410, 24, 280, "member", [("ws_id", "uuid", "PK"), ("project_id", "uuid", "PK"), ("user_id", "uuid", "PK")],
+         since="3b", caption="access is data too")
 y2 = e.below("ws", "tk", "th", "pj", "mb", gap=44)
 e.entity("lr", 10, y2, 300, "local_row", [("object_id", "ulid", "PK"), ("version", "int64", ""), ("data", "json", "")],
          kind="ext", since="3c", caption="on the device")
 e.entity("lm", 344, y2, 320, "local_meta", [("ws_id", "uuid", "PK"), ("cursor_seq", "int64", ""),
-         ("scope_v", "int64", "", "C1"), ("schema_v", "int", "", "C4")], kind="ext", since="3c", caption="on the device")
+         ("scope_v", "int64", "", "C1"), ("schema_v", "int", "", "C2")], kind="ext", since="3c", caption="on the device")
 e.entity("pm", 698, y2, 330, "pending_mutation", [("mutation_id", "int64", "PK"), ("name", "text", ""),
-         ("args", "json", "")], kind="ext", since="C3", caption="on the device")
+         ("args", "json", "")], kind="ext", since="3c", caption="on the device")
 e.entity("so", 1062, y2, 330, "session_object", [("session_id", "uuid", "PK"), ("object_id", "ulid", "PK"),
-         ("version", "int64", ""), ("homes", "uuid[]", "", "C1")], kind="redis", since="3c", caption="broker memory")
-e.entity("cs", 1426, y2, 264, "client_state", [("client_id", "uuid", "PK"), ("last_mut", "int64", "")], since="C3")
+         ("version", "int64", ""), ("homes", "uuid[]", "", "C1")], kind="redis", since="3d", caption="held versions, broker memory")
+e.entity("cs", 1426, y2, 264, "client_state", [("client_id", "uuid", "PK"), ("last_mut", "int64", "")], since="3d")
+y3 = e.below("lr", "lm", "pm", "so", gap=40)
+e.entity("sc", 1426, e.below("cs", gap=34), 264, "member_scope", [("ws_id", "uuid", "PK"), ("user_id", "uuid", "PK"),
+         ("scope_v", "int64", "")], since="C1", caption="+1 on any access change")
 e.rel("th", "tk", "N", "1", src="l:@task_id", dst="r:@task_id", via="elbow", since="3b")
 e.rel("th", "pj", "N", "1", src="r:@project_id", dst="l:@project_id", via="elbow", since="3b")
 e.rel("mb", "pj", "N", "1", src="l:@project_id", dst="r:@project_id", via="elbow", since="3b")
-e.legend()
+e.legend(30, y3)
 e.save(OUT / "erd-3a.svg", upto="3a",
        order=["ws", ("tk", "tk.ws_id", "tk.task_id"), ("tk.title", "tk.status", "tk.assignee_id"), "tk.version"])
 e.save(OUT / "erd-3b.svg", upto="3b", reveal="new", order=["th", "pj", "mb"])
-e.save(OUT / "erd-3c.svg", upto="3c", reveal="new", order=["lr", "lm", "so"])
-e.save(OUT / "erd-c1.svg", upto="C1", reveal="new", order=["so.homes", "lm.scope_v"])
-e.save(OUT / "erd-c3.svg", upto="C3", reveal="new", order=["pm", "cs"])
-e.save(OUT / "erd-c4.svg", upto="C4", reveal="new", order=["lm.schema_v"])
+e.save(OUT / "erd-3c.svg", upto="3c", reveal="new", order=["lr", "lm", "pm"])
+e.save(OUT / "erd-3d.svg", upto="3d", reveal="new", order=["so", "cs", "tk.deleted_at"])
+e.save(OUT / "erd-c1.svg", upto="C1", reveal="new", order=["so.homes", "sc", "lm.scope_v"])
+e.save(OUT / "erd-c2.svg", upto="C2", reveal="new", order=["lm.schema_v"])
 e.save(OUT / "erd-physical.svg", reveal="none")                 # the recap: the whole model, once
 
-# ═════════ lifecycles: chapter 3 has the client copy's, from the FRs; challenge 3 adds the mutation's ═════════
-m = States(1640, 460, box=(340, 150), size=30)
-m.state("abs", 40, 60, "Absent", "not on the device")
+# ═════════ the lifecycle of a copy on a device: ONE staged machine, grown by V1 and two challenges (GUIDELINES §3.5) ═════════
+m = States(1660, 720, box=(330, 140), size=27, stages=("3", "V1", "C1", "C2"), name="state-copy")
+m.state("abs", 70, 120, "Absent", "not on the device")
 m.start("abs")
-m.state("syn", 640, 60, "Synced", "server version v")
+m.state("syn", 660, 120, "Synced", "server version v")
 m.go("abs", "syn", "put")
-m.state("pen", 1240, 60, "Pending", "v + local edits")
+m.state("pen", 1260, 120, "Pending", "v + my queued edits")
 m.go("syn", "pen", "local edit")
-m.go("pen", "syn", "ack, rebased", bend=-150)
-m.go("syn", "abs", "delete", bend=150)
-m.save(OUT / "state-object-v1.svg")
+m.go("pen", "syn", "ack covers my edits", bend=-170)
+m.go("syn", "abs", "del", bend=150)
+m.go("pen", "pen", "delta: rebased", since="V1")
+m.go("pen", "syn", "rejected: rolled back", bend=150, since="V1")
+m.state("evi", 360, 530, "Evicted", "rows purged, never painted", kind="bad", since="C1")
+m.go("syn", "evi", "evict(scope)", since="C1")
+m.go("evi", "abs", "purged", since="C1")
+m.state("rst", 1200, 530, "Resetting", "reload; keep my queue", kind="warn", since="C2")
+m.go("syn", "rst", "cursor or schema too old", since="C2")
+m.go("rst", "syn", "reloaded, queue re-applied", bend=-170, since="C2")
+m.save(OUT / "state-copy-3.svg", upto="3")
+m.save(OUT / "state-copy-v1.svg", upto="V1", reveal="new")
+m.save(OUT / "state-copy-c1.svg", upto="C1", reveal="new")
+m.save(OUT / "state-copy-c2.svg", upto="C2", reveal="new")
+m.save(OUT / "state-copy.svg", reveal="none")                   # the recap: the final lifecycle
 
-m = States(1640, 600, box=(340, 150), size=32)
-m.state("qd", 40, 70, "Queued", "on disk, by ID")
-m.start("qd")
-m.state("snt", 650, 70, "Sent", "maybe applied")
-m.go("qd", "snt", "push")
-m.go("snt", "qd", "socket lost", bend=-150)
-m.state("ack", 1250, 70, "Applied", "ack ≥ its ID", kind="final")
-m.go("snt", "ack", "ack")
-m.state("rej", 650, 410, "Rejected", "rolled back, shown", kind="warn")
-m.go("snt", "rej", "invariant fails")
-m.save(OUT / "state-mutation.svg")
 
-# ═════════ chapter 4 · the challenge cases, as sequences (GUIDELINES §7.2) ═════════
+# ═════════ chapter 4 · V1: how a change reaches a screen, how an edit survives offline ═════════
+seq("seq-fanout",
+    [("db", "Work graph DB", "db"), ("lg", "ws.changes · p17", "queue"), ("fr", "Feed reader (server 12)", "container"),
+     ("dl", "Delta builder", "container"), ("u", "Sessions of w1", "person")],
+    [("m", "db", "lg", "09:00  10,000 changes, key w1 → p17", A),
+     ("m", "fr", "lg", "server 12 owns p17: reads them in order"),
+     ("n", "fr", "fr", "50 ms: newest after-image per object", "blue"),
+     ("n", "fr", "fr", "t-5 ×3 → 1 entry, status | due", "blue"),
+     ("m", "fr", "dl", "every 50 ms: the window's entries, in seq order"),
+     ("n", "dl", "dl", "held[t] → sessions; p5 → subs", "blue"),
+     ("n", "dl", "dl", "per session: put, patch, del", "blue"),
+     ("r", "dl", "u", "one frame per session per window", HL),
+     ("n", "u", "u", "one tx, one re-render", "green")], width=1660, size=24)
+
+seq("seq-subscribe",
+    [("ph", "Phone", "person"), ("rg", "Registry (server 12)", "container"), ("fr", "Feed reader", "container"),
+     ("db", "Work graph DB", "db")],
+    [("m", "ph", "rg", "subscribe sub 7: board p5"),
+     ("n", "rg", "rg", "sub 7 = loading: hold p5's changes from now on", "blue"),
+     ("m", "rg", "db", "board p5 in Lena's scope, and w1.seq, in one read"),
+     ("r", "db", "rg", "2,000 rows, as of seq 9,000"),
+     ("r", "rg", "ph", "rows: 2,000 puts, seq 9,000"),
+     ("m", "fr", "rg", "held changes: v ≤ 9,000 dropped, v > 9,000 kept"),
+     ("r", "rg", "ph", "delta from 9,001 on: live", HL)], width=1640, size=23)
+
+seq("seq-rebase-client",
+    [("so", "Socket", "container"), ("rb", "Rebaser", "container"), ("bs", "Server rows", "db"), ("q", "Pending queue", "queue"),
+     ("sc", "Screen", "person")],
+    [("n", "q", "q", "#43 setTitle(t-30, 'Q3 plan') · #57 addSubtask(t-12)", "blue"),
+     ("n", "sc", "sc", "shows: server rows at 8,990 + #43 + #57", "blue"),
+     ("m", "so", "rb", "delta: t-30 v9,210 status done · t-12 v9,300 home p9"),
+     ("m", "rb", "bs", "apply to the server rows only: base moves to 9,400"),
+     ("n", "rb", "rb", "throw away the old overlay", "amber"),
+     ("m", "rb", "q", "re-run #43, #57 (client mutators) on the new base"),
+     ("r", "rb", "sc", "done + 'Q3 plan'; the subtask sits under t-12 in p9", HL),
+     ("m", "so", "rb", "ack 57"),
+     ("n", "q", "q", "drop #43 and #57: the base now says it", "green")], width=1660, size=23)
+
+seq("seq-rebase-server",
+    [("ph", "Phone", "person"), ("s", "Sync server", "container"), ("db", "Work graph DB", "db")],
+    [("n", "db", "db", "Wed: a colleague sets t-30 done, moves t-12 to p9, deletes t-44", "blue"),
+     ("m", "ph", "s", "Fri: hello, cursor 8,990; rows since, then rebase"),
+     ("m", "ph", "s", "push #43 setTitle(t-30) · #57 addSubtask(t-12) · #61 setDue(t-44)"),
+     ("m", "s", "db", "run each mutator on current rows, in order, once per ID"),
+     ("n", "db", "db", "#43 writes the title only: the colleague's status stays", "green"),
+     ("n", "db", "db", "#57 re-checks: t-12 is in p9, so the subtask is homed in p9", "green"),
+     ("n", "db", "db", "#61: t-44 is deleted: reject, reason task_deleted", "amber"),
+     ("r", "s", "ph", "ack 61, rejected [#61 task_deleted]: shown on screen", HL)], width=1660, size=23)
+
+# ═════════ the challenge cases, as sequences (GUIDELINES §7.2) ═════════
 seq("seq-c1-leak",
     [("ad", "Admin", "person"), ("s", "Sync server", "container"), ("db", "Work graph DB", "db"), ("l", "Lena's laptop", "person")],
     [("n", "l", "l", "holds board p7 (M&A): 2,000 tasks on disk", "blue"),
      ("m", "ad", "s", "10:02:00  remove Lena from p7"),
-     ("m", "s", "db", "delete member(p7, Lena)"),
-     ("n", "s", "s", "V1: re-run Lena's subscription: 0 rows match", "amber"),
-     ("n", "s", "s", "no rows = nothing to send", "amber"),
+     ("m", "s", "db", "delete member(w1, p7, Lena)"),
+     ("n", "s", "s", "V1: the member row is held by no session: nothing matches", "amber"),
+     ("n", "s", "s", "no task changed: no put, no patch, no del", "amber"),
      ("n", "l", "l", "10:02:05  board still shows p7, from disk", "red"),
      ("n", "l", "l", "offline tonight: still readable, searchable", "red")], size=23)
 
-seq("seq-c2-storm",
-    [("au", "Automation", "ext"), ("db", "Shard of w1", "db"), ("s", "Sync servers", "container"), ("u", "5,000 open screens", "person")],
-    [("m", "au", "db", "09:00  set due date on 10,000 tasks"),
-     ("m", "db", "s", "10,000 row changes, via the change log", A),
-     ("n", "s", "s", "V1: per change, re-run every affected subscription", "amber"),
-     ("m", "s", "db", "10,000 × 5,000 = 50 M projection queries", HL),
-     ("n", "db", "db", "one shard, ~10 k queries/s: 5,000 s of work", "red"),
-     ("n", "db", "db", "every edit in w1 now waits behind it", "red"),
-     ("r", "s", "u", "09:00:40  updates arrive minutes late", HL)], size=23)
-
-seq("seq-c3-offline",
-    [("ph", "Phone (offline)", "person"), ("s", "Sync server", "container"), ("db", "Work graph DB", "db"), ("co", "Colleague", "person")],
-    [("n", "ph", "ph", "Mon–Fri offline: 50 edits queued, cursor 8,990", "blue"),
-     ("m", "co", "db", "Wed: move t-12 into project p9, set status of t-30", A),
-     ("m", "ph", "s", "Fri: back. naive: push each queued row whole"),
-     ("m", "s", "db", "t-30: overwrite the whole row (Monday's copy)"),
-     ("n", "db", "db", "the colleague's status on t-30 is gone, silently", "red"),
-     ("m", "s", "db", "t-12: 'add subtask under t-12 in p5'"),
-     ("n", "db", "db", "t-12 is in p9 now: invariant broken, or the edit vanishes", "red")], size=23)
-
-seq("seq-c4-deploy",
+seq("seq-c2-deploy",
     [("op", "Deploy", "ext"), ("s1", "Sync server 7", "container"), ("s2", "Sync servers 8–40", "container"), ("db", "Work graph DB", "db")],
     [("m", "op", "s1", "10:00  roll: restart server 7"),
      ("n", "s1", "s1", "50,000 sockets close at once", "amber"),
      ("m", "s1", "s2", "50,000 reconnects, in 2 s", A),
-     ("n", "s2", "s2", "caches cold for these workspaces", "amber"),
+     ("n", "s2", "s2", "nothing held for these sessions: snapshot again", "amber"),
      ("m", "s2", "db", "re-hydrate: 50 k × 5 k rows = 250 M row reads", HL),
      ("n", "db", "db", "~8 M rows/s for 30 s; edits slow everywhere", "red"),
      ("m", "op", "s2", "10:00:30  restart server 8: again", HL),
@@ -253,72 +287,38 @@ seq("seq-ru2-breaks",
      ("n", "u", "u", "t-501 is also in p1: it vanishes, then comes back", "amber"),
      ("n", "db", "db", "and again for every membership change today", "red")], size=23)
 
-# ═════════ mechanisms ═════════
+# ═════════ challenge mechanisms ═════════
 seq("seq-evict",
-    [("ad", "Admin", "person"), ("db", "Work graph DB", "db"), ("lg", "Change log", "queue"), ("s", "Sync server", "container"),
+    [("ad", "Admin", "person"), ("db", "Work graph DB", "db"), ("lg", "ws.changes · p17", "queue"), ("s", "Sync server 12", "container"),
      ("l", "Lena's laptop", "person")],
-    [("m", "ad", "db", "10:02:00.0  delete member(p7, Lena): seq 9,120"),
+    [("m", "ad", "db", "10:02:00.0  delete member(p7, Lena); scope_v 42: seq 9,120"),
      ("m", "db", "lg", "a row change like any other, in w1's order", A),
-     ("m", "s", "lg", "read: access change for Lena, p7"),
-     ("n", "s", "s", "Lena's held objects whose homes ∩ scope = ∅", "blue"),
+     ("m", "s", "lg", "feed reader: a member row = an access change, never coalesced"),
+     ("n", "s", "s", "Lena's held objects whose homes ∩ her projects = ∅", "blue"),
      ("n", "s", "s", "t-501 is also in p1: still reachable, kept", "green"),
-     ("r", "s", "l", "evict scope p7, keep [t-501], seq 9,120 (priority lane)", HL),
-     ("n", "l", "l", "10:02:00.4  rows deleted, views re-render", "green")], width=1640, size=23)
+     ("r", "s", "l", "evict scope p7, keep [t-501], seq 9,120: ahead of queued data", HL),
+     ("n", "l", "l", "10:02:00.4  rows deleted, views re-render", "green")], width=1660, size=23)
 
 seq("seq-purge",
-    [("l", "Lena's laptop", "person"), ("s", "Sync server", "container"), ("lg", "Change log", "queue")],
+    [("l", "Lena's laptop", "person"), ("s", "Sync server", "container"), ("db", "Work graph DB", "db")],
     [("n", "l", "l", "offline since Mon; p7 on disk; scope_v 41", "blue"),
-     ("n", "lg", "lg", "Tue: Lena removed from p7 → scope_v 42", "amber"),
+     ("n", "db", "db", "Tue: Lena removed from p7 → scope_v 42", "amber"),
      ("m", "l", "s", "Fri: hello, cursor 8,990, scope_v 41"),
-     ("n", "s", "s", "41 ≠ 42: compute what she lost first", "blue"),
+     ("m", "s", "db", "41 ≠ 42: which projects did she lose?"),
      ("r", "s", "l", "evict scope p7, before any data", HL),
      ("n", "l", "l", "purge, then render: p7 never painted", "green"),
-     ("r", "s", "l", "then the missed patches, in order")], size=23)
-
-seq("seq-fanout",
-    [("db", "Work graph DB", "db"), ("iv", "Invalidator", "container"), ("lg", "Change log", "queue"), ("s", "Sync server 12", "container"),
-     ("u", "Sessions on 12", "person")],
-    [("m", "db", "iv", "10,000 row changes for w1, with after-images", A),
-     ("n", "iv", "iv", "50 ms window: newest version per object", "blue"),
-     ("m", "iv", "lg", "10,000 invalidations, once, to the instances holding w1", A),
-     ("m", "s", "lg", "read w1's invalidations"),
-     ("n", "s", "s", "index by home: p5 → 900 sessions here", "blue"),
-     ("n", "s", "s", "per session: version held < new? reachable?", "blue"),
-     ("r", "s", "u", "one batched frame per session: 2,000 field patches", HL),
-     ("n", "u", "u", "apply in one transaction, one re-render", "green")], width=1640, size=23)
-
-seq("seq-lanes",
-    [("au", "Automation", "ext"), ("ad", "Admin", "person"), ("iv", "Invalidator", "container"), ("s", "Sync server", "container"),
-     ("l", "Lena's laptop", "person")],
-    [("m", "au", "iv", "09:00:00  10,000 changes in w1: data lane", A),
-     ("m", "ad", "iv", "09:00:01  p7 private: access lane", A),
-     ("n", "iv", "iv", "access lane is read first; never coalesced away", "blue"),
-     ("m", "iv", "s", "access change for p7"),
-     ("r", "s", "l", "evict p7: ahead of 2,000 queued patches", HL),
-     ("n", "s", "s", "later patch for a p7 task: reach checked at send → dropped", "green"),
-     ("n", "s", "s", "w1 over budget: its window widens to 2 s, labelled", "amber")], width=1640, size=23)
-
-seq("seq-rebase",
-    [("ph", "Phone", "person"), ("s", "Sync server", "container"), ("db", "Work graph DB", "db")],
-    [("m", "ph", "s", "hello, cursor 8,990"),
-     ("r", "s", "ph", "patches up to 9,400 (t-30 status, t-12 moved)"),
-     ("n", "ph", "ph", "rebase: server rows + re-apply pending #43–#92", "blue"),
-     ("m", "ph", "s", "push #43–#92 by name: setTitle(t-30), addSubtask(t-12)…"),
-     ("m", "s", "db", "run each mutator on current rows, once per ID"),
-     ("n", "db", "db", "setTitle(t-30): only the title field; status kept", "green"),
-     ("n", "db", "db", "addSubtask(t-12): re-checks; t-12 in p9 → added there", "green"),
-     ("r", "s", "ph", "ack 92; #57 rejected: task deleted", HL)], width=1640, size=23)
+     ("r", "s", "l", "then the rows changed since 8,990, in order")], size=23)
 
 seq("seq-drain",
     [("op", "Deploy", "ext"), ("s1", "Sync server 7", "container"), ("c", "50 k clients", "person"), ("s2", "Other servers", "container"),
      ("ld", "Loaders + cache", "container")],
     [("m", "op", "ld", "10:00  deploy loaders: no socket moves", A),
-     ("m", "op", "s1", "10:05  drain server 7 over 30 min"),
+     ("m", "op", "s1", "10:05  drain 7: its 6 partitions also read by 3 others"),
      ("r", "s1", "c", "reconnect after_ms: spread over 30 min, jittered"),
-     ("m", "c", "s2", "~28 a second: hello, cursor, subscriptions"),
+     ("m", "c", "s2", "~28 a second, routed by workspace: hello, cursor"),
      ("m", "s2", "ld", "rows changed since the cursor: cache hits"),
-     ("r", "s2", "c", "seconds of patches, not 5,000 rows", HL),
-     ("n", "s1", "s1", "empty at 10:35: restart", "green")], width=1640, size=23)
+     ("r", "s2", "c", "seconds of rows, not 5,000 each", HL),
+     ("n", "s1", "s1", "empty at 10:35: stop reading, restart", "green")], width=1640, size=23)
 
 
 # ═════════ figures ═════════
@@ -343,7 +343,7 @@ def tension():
 
 
 tension()
-budget_bar(OUT / "budget.svg", [("CDC to log", 100, "data"), ("invalidator", 80, "service"), ("broker", 20, "service"),
+budget_bar(OUT / "budget.svg", [("CDC to log", 100, "data"), ("coalesce window", 50, "service"), ("match, diff", 20, "service"),
                                 ("socket to phone", 150, "edge"), ("apply", 30, "client")],
            total=500, unit="ms", title="From a commit to a colleague's open screen, p95 (initial target 500 ms)")
 print(sorted(p.name for p in OUT.glob("*.svg")))

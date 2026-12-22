@@ -1,1 +1,1 @@
-{"canon": "erd-physical", "full": false, "stage": "C1", "introduces": ["c:so.homes", "c:lm.scope_v"]}
+{"canon": "erd-physical", "full": false, "stage": "C1", "introduces": ["c:so.homes", "c:lm.scope_v", "c:sc.ws_id", "c:sc.user_id", "c:sc.scope_v"]}

@@ -36,9 +36,9 @@
    "Sync Rows, Not Screens: Multi-Platform Sync Engine System Design (Staff L6/L7)"
   ],
   "description_top": [
-   "A member is removed from a private project, and the project is still on their laptop. A Staff-bar (L6/L7) reference solution for the sync engine under a work-management product, run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, five times, with each mechanism and technology introduced at the moment it is needed. {DURATION} minutes, {SLIDES} numbered slides.",
+   "A member is removed from a private project, and the project is still on their laptop. A Staff-bar (L6/L7) reference solution for the sync engine under a work-management product, run like a real round: the design starts as a C4 container view and evolves only because an interviewer breaks it, three times, with each mechanism and technology introduced at the moment it is needed. {DURATION} minutes, {SLIDES} numbered slides.",
    "The thesis: sync rows, not screens. Every client holds a permission-filtered, query-shaped replica; the server owns the order, the client owns the latency, and losing access is a write that must reach the device.",
-   "IN THIS VIDEO\n• A primer first: the optimistic overlay and one ordered feed with a cursor\n• Seven estimates, each a causal chain from one scale line to a decision: a 5 GB workspace against a 40 MB working set, 400 k deltas a second, 9.9 M tombstones against 4,950\n• The protocol derived journey by journey, field by field, and the data model built column group by column group\n• V1 → V3 on one C4 container view; the crux's two closest rivals, a lease on local data and a full resync, deep-dived before the pick\n• Five challenges: removed but still on the laptop, 10,000 tasks on 5,000 screens, five days offline, a deploy at 10 a.m., and a wrong screen nobody noticed",
+   "IN THIS VIDEO\n• A primer first: the optimistic overlay and one ordered feed with a cursor\n• Two deciding numbers derived step by step (a 5 GB workspace against a 40 MB working set; 2 M sessions → 40 servers and 400 k in-memory decisions a second), the rest in one line each\n• The protocol derived journey by journey, field by field, then written formally in AsyncAPI 3.0 and OpenAPI 3.1, with put, patch and del on the wire\n• A mature V1: one Kafka topic keyed by workspace (why that key, why 256 partitions), coalescing per object, held versions, and client and server rebase\n• Three challenges: removed but still on the laptop (crux, with its two closest rivals deep-dived), a deploy at 10 a.m. → V2, and a wrong screen nobody noticed\n• The lifecycle of a device's copy, growing stage by stage and shown final in the recap",
    "HOW TO USE IT\nRun the round cold first. Then watch once straight through. On the second pass, pause after each interviewer question and answer it first."
   ],
   "description_bottom": [
@@ -50,9 +50,9 @@
  "linkedin": {
   "post": [
    "An admin removes someone from a private project. Your sync engine stops sending updates. The project is still on their laptop.",
-   "I've published a {DURATION}-minute reference solution for a local-first object sync engine at the Staff bar, run like a real round: one C4 diagram that evolves through five interviewer challenges, on {SLIDES} numbered slides.",
+   "I've published a {DURATION}-minute reference solution for a local-first object sync engine at the Staff bar, run like a real round: one C4 diagram that evolves through three interviewer challenges, on {SLIDES} numbered slides.",
    "The idea that unlocks it: sync rows, not screens. Every device holds a query-shaped replica; the server owns the order, the client owns the latency, and losing access is a write that must reach the device.",
-   "What it goes into:\n→ One eviction per lost scope instead of 9.9 M tombstones\n→ 10,000 automated edits on 5,000 open screens with zero re-run queries\n→ Five days offline, fifty edits, none lost silently\n→ Deploying the tier that holds 2 M sockets",
+   "What it goes into:\n→ One eviction per lost scope instead of 9.9 M tombstones\n→ One Kafka topic keyed by workspace, and why not by task or project\n→ 10,000 automated edits on 5,000 open screens with zero re-run queries\n→ Five days offline, fifty edits, rebased and none lost silently\n→ Deploying the tier that holds 2 M sockets",
    "Best on a second pass: pause after each question and answer it first.",
    "▶ {YOUTUBE_URL}",
    "It's a scripted walkthrough with synthetic voices, built with Claude Code from design-room, my open-source system design interview simulator.",

@@ -8,6 +8,13 @@ diagrams through workspace.dsl's technology lines, and — via the slides — by
     S.summary()                                 # rows: Container · Choice · Rejected · The deciding reason
     S.rej(2)                                    # (tool, why) for challenge 2's fix slide
     S.runner(1, "R1")                           # a runner-up of challenge 1, for dsl.runner_up() (issue #18)
+    S.topology("log")                           # a log's topics as a table, for a plain() slide (spec 3.1)
+
+A log or queue container (Kafka, Kinesis, Pulsar, a queue service) carries "topology" (spec 3.1, GUIDELINES §4.4): how it is
+configured, so "which topics, which key, how many partitions, who consumes" has an answer on screen:
+    "topology": {"topics": [{"name", "producer", "key", "partitions", "retention", "consumers"}],
+                 "key_why": "why this key (the order the design needs)", "partitions_why": "the arithmetic",
+                 "keys_rejected": [[key, why], …]}
 
 challenges.<n> is either [tool, why] (the older shape) or {"rejected": [tool, why], "runner_ups": [{id, name, view, how,
 breaks, breaks_at, number_ref, winner_keeps, winner_adds}]}: how and breaks are [[step, text], …] rows, text Markdown-lite;
@@ -89,6 +96,23 @@ class Stack:
         out["how"] = [(html(a), html(b)) for a, b in r.get("how", [])]
         out["breaks"] = [(html(a), html(b)) for a, b in r.get("breaks", [])]
         return out
+
+
+    def topology(self, id_):
+        """(table rows, header) of a log's topics: name · producer · key · partitions · retention · consumers."""
+        tp = self.by_id[id_].get("topology")
+        if not tp:
+            raise SystemExit(f"stack.json: {id_!r} has no topology (topics, key_why, partitions_why) — GUIDELINES §4.4")
+        need = [k for k in ("topics", "key_why", "partitions_why") if not tp.get(k)]
+        if need:
+            raise SystemExit(f"stack.json: {id_}.topology is missing {need}")
+        head = ["Topic", "Producer", "Key", "Partitions", "Retention", "Consumers"]
+        rows = [[f"<code>{_h.escape(t['name'])}</code>", html(t["producer"]), f"<code>{_h.escape(t['key'])}</code>",
+                 html(str(t["partitions"])), html(t["retention"]), html(t["consumers"])] for t in tp["topics"]]
+        return head, rows
+
+    def topology_data(self, id_):
+        return self.by_id[id_].get("topology") or {}
 
 
 def load(root):

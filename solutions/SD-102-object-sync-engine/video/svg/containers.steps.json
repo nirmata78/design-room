@@ -29,10 +29,6 @@
     "l:sync-log"
   ],
   [
-    "e:inval",
-    "l:inval-log"
-  ],
-  [
     "e:loader",
     "l:sync-loader",
     "l:loader-db"
