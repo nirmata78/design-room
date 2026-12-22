@@ -858,7 +858,7 @@ def _body_md(n, figdir):
         if "fx" in c and x.tag == "div":
             n_ = _first(x, lambda y: "fxn" in y.cls); m_ = _first(x, lambda y: "fxm" in y.cls); w_ = _first(x, lambda y: "fxw" in y.cls)
             src = _h.unescape(m_.attrs.get("data-tex", "")) if m_ else ""
-            out.extend(["", "$$", src + (r" \\quad " + _clean(_plain(n_)) if n_ else ""), "$$",
+            out.extend(["", "$$", src + (r" \qquad " + _clean(_plain(n_)) if n_ else ""), "$$",
                         f"*{_clean(_text(w_))}*" if w_ else "", ""]); return
         if "fxone" in c:
             out.extend(["", "$$", _h.unescape(x.attrs.get("data-tex", "")), "$$", ""]); return

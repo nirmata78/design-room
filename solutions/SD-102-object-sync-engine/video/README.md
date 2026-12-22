@@ -10,7 +10,7 @@ generated from the same sources as the video.
 
 Generic by design: no product or vendor sync engine is named; the numbers are this solution's own and illustrative.
 
-**Length:** 97:12 (rendered 2026-12-21, 1080p, 12 chapters, 193 MB) · 150 slides, 652 frames · ≈ 11,600 spoken words,
+**Length:** 97:13 (rendered 2026-12-22, 1080p, 12 chapters, 193 MB) · 150 slides, 652 frames · ≈ 11,600 spoken words,
 inside 60–120 (the previous five-challenge cut was 96:15: the time saved by two fewer challenges went into the rebase, the formal
 API and the feed reader). Words per chapter: 1 · 1,770 · 2 · 830 · 3 · 2,420 · 4 · 5,580 · 5 · 220 · 6 · 790.
 **Files (local, gitignored):** `object-sync-engine-reference.mp4`, `.srt` (upload to YouTube), `.vtt`.
@@ -46,8 +46,8 @@ the server's order, with the client rebase and the server re-check explained ste
 1. Removed, but still on the laptop (correctness, crux): access as data in the same partition, never coalesced; reach
    recomputed per held object through any home; one eviction per lost scope with a keep list, ahead of data; a scope version
    per member; push: offline since Monday → scope version in `hello`, purge before render, a key with a lifetime.
-2. Deploy at 10 a.m. (operations): V2 splits brokers from stateless loaders behind an object cache; partitions handed over;
-   resume by cursor; 30-minute jittered drain; push: old app versions → schema N and N−2, reset keeps the queue.
+2. Deploy at 10 a.m. (operations): V2 splits brokers from stateless loaders behind an object cache; partitions
+   handed over, both servers reading until the old one is empty; resume by cursor; 30-minute jittered drain; push: old app versions → schema N and N−2, reset keeps the queue.
 3. How would you know a client is wrong? (observability): divergence audits against held versions, revocation canaries,
    lag on devices, rebase health; check the checker.
 
@@ -65,7 +65,7 @@ python3 .claude/skills/reference-solution/scripts/ref_solution.py batch SD-102  
   social-check, meta-check.
 - Looked at: the master container view, the physical ERD, the final lifecycle and its V1 delta, both derivation slides, the
   brief, the AsyncAPI and topology slides, the strip that was unstyled on old slide 83, the recap sheet front.
-- Render ok (97:12, H.264 + AAC 1920×1080, 12 chapters, captions, layout gate), automated QA ok. Looked at the thumbnail and
+- Render ok (97:13, H.264 + AAC 1920×1080, 12 chapters, captions, layout gate), automated QA ok. Looked at the thumbnail and
   frames cut at 20:00, 45:00 and 71:40.
 
 ## Canon check

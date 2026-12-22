@@ -4,11 +4,12 @@
   "engine_version": "2.3",
   "hashes": {
     "c4": "f23e0dcbe041",
-    "deck_md": "51014ee9699d",
+    "deck_md": "d411d7eaf44a",
     "narration": "f9fce4ddafd4",
-    "visual": "f831154ce997",
+    "visual": "43fb668f537c",
     "kit_video": "fec8f03fcf4d",
-    "sheet": "fda9b03fe827"
+    "sheet": "fda9b03fe827",
+    "social": "53911db35b56"
   },
   "phase1": {
     "slides": 150,
@@ -17,10 +18,10 @@
     "words": 10615
   },
   "video": {
-    "rendered_at": "2026-12-21",
+    "rendered_at": "2026-12-22",
     "engine_version": "2.3",
     "narration_hash": "f9fce4ddafd4",
-    "visual_hash": "f831154ce997",
+    "visual_hash": "43fb668f537c",
     "kit_video_hash": "fec8f03fcf4d",
     "narration_lines": [
       "a3799398",
@@ -841,5 +842,10 @@
         "6 Recap"
       ]
     ]
+  },
+  "social_gif": {
+    "social_hash": "53911db35b56",
+    "engine_version": "2.3",
+    "bytes": 2258234
   }
 }

@@ -47,7 +47,7 @@
    "one eviction per lost scope"
   ],
   [
-   "400 k/s → 0 queries",
+   "400 k/s → 0 SQL",
    "50 k writes/s × ~8 holders",
    "match after-images in memory"
   ],

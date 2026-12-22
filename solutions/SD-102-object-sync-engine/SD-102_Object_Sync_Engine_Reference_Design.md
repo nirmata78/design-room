@@ -229,22 +229,22 @@ Numbers next. In a real round I have time to work out one or two numbers careful
 | $B$ | 10 Mbit/s | a phone on a mobile link (illustrative) |
 
 $$
-S_{ws} = N_{ws}\, s = 5\times10^{6} \times 1\,\mathrm{KB} \approx 5\,\mathrm{GB} \\quad (1)
+S_{ws} = N_{ws}\, s = 5\times10^{6} \times 1\,\mathrm{KB} \approx 5\,\mathrm{GB} \qquad (1)
 $$
 *the workspace, on one device*
 
 $$
-t_{ws} = \frac{8\,S_{ws}}{B} = \frac{4\times10^{10}\,\mathrm{bit}}{10^{7}\,\mathrm{bit/s}} \approx 67\,\mathrm{min} \\quad (2)
+t_{ws} = \frac{8\,S_{ws}}{B} = \frac{4\times10^{10}\,\mathrm{bit}}{10^{7}\,\mathrm{bit/s}} \approx 67\,\mathrm{min} \qquad (2)
 $$
 *before the first screen*
 
 $$
-S_{m} = N_{m}\, s = 4\times10^{4} \times 1\,\mathrm{KB} = 40\,\mathrm{MB} \\quad (3)
+S_{m} = N_{m}\, s = 4\times10^{4} \times 1\,\mathrm{KB} = 40\,\mathrm{MB} \qquad (3)
 $$
 *what a member opens: about 32 s*
 
 $$
-N^{*} = \frac{t^{*} B}{8\,s} = \frac{40\,\mathrm{s} \times 10^{7}}{8\times10^{3}} = 5\times10^{4} \\quad (4)
+N^{*} = \frac{t^{*} B}{8\,s} = \frac{40\,\mathrm{s} \times 10^{7}}{8\times10^{3}} = 5\times10^{4} \qquad (4)
 $$
 *the line: whole workspace below*
 
@@ -275,22 +275,22 @@ As a causal chain, briefly, because the derivation is on the previous slide. Fiv
 | $H$ | ≈ 5,000 objects held per session | a few open views (illustrative) |
 
 $$
-n = \frac{C}{5\times10^{4}\ \mathrm{sockets/server}} = \frac{2\times10^{6}}{5\times10^{4}} = 40 \\quad (1)
+n = \frac{C}{5\times10^{4}\ \mathrm{sockets/server}} = \frac{2\times10^{6}}{5\times10^{4}} = 40 \qquad (1)
 $$
 *servers: a change must find its one*
 
 $$
-\lambda_d = \lambda_w\, h = 5\times10^{4} \times 8 = 4\times10^{5}\,/\mathrm{s} \\quad (2)
+\lambda_d = \lambda_w\, h = 5\times10^{4} \times 8 = 4\times10^{5}\,/\mathrm{s} \qquad (2)
 $$
 *deliveries, each a decision*
 
 $$
-\frac{\lambda_d}{10^{4}\ \mathrm{queries/s\ per\ shard}} = 40\ \mathrm{shards} \\quad (3)
+\frac{\lambda_d}{10^{4}\ \mathrm{queries/s\ per\ shard}} = 40\ \mathrm{shards} \qquad (3)
 $$
 *if each re-ran a query*
 
 $$
-M = C\,H \times 16\,\mathrm{B} = 160\,\mathrm{GB} \Rightarrow 4\,\mathrm{GB/server} \\quad (4)
+M = C\,H \times 16\,\mathrm{B} = 160\,\mathrm{GB} \Rightarrow 4\,\mathrm{GB/server} \qquad (4)
 $$
 *held versions, in memory*
 

@@ -23,7 +23,7 @@ challenges). A real round never does that. The old pipeline also used three diag
 
 **Spec version: 3.1.** `VERSION.json` lists the capabilities a current solution has, `ref_solution.py audit` checks them and
 `MIGRATIONS.md` says how to close each gap. A new rule here is registered there in the same commit (Skill Evolution Protocol).
-`dsl.META["spec_version"] = "3.0"` declares the derivation-first format.
+`dsl.META["spec_version"] = "3.1"` turns on the current gates; a solution that declares "3.0" keeps the older ones until it is re-cut.
 
 ## 1 · What it is for
 

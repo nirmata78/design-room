@@ -284,6 +284,8 @@ def test_derive_renders_numbered_equations_and_deciding_needs_it():
                ["C: Givens.", "[+]", "C: N.", "[+]", "C: one.", "[+]", "C: two."], ref="E9")
     html = dsl.SL[-1]["html"]
     assert html.count('class="fx') >= 2 and "res" in html and "data-tex" in html
+    md = dsl._body_md(dsl._tree(html), "svg/")
+    assert r"S = N\,s \qquad (1)" in md and r"\\quad" not in md      # a doubled backslash is a line break, then the word "quad"
 
 
 def test_staged_state_machine_saves_deltas_and_the_final_machine(tmp_path):
